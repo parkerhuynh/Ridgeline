@@ -30,6 +30,8 @@ stop bar
 start --show zoom & sleep 10.5; screencapture -x -v -V 14 /tmp/zoom.mov 2>> "$log"; pid=$(pgrep -n Ridgeline); /tmp/frames /tmp/zoom.mov "$out/run-zoom.jpg" 0 0.6 24 0,0,1,1 >> "$log"; shot zoomed; /tmp/click left $((470 * w / 1440 - w / 2)) $((620 * h / 900 - h)); sleep 0.8; shot greet
 /tmp/click left 200 -$((h * 3 / 4)); sleep 3; shot back; stop zoom
 start --show levels & sleep 6.2; screencapture -x -v -V 5 /tmp/level.mov; pid=$(pgrep -n Ridgeline); /tmp/frames /tmp/level.mov "$out/run-level.jpg" 0 0.2 24 0.2,0,0.6,0.45 >> "$log"; stop levels
+open -a Calculator; open -a TextEdit; open -a "System Settings"; start; shot dock; (for x in $(seq -300 20 300); do /tmp/click move $x -40; done) & sleep 4; top -l 2 -s 2 -pid $pid -stats cpu | tail -1 | sed 's/^/dock cpu while pointing: /' >> "$log"; wait %1 2>/dev/null; /tmp/click move 60 -40; sleep 1.5; shot dockpeak; /tmp/click drag $((w / 2 - 100)) $((h - 40)) $((w / 2 + 120)) $((h - 40)); sleep 1; shot dockdrag; defaults read $id dockOrder >> "$log"; /tmp/click right 60 -40; sleep 1; shot dockmenu; osascript -e 'tell application "System Events" to key code 53'; stop dock; osascript -e 'quit app "Calculator"' -e 'quit app "TextEdit"' -e 'quit app "System Settings"'
+start fireworks; shot fireworks; sleep 1.3; shot fireworks2; stop fireworks
 start lists --show walk; sleep 3; shot walk; stop walk; osascript -e 'quit app "System Settings"'
 start fog; shot fog; sleep 9; shot fogless; stop fog
 "$app" --test >> "$log" 2>&1 & pid=$!; sleep 8

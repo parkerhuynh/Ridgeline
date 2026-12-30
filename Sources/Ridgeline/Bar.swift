@@ -1,7 +1,7 @@
 import RidgelineCore
 import SwiftUI
 
-/// Apple's own clock at the far right is the time. A clear window over it opens the month and the rest of your day in place of Apple's notifications.
+/// Apple's own clock at the far right is the time. A clear window over it opens Ridgeline's notifications, with the month and the rest of your day, in place of Apple's notifications.
 @MainActor final class DayBar {
     private var covers: [NSPanel] = []
     private let clicked: () -> Void
@@ -14,7 +14,7 @@ import SwiftUI
         override func draw(_ rect: NSRect) { NSColor(white: 0, alpha: 0.01).setFill(); rect.fill() } // fully clear parts let clicks through
         override func isAccessibilityElement() -> Bool { true }
         override func accessibilityRole() -> NSAccessibility.Role? { .button }
-        override func accessibilityLabel() -> String? { "Calendar" }
+        override func accessibilityLabel() -> String? { "Notifications and calendar" }
         override func accessibilityPerformPress() -> Bool { clicked(); return true }
     }
 
@@ -49,6 +49,8 @@ import SwiftUI
             guard one[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)), let bounds = one[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: bounds) else { return nil }
             return NSRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
         }
+        // Where macOS draws the whole bar as one, the clock's place is worked out from its words.
+        if items.isEmpty { return NSScreen.screens.filter { $0.visibleFrame.maxY < $0.frame.maxY }.map { NSRect(x: $0.frame.maxX - 134, y: $0.visibleFrame.maxY, width: 134, height: $0.frame.maxY - $0.visibleFrame.maxY) } }
         return NSScreen.screens.compactMap { screen in
             items.filter { abs($0.maxY - screen.frame.maxY) < 8 && $0.maxX <= screen.frame.maxX + 1 && $0.maxX > screen.frame.maxX - 40 && $0.width < 320 }.max { $0.maxX < $1.maxX }
         }
@@ -102,7 +104,7 @@ struct DayView: View {
                 Button("Open Calendar") { openID("com.apple.iCal") }.buttonStyle(Pill()).padding(.top, 6)
             }
         }
-        .frame(width: 380).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34))
+        .frame(width: 380)
         .task(id: month) { marked = model.days(in: month) }
     }
     @State private var marked: Set<Int> = []

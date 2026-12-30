@@ -111,3 +111,9 @@ public func isNewer(_ a: String, than b: String) -> Bool {
     guard a.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil else { return false }
     return a.compare(b, options: .numeric) == .orderedDescending
 }
+
+/// From the evening of December 31 until 3 AM.
+public func isNewYear(_ date: Date, calendar: Calendar = .current) -> Bool {
+    let at = calendar.dateComponents([.month, .day, .hour], from: date)
+    return (at.month == 12 && at.day == 31 && at.hour! >= 17) || (at.month == 1 && at.day == 1 && at.hour! < 3)
+}

@@ -165,7 +165,7 @@ struct Pill: ButtonStyle {
     }
 }
 
-private let ink = Color(nsColor: NSColor(hex: "#14181f"))
+let ink = Color(nsColor: NSColor(hex: "#14181f"))
 
 /// An installed app's own icon.
 struct AppPicture: View {

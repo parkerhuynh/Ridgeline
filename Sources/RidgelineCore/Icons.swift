@@ -1,28 +1,69 @@
 import CoreGraphics
 import Foundation
 
-/// macOS draws dark app icons as a picture on a grey tile. This leaves only the picture.
-/// `pixels` are red, green, blue, alpha, multiplied by alpha, `side` to a row. Returns false, changing nothing, when there is no plain dark tile to take away.
-public func removeTile(_ pixels: inout [UInt8], side: Int) -> Bool {
-    let middle = Double(side - 1) / 2
+/// Makes an app's icon see-through: the colored tile goes away and the picture on it turns into light glass. An icon without a tile keeps its shape.
+/// `pixels` are red, green, blue, alpha, multiplied by alpha, `side` to a row.
+public func makeGlass(_ pixels: inout [UInt8], side: Int) {
+    let middle = Double(side - 1) / 2, count = side * side
     /// 0 in the middle, 1 at the picture's edge. Apple's tile ends at 0.8.
     func out(_ i: Int) -> Double { max(abs(Double(i % side) - middle), abs(Double(i / side) - middle)) / middle }
-    func bright(_ i: Int) -> Int { Int(max(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2])) }
-    func grey(_ i: Int) -> Bool { bright(i) - Int(min(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2])) < 30 }
-
-    // Just inside the tile's edge there is almost never any picture.
-    let rim = (0..<side * side).filter { 0.68...0.76 ~= out($0) }
-    let solid = rim.filter { pixels[$0 * 4 + 3] > 200 && grey($0) }.map(bright).sorted()
-    guard !solid.isEmpty else { return false }
-    let tile = solid[solid.count / 2]
-    guard tile < 110, solid.filter({ abs($0 - tile) < 32 }).count * 10 > rim.count * 7 else { return false }
-
-    for i in 0..<side * side {
-        let t = min(max(Double(bright(i) - tile - 14) / 90, 0), 1), keep = t * t * (3 - 2 * t) * min(max((0.79 - out(i)) / 0.03, 0), 1)
-        for c in 0..<3 { pixels[i * 4 + c] = UInt8(min(Double(pixels[i * 4 + c]) * keep * 1.1, 255 * keep)) }
-        pixels[i * 4 + 3] = UInt8(255 * keep)
+    func color(_ i: Int) -> [Double] { (0..<3).map { Double(pixels[i * 4 + $0]) } }
+    func smooth(_ x: Double) -> Double { let t = min(max(x, 0), 1); return t * t * (3 - 2 * t) }
+    func paint(_ i: Int, _ light: Double, _ alpha: Double) {
+        for c in 0..<3 { pixels[i * 4 + c] = UInt8(min(max(light * alpha, 0), 255 * alpha)) }
+        pixels[i * 4 + 3] = UInt8(255 * alpha)
     }
-    return true
+
+    // Just inside the tile's edge there is almost never any picture, so that's where its color is read. It can fade from one side to the other.
+    let rim = (0..<count).filter { 0.66...0.75 ~= out($0) }, solid = rim.filter { pixels[$0 * 4 + 3] > 200 }
+    var tile = [[Double]](repeating: [0, 0, 0], count: 3), plain = solid
+    func under(_ i: Int) -> [Double] {
+        let x = Double(i % side) / middle - 1, y = Double(i / side) / middle - 1
+        return tile.map { $0[0] + $0[1] * x + $0[2] * y }
+    }
+    func far(_ i: Int) -> Double { zip(color(i), under(i)).map { abs($0 - $1) }.max()! }
+    if solid.count * 10 > rim.count * 7 {
+        for c in 0..<3 { tile[c][0] = solid.map { Double(pixels[$0 * 4 + c]) }.sorted()[solid.count / 2] }
+        for close in [90.0, 50, 32, 26] {
+            plain = solid.filter { far($0) < close }
+            guard plain.count > 20 else { break }
+            tile = (0..<3).map { c in fit(plain.map { (Double($0 % side) / middle - 1, Double($0 / side) / middle - 1, Double(pixels[$0 * 4 + c])) }) }
+        }
+    } else { plain = [] }
+    let inside = (0..<count).filter { out($0) < 0.77 }, reach = inside.map(far).sorted(), strong = max(reach[reach.count * 97 / 100], 30)
+    if plain.count * 2 > rim.count, reach.filter({ $0 > strong * 0.4 }).count * 60 > inside.count {
+        for i in 0..<count {
+            let d = far(i), alpha = out(i) > 0.8 ? 0 : smooth((d - 9) / (strong * 0.42)) * min(max((0.795 - out(i)) / 0.025, 0), 1) * Double(pixels[i * 4 + 3]) / 255
+            paint(i, 168 + 87 * min(d / strong, 1), alpha)
+        }
+        return
+    }
+    // No tile to take away: the whole icon becomes glass, clearer where it's dark.
+    func light(_ i: Int) -> Double { let c = color(i), a = max(Double(pixels[i * 4 + 3]) / 255, 0.01); return min((0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / a, 255) }
+    let seen = (0..<count).filter { pixels[$0 * 4 + 3] > 128 }.map(light).sorted()
+    guard !seen.isEmpty else { return }
+    let low = seen[seen.count / 50], high = max(seen[seen.count * 49 / 50], low + 40)
+    for i in 0..<count where pixels[i * 4 + 3] > 0 {
+        let t = min(max((light(i) - low) / (high - low), 0), 1)
+        paint(i, 130 + 125 * t, (0.34 + 0.62 * t) * Double(pixels[i * 4 + 3]) / 255)
+    }
+}
+
+/// The flat slope closest to these values: its height in the middle, then how much it rises across and down.
+private func fit(_ points: [(x: Double, y: Double, value: Double)]) -> [Double] {
+    var m = [[Double]](repeating: [0, 0, 0, 0], count: 3)
+    for p in points {
+        let row = [1, p.x, p.y, p.value]
+        for i in 0..<3 { for j in 0..<4 { m[i][j] += row[i] * row[j] } }
+    }
+    for i in 0..<3 {
+        guard abs(m[i][i]) > 1e-9 else { return [points.map(\.value).reduce(0, +) / Double(points.count), 0, 0] }
+        for k in 0..<3 where k != i {
+            let f = m[k][i] / m[i][i]
+            for j in 0..<4 { m[k][j] -= f * m[i][j] }
+        }
+    }
+    return (0..<3).map { m[$0][3] / m[$0][$0] }
 }
 
 /// The part of the picture that can be seen, and how much to scale it so that every icon in a row looks the same size.
@@ -36,3 +77,13 @@ public func iconFit(_ pixels: [UInt8], side: Int) -> (box: CGRect, scale: Double
 
 /// How far an icon rises, 0 to 1, when the pointer is this far from its middle.
 public func rise(_ distance: Double, reach: Double = 130) -> Double { abs(distance) < reach ? 0.5 + 0.5 * cos(distance / reach * .pi) : 0 }
+
+/// Things in the order they were dragged into. New ones stay after the one they'd normally follow.
+public func inOrder(_ ids: [String], saved: [String]) -> [String] {
+    var result = saved.filter(ids.contains)
+    for (at, id) in ids.enumerated() where !result.contains(id) {
+        let before = ids[..<at].last { result.contains($0) }.flatMap { result.firstIndex(of: $0) }
+        result.insert(id, at: before.map { $0 + 1 } ?? 0)
+    }
+    return result
+}

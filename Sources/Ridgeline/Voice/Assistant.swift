@@ -461,8 +461,8 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         switch order {
         case .click, .doubleClick, .rightClick, .hold, .letGo, .press, .move, .scroll, .window, .key, .type, .readSelection, .media, .play, .keyboard(true), .dictate(true), .transcribe:
             guard AXIsProcessTrusted() else {
-                Snapper.ask()
-                say("I need your permission to control the Mac first. Turn on Ridgeline under Accessibility, in Privacy and Security.")
+                MainActor.assumeIsolated { Snapper.ask() }
+                say("I need your permission to control the Mac first. Follow the card I just opened, then ask me again.")
                 return
             }
         default: break

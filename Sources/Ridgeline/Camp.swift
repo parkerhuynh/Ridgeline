@@ -21,10 +21,10 @@ final class Camp {
     }
 
     let layer = CALayer()
-    private let tent = CALayer(), glow = CALayer(), halo = CAGradientLayer(), body = CALayer(), lamp = CAGradientLayer()
+    private let fire = Campfire(tall: 30, small: true), tent = CALayer(), glow = CALayer(), halo = CAGradientLayer(), body = CALayer(), lamp = CAGradientLayer()
     private var x: Double?, line: RidgeLine?, sky: Sky?, wet = false, busy: DispatchWorkItem?, drinks = Date()
     private static let meter = 16.26 // points on the picture
-    var still = false { didSet { if still != oldValue { idle() } } }
+    var still = false { didSet { if still != oldValue { idle(); fire.burn(!still) } } }
     var walked: Double { x ?? 0 }
     var climber: CGRect? { body.isHidden || x == nil ? nil : body.frame.insetBy(dx: 5, dy: 3) }
     static var tentFrame: CGRect { CGRect(x: Stage.tent - 16, y: ridgeY(Stage.tent + 16) - 38, width: 98, height: 57) }
@@ -44,7 +44,8 @@ final class Camp {
         let size = CGSize(width: Clip.area.width * Self.meter, height: Clip.area.height * Self.meter)
         body.bounds = CGRect(origin: .zero, size: size)
         body.anchorPoint = CGPoint(x: -Clip.area.minX / Clip.area.width, y: Clip.area.maxY / Clip.area.height) // the feet
-        [halo, tent, glow, body, lamp].forEach(layer.addSublayer)
+        fire.burn(true)
+        [halo, tent, glow, fire.layer, body, lamp].forEach(layer.addSublayer)
         layer.isHidden = true
     }
 
@@ -53,6 +54,7 @@ final class Camp {
         tent.frame = Self.tentFrame
         glow.frame = tent.frame
         halo.frame = tent.frame.insetBy(dx: -36, dy: -20)
+        fire.layer.position = CGPoint(x: Stage.tent + 6, y: ridgeY(Stage.tent + 6) + 9)
         line = nil
         x = nil
     }
@@ -63,6 +65,7 @@ final class Camp {
         if sky != newSky {
             sky = newSky
             tent.contents = Pictures.sprite("tent_dark", newSky)
+            fire.pit.contents = Pictures.sprite("pit", newSky)
             glow.contents = Pictures.sprite("tent_lit", newSky)
             body.contents = Pictures.sprite("climber", newSky)
         }
@@ -186,6 +189,51 @@ final class Camp {
     }
 }
 
+/// The flames in front of the tent. They were worked out once as real burning gas, and play in a loop: 120 pictures, 12 across.
+final class Campfire {
+    /// Its position is the middle of the logs.
+    let layer = CALayer(), pit = CALayer()
+    private let flames = CALayer(), warmth = CAGradientLayer()
+
+    init(tall: Double, small: Bool = false) {
+        warmth.type = .radial
+        warmth.colors = [cgColor("#ff8a34", 0.42), cgColor("#ff7a2a", 0.13), cgColor("#ff7a2a", 0)]
+        warmth.locations = [0, 0.35, 1]
+        warmth.startPoint = CGPoint(x: 0.5, y: 0.5)
+        warmth.endPoint = CGPoint(x: 1, y: 1)
+        warmth.frame = CGRect(x: -tall, y: -tall * 1.15, width: tall * 2, height: tall * 1.8)
+        pit.frame = CGRect(x: -10, y: -10, width: 20, height: 15) // up close the logs are already in the picture
+        flames.contents = Pictures.cloud(small ? "flames-small" : "flames")
+        flames.frame = CGRect(x: -tall * 0.3, y: -tall, width: tall * 0.6, height: tall)
+        flames.contentsRect = Self.shot(20)
+        (small ? [warmth, pit, flames] : [warmth, flames]).forEach(layer.addSublayer)
+    }
+    private static func shot(_ at: Int) -> CGRect { CGRect(x: Double(at % 12) / 12, y: Double(at / 12) / 10, width: 1.0 / 12, height: 0.1) }
+
+    func burn(_ on: Bool) {
+        flames.removeAllAnimations()
+        warmth.removeAllAnimations()
+        guard on else { return }
+        let film = CAKeyframeAnimation(keyPath: "contentsRect")
+        film.values = (0..<120).map { NSValue(rect: Self.shot($0)) }
+        film.calculationMode = .discrete
+        film.duration = 4
+        film.repeatCount = .infinity
+        flames.add(film, forKey: "film")
+        Self.flicker(warmth, from: 0.65, to: 1)
+    }
+
+    /// Uneven, the way firelight is.
+    static func flicker(_ light: CALayer, from: Double, to: Double) {
+        let change = CAKeyframeAnimation(keyPath: "opacity")
+        change.values = [0.6, 0.9, 0.4, 0.75, 1, 0.55, 0.8, 0.15, 0.7, 0.95, 0.5, 0.85, 0.3, 0.6].map { from + (to - from) * $0 }
+        change.duration = 2.6
+        change.repeatCount = .infinity
+        change.calculationMode = .cubic
+        light.add(change, forKey: "flicker")
+    }
+}
+
 /// The tent and the climber up close, filling the desktop.
 final class CloseUp {
     let layer = CALayer()
@@ -207,17 +255,14 @@ final class CloseUp {
         back.opacity = 0.85
         let ground = CGRect(x: 0, y: 300, width: 1440, height: 600)
         _ = add(Pictures.sprite("close_dark", sky, keep: false), ground)
-        if lit {
-            let glow = add(Pictures.sprite("close_lit", sky, keep: false), ground)
-            if !still {
-                let flicker = CAKeyframeAnimation(keyPath: "opacity")
-                flicker.values = [0.88, 0.95, 0.86, 0.92, 0.84, 0.93, 0.88]
-                flicker.duration = 7
-                flicker.repeatCount = .infinity
-                flicker.calculationMode = .cubic
-                glow.add(flicker, forKey: "flicker")
-            }
-        }
+        // The same view by firelight, with the lamp in the tent after dark. It flickers with the flames.
+        let glow = add(Pictures.sprite(lit ? "close_lit" : "close_fire", sky, keep: false), ground)
+        glow.opacity = lit ? 0.92 : 0.6
+        if !still { Campfire.flicker(glow, from: lit ? 0.8 : 0.42, to: lit ? 1 : 0.7) }
+        let fire = Campfire(tall: 265)
+        fire.layer.position = CGPoint(x: 740, y: 744)
+        fire.burn(!still)
+        layer.addSublayer(fire.layer)
         guard !home else { return }
 
         // In from the left, then a wave, a drink and a rest on a rock, over and over.

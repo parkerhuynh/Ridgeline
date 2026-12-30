@@ -8,7 +8,7 @@ struct Scenery: Equatable {
     var wall = Wall.mountain, peak = Peak.first, sky = Sky.day, focus = false
     var stars = true, moon = true, mist = true, aurora = false
     var snow = 0.0, rain = 0.0 // how heavy, 0 for none
-    var storm = false
+    var storm = false, fireworks = false
     var phase = 0.5 // of the moon, see moonPhase
     var clock: ClockFace?
     var photoVersion = 0
@@ -288,6 +288,7 @@ final class Stage {
             }
         }
         if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
+        if s.fireworks { fireworks() }
         if s.clock?.behind == true { addClock(s.clock) }
         picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, rain: s.rain > 0))
         if s.rain > 0, !s.focus { clouds([(CGRect(x: 150, y: 130, width: 760, height: 190), 0.6), (CGRect(x: 560, y: 170, width: 820, height: 170), 0.48)], dark: s.sky == .night) }
@@ -471,6 +472,43 @@ final class Stage {
         layer.contentsScale = sharpness
         scene.addSublayer(layer)
         return layer
+    }
+
+    /// Shells climb from behind the peak, open, and fall slowly as they burn out.
+    private func fireworks() {
+        let sky = CAEmitterLayer()
+        sky.frame = world.bounds
+        sky.emitterShape = .line
+        sky.emitterPosition = CGPoint(x: 720, y: 640)
+        sky.emitterSize = CGSize(width: 900, height: 1)
+        sky.renderMode = .additive
+        sky.emitterCells = ["#ffd38a", "#ff8f7a", "#9cc8ff", "#c9f2d0"].enumerated().map { at, color in
+            func cell(_ size: Double, _ life: Double, _ speed: Double, _ rate: Double) -> CAEmitterCell {
+                let one = CAEmitterCell()
+                (one.contents, one.color, one.scale, one.lifetime, one.velocity, one.birthRate) = (Pictures.flake, cgColor(color), size, Float(life), speed, Float(rate))
+                return one
+            }
+            let shell = cell(0.07, 1.9, 330, 0.16), trail = cell(0.035, 0.5, 8, 60), burst = cell(0.085, 2.2, 120, 5200), glitter = cell(0.03, 0.55, 0, 14)
+            shell.emissionLongitude = -.pi / 2 // up
+            shell.emissionRange = 0.3
+            shell.velocityRange = 70
+            shell.yAcceleration = 95
+            shell.beginTime = Double(at) * 1.1
+            trail.alphaSpeed = -1.8
+            burst.beginTime = 1.82 // when the shell runs out
+            burst.duration = 0.045
+            burst.emissionRange = 2 * .pi
+            burst.velocityRange = 26
+            burst.yAcceleration = 42
+            burst.alphaSpeed = -0.42
+            burst.scaleSpeed = -0.03
+            burst.lifetimeRange = 0.7
+            glitter.alphaSpeed = -1.7
+            burst.emitterCells = [glitter]
+            shell.emitterCells = [trail, burst]
+            return shell
+        }
+        scene.addSublayer(sky)
     }
 
     private func snow(_ amount: Double) {

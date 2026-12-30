@@ -310,6 +310,7 @@ private struct SkyPage: View {
                 Switch("Moon", "moon")
                 Switch("Tonight's real moon", "moonPhase", "Its shape follows the actual phase. Off is always full.")
                 Switch("Drifting mist", "mist")
+                Switch("New Year's fireworks", "newYear", "Over the peak, from the evening of December 31 until 3 AM.")
             }
         }
         Card(title: "Weather") {
@@ -438,10 +439,9 @@ private struct DockPage: View {
     @State private var hidden = AppleDock.hidden
     var body: some View {
         Card(title: "Dock") {
-            Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows.")
+            Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows. Drag icons to rearrange them.")
             Switch("Hide when the pointer is away", "dockAway", "Touch the bottom edge to bring it back.")
-            Switch("Take icons off their tiles", "dockClear", "Works with the dark icon style in System Settings > Appearance. Other icons stay whole.")
-            Switch("Grey icons", "dockGrey", "Color comes back when you point at one.")
+            Choice("Icons", "dockIcons", ["See-through", "Full color"])
             Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
             Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {

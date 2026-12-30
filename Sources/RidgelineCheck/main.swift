@@ -63,12 +63,16 @@ func icon(_ tile: [UInt8]) -> [UInt8] {
         return far > 26 ? [0, 0, 0, 0] : far < 10 ? [255, 255, 255, 255] : tile
     }
 }
-var dark = icon([48, 50, 54, 255]), blue = icon([20, 90, 230, 255])
-check(removeTile(&dark, side: 64) && dark[(32 * 64 + 32) * 4 + 3] > 250 && dark[(32 * 64 + 50) * 4 + 3] == 0 && dark[3] == 0, "only the picture is left")
-let whole = blue
-check(!removeTile(&blue, side: 64) && blue == whole, "a colored icon stays whole")
-let small = iconFit(dark, side: 64)!, big = iconFit(blue, side: 64)!
+var dark = icon([48, 50, 54, 255]), blue = icon([20, 90, 230, 255]), whole = [UInt8](repeating: 255, count: 64 * 64 * 4)
+for i in 0..<64 * 64 where blue[i * 4] == 20 { blue[i * 4 + 1] = UInt8(60 + i / 64) } // a tile that gets lighter toward the bottom
+makeGlass(&dark, side: 64); makeGlass(&blue, side: 64); makeGlass(&whole, side: 64)
+for one in [dark, blue] { check(one[(32 * 64 + 32) * 4 + 3] > 240 && one[(32 * 64 + 50) * 4 + 3] == 0 && one[(50 * 64 + 32) * 4 + 3] == 0 && one[3] == 0, "only the picture is left") }
+check(whole[(32 * 64 + 32) * 4 + 3] > 40, "an icon that is all picture stays")
+let small = iconFit(dark, side: 64)!, big = iconFit(whole, side: 64)!
 check(abs(small.box.width * small.scale - big.box.width * big.scale) < 1.5, "icons look the same size")
+check(inOrder(["a", "b", "c", "d"], saved: ["c", "x", "a"]) == ["c", "d", "a", "b"] && inOrder(["a", "b"], saved: []) == ["a", "b"], "the dock keeps your order")
+func moment(_ year: Int, _ month: Int, _ day: Int, _ hour: Int) -> Date { Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))! }
+check(isNewYear(moment(2026, 12, 31, 18)) && isNewYear(moment(2027, 1, 1, 2)) && !isNewYear(moment(2026, 12, 31, 12)) && !isNewYear(moment(2027, 1, 1, 9)), "New Year's fireworks")
 check(rise(0) == 1 && rise(130) == 0 && rise(-65) == rise(65), "the dock's peak")
 
 let names = ["Keypodium", "The Podium", "Podium", "Safari"]

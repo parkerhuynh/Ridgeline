@@ -38,7 +38,7 @@ import VantageCore
         addStatusItem()
         addEditMenu()
         levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
-        dayBar = DayBar { [weak self] in self?.run(.day) }
+        dayBar = DayBar { [weak self] in self?.run(.notices) }
         news = News(model: model)
         news.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notices.say = { [weak self] in self?.notch.say($0, $1, $2) }
@@ -119,6 +119,7 @@ import VantageCore
 
     @objc private func tick() {
         let now = Date()
+        defer { if testing { NSLog("tick %.1f ms", Date().timeIntervalSince(now) * 1000) } } // TEMPORARY
         model.readPodium()
         if now.timeIntervalSince(slowRead) > 1800 {
             slowRead = now
@@ -169,6 +170,7 @@ import VantageCore
                        focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
                        aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
                        rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
+                       fireworks: !locked && !focusing && (testing ? CommandLine.arguments.contains("fireworks") : Prefs.on("newYear") && isNewYear(now)),
                        phase: Prefs.on("moonPhase") ? (moonPhase(now) * 60).rounded() / 60 : 0.5,
                        clock: locked || (Prefs.on("clockDesktop") && !focusing) ? .chosen : nil, photoVersion: photoVersion)
     }
@@ -225,7 +227,7 @@ import VantageCore
         case .health: sheet.toggle("health", .whole) { HealthView(health: health) }
         case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
         case .notices: sheet.toggle("notices", .corner) { NoticesView(notices: notices, model: model, close: close) }
-        case .day: sheet.toggle("day", .corner) { DayView(model: model) }
+        case .day: sheet.toggle("day", .corner) { DayView(model: model).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34)) }
         case .left: snapper.press(.leftHalf)
         case .right: snapper.press(.rightHalf)
         case .fill: snapper.press(.maximize)
@@ -301,7 +303,7 @@ import VantageCore
         show("closet", Prefs.on("closet") && !hide)
         show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing && !near)
         show("focus", focusing && !near)
-        let look = ["dockExtras", "dockAway", "dockClear"].map(Prefs.on)
+        let look = ["dockExtras", "dockAway"].map(Prefs.on) + [Prefs.text("dockIcons") == "Full color"]
         if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
         dockLook = look
         if Prefs.on("lockPicture") {

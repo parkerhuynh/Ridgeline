@@ -25,6 +25,7 @@ struct Outfit: Equatable {
     var coming: [Item] { today.filter { $0.date > Date() } }
     @Published var celsius = false
     static let calendar = EKEventStore()
+    private var podiumSaved: Date?, skipped: Set<String> = []
 
     nonisolated static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     private nonisolated static let podiumFile = support.appendingPathComponent("Podium/app/data/state.json")
