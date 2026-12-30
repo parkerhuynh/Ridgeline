@@ -9,7 +9,7 @@ The biggest update yet.
 
 **The dock and folders**
 - One even row of your real app icons. Point at one to see its windows.
-- Folders with things in them light up like a lamp.
+- Folders become lamps, lit while something from the last day is inside.
 
 **The notch**
 - Music, timer, mirror, scratchpad, Claude limits, file converter, voice memo and links to your apps. Choose what's in it and in what order.
@@ -19,12 +19,12 @@ The biggest update yet.
 - Vantage's voice and assistant are built in, so Vantage doesn't have to be open. Quit it, or both will answer.
 
 **Windows**
-- Rectangle's shortcuts, and dragging to the edges.
+- Rectangle's shortcuts, and dragging windows to the edges.
 - Command-Tab with pictures of your windows.
 
 **Everyday**
 - Search everything, a clipboard shelf, a tool wheel, notifications in one list, a calendar behind the clock, and nine widgets for your apps.
-- A control panel, sound for each app, mute for every call, volume and brightness lines, a charger glow and Mac health.
+- A control panel, sound for each app, one key that mutes you in any call, volume and brightness lines, a charger glow and Mac health.
 - Focus blocker, app lock, night warmth, cleaning mode and a tidier for the menu bar.
 - Downloaded disk images install themselves and eject.
 - The lock screen has widgets, and any widget can be hidden.

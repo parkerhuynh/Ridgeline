@@ -663,6 +663,7 @@ private struct VoicePage: View {
 
 private struct WindowsPage: View {
     @State private var allowed = Snapper.allowed
+    @State private var pictures = Windows.canPicture
     @State private var rectangle = Snapper.rectangleIsOpen
     var body: some View {
         Card {
@@ -672,11 +673,16 @@ private struct WindowsPage: View {
                     Button("Allow") { Snapper.ask() }
                 }
             }
+            if !pictures {
+                Line(name: "Pictures of windows", note: "For Command Tab and the dock. Turn on Ridgeline under Screen Recording in System Settings, then open Ridgeline again.") {
+                    Button("Allow") { if !CGRequestScreenCaptureAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) } }
+                }
+            }
             Switch("Shortcuts", "snapKeys", "Press a half or a corner again for two thirds, then one third.")
             Switch("Command Tab with window pictures", "switcher", "Hold Command and press Tab. Pictures need Screen Recording permission. Apple's comes back when you turn this off or quit.")
             Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
         }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed; rectangle = Snapper.rectangleIsOpen }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed; pictures = Windows.canPicture; rectangle = Snapper.rectangleIsOpen }
         Card(title: "Shortcuts") {
             ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }

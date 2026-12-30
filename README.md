@@ -105,4 +105,4 @@ Sound and video are converted by [FFmpeg](https://ffmpeg.org), under the LGPL 2.
 
 ## Develop
 
-To publish an update, write what changed in `NOTES.md`, raise the number in `VERSION` and push to `main`. `./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. GitHub builds every push and runs the app with made-up data; its pictures are on each run's page under **Artifacts**.
+To publish an update, write what changed in `NOTES.md`, raise the number in `VERSION` and push to `main`. `./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. On a branch, GitHub also runs the app with made-up data; its pictures are on each run's page under **Artifacts**. Merge a branch to `main` rather than pushing there, so that check has happened.

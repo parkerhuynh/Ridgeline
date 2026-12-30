@@ -7,7 +7,7 @@ key() { osascript -e "tell application \"System Events\" to key code $1 using {c
 open -a TextEdit; start --show switcher; shot switcher; stop switcher; start lamps; mkdir -p ~/Desktop/Briefs ~/Desktop/Old; touch ~/Desktop/Briefs/new.txt
 for words in "https://example.com/round?utm_source=x&id=4" "#FFE3B8" "Judge likes slower 1ACs"; do printf '%s' "$words" | pbcopy; sleep 1; done
 key 13 board; key 35 controls 4; key 4 health 6; key 11 notices; key 9 clips
-osascript -e 'tell application "System Events" to key code 9 using {control down, option down}' -e 'delay 1' -e 'tell application "System Events" to keystroke "2"' 2>> "$log"; sleep 1; shot pasted; sample $pid 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Thread_.*com.apple.NSEvent/p' | head -60 >> "$log"
+osascript -e 'tell application "System Events" to key code 9 using {control down, option down}' -e 'delay 1' -e 'tell application "System Events" to keystroke "2"' 2>> "$log"; sleep 1; shot pasted
 osascript -e 'tell application "System Events" to key code 49 using {control down, option down}' -e 'delay 1' -e 'tell application "System Events" to keystroke "note"' 2>> "$log"; sleep 3; shot search; osascript -e 'tell application "System Events" to key code 53'
 sleep 25; osascript -e 'tell application "Finder" to activate' -e 'tell application "System Events" to set visible of (every process whose name is not "Finder" and background only is false) to false' 2>> "$log"; sleep 1; shot folders
 osascript -e 'tell application "System Events" to key down command' -e 'tell application "System Events" to key code 48' -e 'delay 0.8' 2>> "$log"; shot tab; osascript -e 'tell application "System Events" to key up command' 2>> "$log"; stop panels
