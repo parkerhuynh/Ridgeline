@@ -4,15 +4,13 @@ A live desktop for Mac, built around one mountain. Needs macOS 14 or later.
 
 ## Install
 
-```sh
-git clone https://github.com/parkerhuynh/Ridgeline.git
-cd Ridgeline
-./build.sh
-cp -R build/Ridgeline.app /Applications/
-open /Applications/Ridgeline.app
-```
+1. Download [Ridgeline.dmg](https://github.com/parkerhuynh/Ridgeline/releases/latest/download/Ridgeline.dmg) and drag Ridgeline to Applications. It needs an Apple silicon Mac.
+2. Open it. macOS will say it can't check the app, because it isn't signed with a paid Apple developer account. Click **Done**.
+3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to Ridgeline. You do this once per download.
 
-If `swift` is missing, run `xcode-select --install` first. Everything is in the mountain icon in the menu bar.
+Everything is in the mountain icon in the menu bar.
+
+To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to Applications. If `swift` is missing, run `xcode-select --install` first.
 
 ## What it does
 
@@ -37,4 +35,4 @@ Podium's and Closet's files are read and never changed. The only thing sent anyw
 
 ## Develop
 
-`./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. GitHub builds every push and runs the app with made-up data; its pictures are on each run's page under **Artifacts**.
+To publish an update, raise the number in `VERSION` and push to `main`. `./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. GitHub builds every push and runs the app with made-up data; its pictures are on each run's page under **Artifacts**.
