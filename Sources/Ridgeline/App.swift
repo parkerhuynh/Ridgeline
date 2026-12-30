@@ -1,0 +1,279 @@
+import AppKit
+import IOKit.ps
+import RidgelineCore
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let model = Model(), media = Media(), away = Away()
+    private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
+    private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
+    private var slowRead = Date.distantPast, dayRead = Date.distantPast, city = "", photoVersion = 0
+    private let testing = CommandLine.arguments.contains("--test") // for the build's own check: always moves, never asks for the calendar
+    private let time = DateFormatter(), day = DateFormatter()
+
+    func applicationDidFinishLaunching(_: Notification) {
+        Prefs.store.register(defaults: Prefs.start)
+        day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
+        panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
+                  "wave": desktopPanel(WaveWidget(media: media)), "focus": desktopPanel(FocusWidget(model: model))]
+        panels["focus"]?.ignoresMouseEvents = true
+        dock = Dock()
+        launcher = Launcher()
+        addStatusItem()
+        addEditMenu()
+        if AppleDock.hidden { AppleDock.hide() }
+        city = Prefs.text("city")
+        layOut()
+
+        let center = NotificationCenter.default, workspace = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(layOut), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        center.addObserver(self, selector: #selector(somethingChanged), name: UserDefaults.didChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(somethingChanged), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        center.addObserver(self, selector: #selector(somethingChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        center.addObserver(self, selector: #selector(somethingChanged), name: .powerChanged, object: nil)
+        center.addObserver(self, selector: #selector(openLauncher), name: .launcherKey, object: nil)
+        workspace.addObserver(self, selector: #selector(somethingChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        if let source = IOPSNotificationCreateRunLoopSource({ _ in
+            NotificationCenter.default.post(name: .powerChanged, object: nil)
+        }, nil)?.takeRetainedValue() { CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode) }
+        if !registerLauncherKey() { NSLog("Another app uses Control-Option-Return; the launcher opens from the menu bar.") }
+        Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        tick()
+        // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
+        if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
+            switch CommandLine.arguments[at + 1] {
+            case "lock": showAway()
+            case "settings": openSettings()
+            case "launcher": openLauncher()
+            default: break
+            }
+        }
+    }
+
+    func applicationWillTerminate(_: Notification) {
+        AppleDock.restore(forget: false)
+        LockPicture.restore()
+    }
+
+    // MARK: Keeping up
+
+    @objc private func tick() {
+        let now = Date()
+        model.readPodium()
+        if now.timeIntervalSince(slowRead) > 1800 {
+            slowRead = now
+            Task { await model.readWeather(); await model.readCloset(); apply() }
+        }
+        if now.timeIntervalSince(dayRead) > 60 {
+            dayRead = now
+            model.readPodium(always: true) // the days left and this week's hours move on without a save
+            Task { await model.readDay(asking: !testing) }
+        }
+        if Prefs.on("away"), !away.isShown, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
+        apply()
+    }
+
+    /// Settings, power and window notices can arrive on any thread.
+    @objc nonisolated private func somethingChanged() { Task { @MainActor in apply() } }
+    @objc private func appsChanged() { if !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
+
+    private var focusing: Bool { Prefs.on("focus") && model.podium?.focusStart != nil }
+
+    private func scenery(locked: Bool) -> Scenery {
+        let now = Date(), middle = Calendar.current.startOfDay(for: now)
+        let rise = model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), set = model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600)
+        let snowing = Prefs.text("snow") == "Always" || (Prefs.text("snow") == "When it snows" && isSnow(model.weather?.code ?? 0))
+        let aurora = Prefs.text("aurora")
+        return Scenery(wall: Wall(rawValue: Prefs.text("wall")) ?? .mountain, sky: Sky(rawValue: Prefs.text("sky")) ?? sky(at: now, sunrise: rise, sunset: set),
+                       focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
+                       aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
+                       clock: locked || (Prefs.on("clockDesktop") && !focusing) ? .chosen : nil, photoVersion: photoVersion)
+    }
+
+    private var ridge: RidgeLine? {
+        if focusing, let start = model.podium?.focusStart {
+            return RidgeLine(done: Date().timeIntervalSince(start) / (max(Prefs.number("focusMinutes"), 1) * 60), color: "#f1ecff", glow: "#b9a5ff")
+        }
+        guard Prefs.on("ridge") else { return nil }
+        let from = Int(Prefs.number("ridgeStart")), to = Int(Prefs.number("ridgeEnd"))
+        let early = Calendar.current.component(.hour, from: Date()) < from
+        return RidgeLine(done: dayProgress(Date(), from: from, to: to) ?? (early ? 0 : 1), marks: model.events, color: Prefs.text("ridgeColor"))
+    }
+
+    /// Makes everything on screen match the settings and the moment. Safe to call often: unchanged parts do nothing.
+    private func apply() {
+        if city != Prefs.text("city") { city = Prefs.text("city"); slowRead = .distantPast }
+        time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
+        let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
+        let desktop = scenery(locked: false), still = isStill, line = ridge
+        for wall in walls {
+            wall.setBar(Prefs.text("bar"))
+            wall.stage.show(desktop)
+            wall.stage.setClock(hours, today)
+            wall.stage.setRidge(line)
+            wall.stage.setPaused(still || !wall.occlusionState.contains(.visible))
+        }
+        if away.isShown {
+            let locked = scenery(locked: true)
+            for stage in away.stages {
+                stage.show(locked)
+                stage.setClock(hours, today)
+            }
+        }
+        let hide = focusing && Prefs.on("focusHides")
+        show("podium", Prefs.on("podium") && !hide)
+        show("closet", Prefs.on("closet") && !hide)
+        show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing)
+        show("focus", focusing)
+        if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown { placeWidgets() }
+        if Prefs.on("lockPicture") {
+            var plain = scenery(locked: true) // Apple draws its own clock over this one
+            plain.clock = nil
+            plain.snow = 0 // falling snow has no still picture
+            LockPicture.match(plain)
+        } else { LockPicture.restore() }
+    }
+
+    private func show(_ name: String, _ on: Bool) {
+        guard let panel = panels[name], panel.isVisible != on else { return }
+        if on { panel.orderFront(nil) } else { panel.orderOut(nil) }
+    }
+
+    /// Still when the battery matters or the person has asked macOS for less motion.
+    private var isStill: Bool {
+        if testing { return false }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled { return true }
+        guard Prefs.on("pauseOnBattery"), let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() else { return false }
+        return source as String == "Battery Power"
+    }
+
+    @objc private func layOut() {
+        walls.forEach { $0.close() }
+        walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
+        placeWidgets()
+        apply()
+    }
+
+    private func placeWidgets() {
+        dock.refresh()
+        guard let area = NSScreen.screens.first?.visibleFrame else { return }
+        let low = area.minY + 28 + (Prefs.on("dock") ? dock.lift : 0)
+        for (name, frame) in ["podium": NSRect(x: area.minX + 40, y: low, width: 340, height: 320),
+                              "closet": NSRect(x: area.maxX - 440, y: low, width: 400, height: 240),
+                              "wave": NSRect(x: area.midX - 160, y: area.minY + 88, width: 320, height: 110),
+                              "focus": NSRect(x: area.midX - 300, y: area.minY + 96, width: 600, height: 90)] where panels[name]?.frame != frame {
+            panels[name]?.setFrame(frame, display: true)
+        }
+    }
+
+    // MARK: Menu bar
+
+    private func addStatusItem() {
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let image = NSImage(size: NSSize(width: 18, height: 14), flipped: true) { _ in
+            let line = NSBezierPath()
+            line.move(to: NSPoint(x: 1, y: 12.5))
+            for (x, y) in [(7, 3), (10.2, 8), (12, 5.5), (17, 12.5)] { line.line(to: NSPoint(x: x, y: y)) }
+            line.lineWidth = 1.4
+            line.lineJoinStyle = .round
+            line.lineCapStyle = .round
+            NSColor.black.setStroke()
+            line.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Ridgeline"
+        status.button?.image = image
+        let menu = NSMenu()
+        menu.delegate = self
+        status.menu = menu
+    }
+
+    /// Never seen, but Command-C, V, X, A and Z only work in text boxes when a menu holds them.
+    private func addEditMenu() {
+        let edit = NSMenu(title: "Edit")
+        for (title, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+            edit.addItem(withTitle: title, action: Selector((action)), keyEquivalent: key)
+        }
+        let main = NSMenu()
+        main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+        NSApp.mainMenu = main
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func add(_ title: String, _ action: Selector, on: Bool = false, value: String? = nil) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.state = on ? .on : .off
+            item.representedObject = value
+        }
+        for wall in Wall.allCases { add(wall.rawValue, #selector(pickWall), on: wall.rawValue == Prefs.text("wall"), value: wall.rawValue) }
+        menu.addItem(.separator())
+        add("Day on the Ridge", #selector(flip), on: Prefs.on("ridge"), value: "ridge")
+        add("Clock on the Desktop", #selector(flip), on: Prefs.on("clockDesktop"), value: "clockDesktop")
+        add("Show Lock Screen Clock", #selector(showAway))
+        add("Open Launcher  ⌃⌥↩", #selector(openLauncher))
+        menu.addItem(.separator())
+        add("Settings…", #selector(openSettings))
+        add("Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Ridgeline", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+    }
+
+    @objc private func pickWall(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String else { return }
+        if name == Wall.photo.rawValue, !FileManager.default.fileExists(atPath: Pictures.ownPhoto.path) { return choosePhoto() }
+        Prefs.store.set(name, forKey: "wall")
+    }
+
+    @objc private func flip(_ item: NSMenuItem) {
+        guard let key = item.representedObject as? String else { return }
+        Prefs.store.set(!Prefs.on(key), forKey: key)
+    }
+
+    @objc private func showAway() {
+        away.show()
+        apply()
+    }
+
+    @objc private func openLauncher() { launcher.toggle() }
+
+    @objc private func openSettings() {
+        if settings == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(choosePhoto: { [weak self] in self?.choosePhoto() },
+                                                                                                    showLock: { [weak self] in self?.showAway() })))
+            window.title = "Ridgeline Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 680, height: 520))
+            window.center()
+            settings = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settings?.makeKeyAndOrderFront(nil)
+    }
+
+    private func choosePhoto() {
+        let open = NSOpenPanel()
+        open.allowedContentTypes = [.image]
+        NSApp.activate(ignoringOtherApps: true)
+        guard open.runModal() == .OK, let url = open.url else { return }
+        do {
+            try Pictures.saveOwnPhoto(url)
+            photoVersion += 1
+            Prefs.store.set(Wall.photo.rawValue, forKey: "wall")
+        } catch { NSAlert(error: error).runModal() }
+    }
+
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+        } catch { NSAlert(error: error).runModal() }
+    }
+}

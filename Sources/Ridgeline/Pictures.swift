@@ -1,0 +1,108 @@
+import AppKit
+import CoreImage
+import ImageIO
+import RidgelineCore
+
+/// The mountain photo, its cutout, and the versions of the cutout lit for each sky.
+enum Pictures {
+    static let folder = Bundle.main.resourceURL ?? URL(fileURLWithPath: "Resources")
+    static let mountain = load("mountain.jpg")
+    private static let peak = load("peak.webp")
+    private static var lit: [String: CGImage] = [:]
+
+    private static func load(_ name: String) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(folder.appendingPathComponent(name) as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    /// Brightens or dims the cutout, then lays a colored light over the snow. Each version is made once.
+    static func peak(for sky: Sky, focus: Bool) -> CGImage? {
+        let key = focus ? "focus" : sky.rawValue
+        if let done = lit[key] { return done }
+        guard let peak else { return nil }
+        typealias Stop = (at: CGFloat, color: CGColor)
+        let (gain, from, to, stops): (CGFloat, CGPoint, CGPoint, [Stop]) = switch (focus, sky) {
+        case (true, _): (0.74, CGPoint(x: 0, y: 0.4), CGPoint(x: 1, y: 0.6),
+                         [(0.3, cgColor("#5a82ff", 0.5)), (0.62, cgColor("#aa78ff", 0.75)), (1, cgColor("#14b8a6", 0.4))])
+        case (_, .dawn): (1.4, CGPoint(x: 0, y: 0.35), CGPoint(x: 1, y: 0.65),
+                          [(0.46, cgColor("#ffaa6e", 0)), (0.62, cgColor("#ffa060", 0.8)), (0.92, cgColor("#ff965a", 0))])
+        case (_, .day): (1, .zero, .zero, [])
+        case (_, .dusk): (1.12, CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1),
+                          [(0.2, cgColor("#ff6e5c", 0)), (0.27, cgColor("#ff705c", 0.95)), (0.44, cgColor("#f0606e", 0.55)), (0.62, cgColor("#c85078", 0))])
+        case (_, .night): (0.82, CGPoint(x: 0, y: 0.4), CGPoint(x: 1, y: 0.6),
+                           [(0.48, cgColor("#bed2ff", 0)), (0.66, cgColor("#bed2ff", 0.4)), (0.9, cgColor("#bed2ff", 0))])
+        }
+        if stops.isEmpty { lit[key] = peak; return peak }
+
+        let plain = CIContext(options: [.workingColorSpace: NSNull()])
+        let input = CIImage(cgImage: peak)
+        let bright = input.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: gain, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: gain, w: 0),
+        ])
+        let area = CGRect(x: 0, y: 0, width: peak.width, height: peak.height), space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let base = plain.createCGImage(bright, from: input.extent),
+              let context = CGContext(data: nil, width: peak.width, height: peak.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let light = CGGradient(colorsSpace: space, colors: stops.map(\.color) as CFArray, locations: stops.map(\.at)) else { return peak }
+        let place = { (p: CGPoint) in CGPoint(x: p.x * area.width, y: (1 - p.y) * area.height) }
+        context.draw(base, in: area)
+        context.setBlendMode(.softLight)
+        context.drawLinearGradient(light, start: place(from), end: place(to), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        context.setBlendMode(.destinationIn) // the light stays on the mountain
+        context.draw(peak, in: area)
+        lit[key] = context.makeImage()
+        return lit[key]
+    }
+
+    /// Curtains of light, small on purpose: stretching the picture is what makes them soft.
+    static let aurora: CGImage? = {
+        let (width, height) = (240, 100)
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for x in 0..<width {
+            let t = Double(x)
+            let ray = pow(0.5 + 0.5 * sin(t * 0.33 + 3 * sin(t * 0.045)), 2) * (0.45 + 0.55 * sin(t * 0.021 + 0.6) * sin(t * 0.021 + 0.6))
+            let foot = 78 + 10 * sin(t * 0.05) + 5 * sin(t * 0.13)
+            for y in 0..<height {
+                let up = (foot - Double(y)) / 62
+                let strength = up < 0 ? max(0, 1 + up * 7) : max(0, 1 - up)
+                let alpha = min(1, ray * strength * strength * 0.85), high = min(max(up, 0), 1)
+                let color = [92 + 40 * high, 240 - 110 * high, 178 + 60 * high]
+                for c in 0..<3 { pixels[(y * width + x) * 4 + c] = UInt8(min(255, color[c] * alpha)) }
+                pixels[(y * width + x) * 4 + 3] = UInt8(255 * alpha)
+            }
+        }
+        return CGDataProvider(data: Data(pixels) as CFData).flatMap {
+            CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        }
+    }()
+
+    static let flake: CGImage? = {
+        let context = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        context?.setFillColor(.white)
+        context?.fillEllipse(in: CGRect(x: 4, y: 4, width: 16, height: 16))
+        return context?.makeImage()
+    }()
+
+    // MARK: Your own photo
+
+    /// Our own copy, so it survives the original being moved.
+    static let ownPhoto = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Ridgeline/photo")
+
+    static func saveOwnPhoto(_ url: URL) throws {
+        let data = try Data(contentsOf: url)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0
+        else { throw CocoaError(.fileReadCorruptFile) }
+        try FileManager.default.createDirectory(at: ownPhoto.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: ownPhoto, options: .atomic)
+    }
+
+    static func loadOwnPhoto() -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(ownPhoto as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 4500,
+        ] as CFDictionary)
+    }
+}

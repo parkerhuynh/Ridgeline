@@ -1,0 +1,453 @@
+import AppKit
+import RidgelineCore
+
+enum Wall: String, CaseIterable { case mountain = "Mountain", photo = "My Photo", ridges = "Ridges", stars = "Stars", drift = "Drift" }
+
+/// Everything that decides what the wallpaper looks like. A new value fades in over the old one.
+struct Scenery: Equatable {
+    var wall = Wall.mountain, sky = Sky.day, focus = false
+    var stars = true, moon = true, mist = true, aurora = false
+    var snow = 0.0 // how heavy, 0 for none
+    var clock: ClockFace?
+    var photoVersion = 0
+}
+
+struct ClockFace: Equatable {
+    var behind = true, date = true
+    var font = "Clean", weight = "Medium", color = "#e9eff7"
+    var size = 290.0, height = 207.0, opacity = 0.86
+
+    static var chosen: ClockFace {
+        ClockFace(behind: Prefs.on("clockBehind"), date: Prefs.on("clockDate"), font: Prefs.text("clockFont"), weight: Prefs.text("clockWeight"),
+                  color: Prefs.text("clockColor"), size: Prefs.number("clockSize"), height: Prefs.number("clockHeight"), opacity: Prefs.number("clockOpacity"))
+    }
+
+    var nsFont: NSFont {
+        let weights: [String: NSFont.Weight] = ["Thin": .thin, "Light": .light, "Medium": .medium, "Bold": .bold]
+        let designs: [String: NSFontDescriptor.SystemDesign] = ["Rounded": .rounded, "Serif": .serif, "Mono": .monospaced]
+        let base = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weights[weight] ?? .medium)
+        guard let design = designs[font], let descriptor = base.fontDescriptor.withDesign(design) else { return base }
+        return NSFont(descriptor: descriptor, size: size) ?? base
+    }
+}
+
+/// The light on the ridge: today's hours, or a Podium focus session.
+struct RidgeLine: Equatable {
+    struct Mark: Equatable { let at: Double, title: String, time: String }
+    var done: Double // 0 to 1 across the picture
+    var marks: [Mark] = []
+    var color = "#fff1dc", glow = "#ffd9a8"
+}
+
+/// The wallpaper as Core Animation layers. macOS does the drawing, so the app itself stays idle.
+/// Everything is placed on a 1440 by 900 picture, measured from its top left, and scaled to fill the screen.
+final class Stage {
+    static let size = CGSize(width: 1440, height: 900)
+    let root = CALayer()
+    private let world = CALayer(), ridge = CALayer()
+    private var scene = CALayer()
+    private var clock: CATextLayer?, date: CATextLayer?
+    private var shown: Scenery?, line: RidgeLine?
+    private var sharpness: CGFloat = 2, paused = false
+
+    init() {
+        root.masksToBounds = true
+        root.backgroundColor = .black
+        world.bounds = CGRect(origin: .zero, size: Self.size)
+        world.isGeometryFlipped = true
+        root.addSublayer(world)
+        world.addSublayer(scene)
+        ridge.frame = world.bounds
+        world.addSublayer(ridge)
+    }
+
+    func fill(_ size: CGSize, scale: CGFloat) {
+        let zoom = max(size.width / Self.size.width, size.height / Self.size.height)
+        sharpness = zoom * scale
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        root.frame = CGRect(origin: .zero, size: size)
+        world.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        world.setAffineTransform(CGAffineTransform(scaleX: zoom, y: zoom))
+        CATransaction.commit()
+    }
+
+    // MARK: Scenery
+
+    func show(_ next: Scenery, fade: Bool = true) {
+        guard next != shown else { return }
+        // Dragging a slider changes only these, many times a second, so they don't fade.
+        var before = shown, after = next
+        before?.clock = nil; before?.snow = 0; after.clock = nil; after.snow = 0
+        let fade = fade && before != after
+        let old = scene
+        shown = next
+        clock = nil
+        date = nil
+        scene = CALayer()
+        scene.frame = world.bounds
+        build(next)
+        world.insertSublayer(scene, below: ridge)
+        ridge.isHidden = next.wall != .mountain
+        if paused { freeze(scene) }
+        guard fade, !paused else { return old.removeFromSuperlayer() }
+        let appear = CABasicAnimation(keyPath: "opacity")
+        appear.fromValue = 0
+        appear.toValue = 1
+        appear.duration = 1.2
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { old.removeFromSuperlayer() }
+        scene.add(appear, forKey: "appear")
+        CATransaction.commit()
+    }
+
+    private func build(_ s: Scenery) {
+        switch s.wall {
+        case .mountain: mountain(s)
+        case .photo:
+            picture(Pictures.loadOwnPhoto() ?? Pictures.mountain)
+            if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
+            addClock(s.clock)
+        case .ridges:
+            gradient([(0, cgColor("#1c2838")), (0.62, cgColor("#46566a")), (1, cgColor("#5d6b7c"))])
+            addClock(s.clock)
+            for (seed, base, amp, color, seconds) in [
+                (1.2, 520.0, 70.0, "#3c4b5e", 400.0), (2.9, 610, 80, "#283546", 280), (4.4, 710, 70, "#16202d", 190), (0.4, 810, 55, "#080d14", 130),
+            ] { animate(drawnRidge(seed, base, amp, color), "position.x", 0, -1440, seconds, reverses: false) }
+        case .stars:
+            gradient([(0, cgColor("#05080f")), (1, cgColor("#101a29"))])
+            animate(starfield(count: 800, in: 3400, centeredAt: CGPoint(x: 720, y: 300)), "transform.rotation.z", 0, 2 * .pi, 900, reverses: false)
+            addClock(s.clock)
+            _ = drawnRidge(0.4, 800, 45, "#030508")
+        case .drift:
+            gradient([(0, cgColor("#0a0f17")), (1, cgColor("#0a0f17"))])
+            wander(glow("#2c4058", 1, CGRect(x: -200, y: -300, width: 1300, height: 1000)), 70)
+            wander(glow("#3b3f52", 1, CGRect(x: 600, y: 50, width: 1200, height: 1000)), -95)
+            addClock(s.clock)
+        }
+        if s.snow > 0 { snow(s.snow) }
+    }
+
+    private func mountain(_ s: Scenery) {
+        picture(Pictures.mountain)
+        if s.focus {
+            // The three lights of Podium's own focus screen, behind the peak.
+            gradient([(0, cgColor("#0b0d14")), (1, cgColor("#141a2c"))])
+            wander(glow("#3b6fe0", 0.95, CGRect(x: -500, y: -430, width: 1500, height: 1100)), 44)
+            wander(glow("#8b5cf6", 0.9, CGRect(x: 520, y: -400, width: 1500, height: 1250)), -56)
+            wander(glow("#14b8a6", 0.75, CGRect(x: -250, y: 180, width: 1700, height: 820)), 66)
+        } else {
+            switch s.sky {
+            case .dawn: gradient([(0, cgColor("#26375a")), (0.38, cgColor("#7d7b9c")), (0.66, cgColor("#efb392"))])
+            case .day: if s.snow > 0 { gradient([(0, cgColor("#465466", 0.5)), (0.66, cgColor("#96a3b4", 0.6))]) }
+            case .dusk: gradient([(0, cgColor("#10162e")), (0.36, cgColor("#46365f")), (0.68, cgColor("#c75f5c"))])
+            case .night: gradient(s.aurora ? [(0, cgColor("#03070d")), (0.5, cgColor("#071a20")), (0.7, cgColor("#0c2a2c"))]
+                                           : [(0, cgColor("#03060d")), (0.45, cgColor("#0b1528")), (0.7, cgColor("#1d2c48"))])
+            }
+            if s.sky == .night {
+                if s.stars { _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
+                if s.aurora { aurora() } else if s.moon { moon() }
+            }
+        }
+        if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
+        if s.clock?.behind == true { addClock(s.clock) }
+        picture(Pictures.peak(for: s.sky, focus: s.focus))
+        if s.clock?.behind == false { addClock(s.clock) }
+    }
+
+    private func picture(_ image: CGImage?) {
+        let layer = CALayer()
+        layer.frame = world.bounds
+        layer.contents = image
+        layer.contentsGravity = .resizeAspectFill
+        layer.masksToBounds = true
+        scene.addSublayer(layer)
+    }
+
+    private func gradient(_ stops: [(at: Double, color: CGColor)]) {
+        let layer = CAGradientLayer()
+        layer.frame = world.bounds
+        layer.colors = stops.map(\.color)
+        layer.locations = stops.map { NSNumber(value: $0.at) }
+        layer.startPoint = CGPoint(x: 0.5, y: 0)
+        layer.endPoint = CGPoint(x: 0.5, y: 1)
+        scene.addSublayer(layer)
+    }
+
+    @discardableResult private func glow(_ color: String, _ alpha: CGFloat, _ frame: CGRect) -> CALayer {
+        let layer = CAGradientLayer()
+        layer.type = .radial
+        layer.colors = [cgColor(color, alpha), cgColor(color, 0)]
+        layer.startPoint = CGPoint(x: 0.5, y: 0.5)
+        layer.endPoint = CGPoint(x: 1, y: 1)
+        layer.frame = frame
+        scene.addSublayer(layer)
+        return layer
+    }
+
+    private func mist(_ frame: CGRect, _ alpha: CGFloat, seconds: Double, reach: CGFloat) {
+        let layer = glow("#aabace", alpha, frame)
+        animate(layer, "position.x", frame.midX - reach, frame.midX + reach, seconds, reverses: true)
+    }
+
+    /// A slow diagonal drift. Negative seconds start from the other corner.
+    private func wander(_ layer: CALayer, _ seconds: Double) {
+        let at = layer.position, side: CGFloat = seconds < 0 ? -1 : 1
+        animate(layer, "position.x", at.x - 140 * side, at.x + 140 * side, abs(seconds), reverses: true)
+        animate(layer, "position.y", at.y - 60 * side, at.y + 60 * side, abs(seconds) * 1.3, reverses: true)
+    }
+
+    private func moon() {
+        glow("#d6e0f5", 0.35, CGRect(x: 692, y: 82, width: 360, height: 360))
+        let layer = CAGradientLayer()
+        layer.type = .radial
+        layer.colors = [cgColor("#fbf6ea"), cgColor("#d9d6cf"), cgColor("#bfc0c4")]
+        layer.locations = [0, 0.7, 1]
+        layer.startPoint = CGPoint(x: 0.4, y: 0.38)
+        layer.endPoint = CGPoint(x: 1, y: 1)
+        layer.frame = CGRect(x: 806, y: 196, width: 132, height: 132)
+        layer.cornerRadius = 66
+        scene.addSublayer(layer)
+    }
+
+    private func aurora() {
+        for (frame, seconds, reach) in [(CGRect(x: -160, y: -60, width: 1760, height: 640), 52.0, 90.0), (CGRect(x: -260, y: -110, width: 2000, height: 620), 71, -120)] {
+            let layer = CALayer()
+            layer.frame = frame
+            layer.contents = Pictures.aurora
+            layer.opacity = 0.7
+            scene.addSublayer(layer)
+            animate(layer, "position.x", frame.midX - reach, frame.midX + reach, seconds, reverses: true)
+            animate(layer, "opacity", 0.35, 0.85, seconds / 5, reverses: true)
+        }
+    }
+
+    private func starfield(count: Int, in side: CGFloat, centeredAt center: CGPoint) -> CALayer {
+        var random = SplitMix(state: 7)
+        let sheet = CALayer()
+        sheet.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        sheet.position = center
+        for opacity: Float in [0.35, 0.6, 0.9] {
+            let path = CGMutablePath()
+            for _ in 0..<count / 3 {
+                let r = CGFloat.random(in: 0.4...1.3, using: &random)
+                path.addEllipse(in: CGRect(x: .random(in: 0...side, using: &random), y: .random(in: 0...side, using: &random), width: r * 2, height: r * 2))
+            }
+            let layer = CAShapeLayer()
+            layer.frame = sheet.bounds
+            layer.path = path
+            layer.fillColor = cgColor("#e6eefb")
+            layer.opacity = opacity
+            layer.contentsScale = sharpness
+            sheet.addSublayer(layer)
+        }
+        scene.addSublayer(sheet)
+        return sheet
+    }
+
+    private func drawnRidge(_ seed: Double, _ base: Double, _ amp: Double, _ color: String) -> CALayer {
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 0, y: 900))
+        for x in stride(from: 0.0, through: 2880, by: 6) { path.addLine(to: CGPoint(x: x, y: base - amp * ridgeHeight(x / 1440, seed: seed))) }
+        path.addLine(to: CGPoint(x: 2880, y: 900))
+        path.closeSubpath()
+        let layer = CAShapeLayer()
+        layer.anchorPoint = .zero
+        layer.path = path
+        layer.fillColor = cgColor(color)
+        layer.contentsScale = sharpness
+        scene.addSublayer(layer)
+        return layer
+    }
+
+    private func snow(_ amount: Double) {
+        let clouds = CAEmitterLayer()
+        clouds.frame = world.bounds
+        clouds.emitterShape = .line
+        clouds.emitterPosition = CGPoint(x: 720, y: -20)
+        clouds.emitterSize = CGSize(width: 1700, height: 1)
+        clouds.emitterCells = [(3.0, 0.08, 34.0, 0.5), (1.6, 0.14, 52, 0.7), (0.6, 0.23, 80, 0.85)].map { rate, size, speed, alpha in
+            let cell = CAEmitterCell()
+            cell.contents = Pictures.flake
+            cell.birthRate = Float(rate * amount * 6)
+            cell.lifetime = Float(960 / speed)
+            cell.velocity = speed
+            cell.velocityRange = speed * 0.3
+            cell.emissionLongitude = .pi / 2 // down, since the picture is measured from the top
+            cell.emissionRange = 0.25
+            cell.scale = size
+            cell.scaleRange = size * 0.4
+            cell.color = CGColor(gray: 1, alpha: alpha)
+            return cell
+        }
+        clouds.beginTime = CACurrentMediaTime() - 25 // it has been snowing for a while already
+        scene.addSublayer(clouds)
+    }
+
+    private func animate(_ layer: CALayer, _ key: String, _ from: CGFloat, _ to: CGFloat, _ seconds: Double, reverses: Bool) {
+        let move = CABasicAnimation(keyPath: key)
+        move.fromValue = from
+        move.toValue = to
+        move.duration = seconds
+        move.autoreverses = reverses
+        move.repeatCount = .infinity
+        move.isRemovedOnCompletion = false
+        if reverses { move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
+        // Slow motion looks the same at 30 frames a second and costs less battery.
+        move.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
+        layer.add(move, forKey: key)
+    }
+
+    // MARK: Clock
+
+    private func addClock(_ face: ClockFace?) {
+        guard let face else { return }
+        let font = face.nsFont
+        let hours = text("", font: font, color: cgColor(face.color, face.opacity),
+                         frame: CGRect(x: -300, y: face.height - face.size * 0.62, width: 2040, height: face.size * 1.3))
+        scene.addSublayer(hours)
+        clock = hours
+        if face.date {
+            let day = text("", font: .systemFont(ofSize: 22, weight: .medium), color: cgColor(face.color, face.opacity),
+                           frame: CGRect(x: 0, y: face.height - face.size * 0.36 - 58, width: 1440, height: 30))
+            scene.addSublayer(day)
+            date = day
+        }
+    }
+
+    func setClock(_ time: String, _ day: String) {
+        for (layer, words) in [(clock, time), (date, day)] {
+            guard let layer, let font = layer.font as? NSFont, (layer.string as? NSAttributedString)?.string != words else { continue }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.string = NSAttributedString(string: words, attributes: [
+                .font: font, .foregroundColor: layer.foregroundColor.flatMap(NSColor.init(cgColor:)) ?? .white, .kern: font.pointSize > 60 ? -font.pointSize * 0.03 : 0,
+            ])
+            CATransaction.commit()
+        }
+    }
+
+    private func text(_ words: String, font: NSFont, color: CGColor, frame: CGRect) -> CATextLayer {
+        let layer = CATextLayer()
+        layer.string = words
+        layer.font = font
+        layer.fontSize = font.pointSize
+        layer.foregroundColor = color
+        layer.alignmentMode = .center
+        layer.contentsScale = min(sharpness, 4)
+        layer.frame = frame
+        return layer
+    }
+
+    // MARK: Ridge
+
+    func setRidge(_ next: RidgeLine?) {
+        guard next != line else { return }
+        line = next
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        ridge.sublayers?.forEach { $0.removeFromSuperlayer() }
+        guard let next else { return }
+        func edge(to end: Double, _ color: CGColor, _ width: CGFloat) -> CAShapeLayer {
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: 0, y: ridgeY(0)))
+            for x in stride(from: 8.0, to: end, by: 8) { path.addLine(to: CGPoint(x: x, y: ridgeY(x))) }
+            path.addLine(to: CGPoint(x: end, y: ridgeY(end)))
+            let layer = CAShapeLayer()
+            layer.path = path
+            layer.fillColor = nil
+            layer.strokeColor = color
+            layer.lineWidth = width
+            layer.lineJoin = .round
+            layer.lineCap = .round
+            layer.contentsScale = sharpness
+            ridge.addSublayer(layer)
+            return layer
+        }
+        func dot(_ x: Double, _ radius: CGFloat, _ color: CGColor) {
+            let layer = CALayer()
+            layer.frame = CGRect(x: x - radius, y: ridgeY(x) - radius, width: radius * 2, height: radius * 2)
+            layer.cornerRadius = radius
+            layer.backgroundColor = color
+            ridge.addSublayer(layer)
+        }
+        let here = min(max(next.done, 0), 1) * Self.size.width
+        _ = edge(to: Self.size.width, CGColor(gray: 1, alpha: 0.26), 1.5)
+        for mark in next.marks {
+            let x = mark.at * Self.size.width, y = ridgeY(x), top = y - 78
+            let stem = CALayer()
+            stem.frame = CGRect(x: x - 0.5, y: top, width: 1, height: 78)
+            stem.backgroundColor = CGColor(gray: 1, alpha: 0.4)
+            ridge.addSublayer(stem)
+            dot(x, 3, .white)
+            for (words, weight, color, down) in [(mark.title, NSFont.Weight.semibold, cgColor("#ffffff"), 44.0), (mark.time, .regular, cgColor("#d3dae4"), 24)] {
+                let label = text(words, font: .monospacedDigitSystemFont(ofSize: 13, weight: weight), color: color,
+                                 frame: CGRect(x: min(max(x - 80, 8), 1272), y: top - down, width: 160, height: 18))
+                label.truncationMode = .end
+                label.shadowOpacity = 0.6
+                label.shadowRadius = 4
+                label.shadowOffset = .zero
+                ridge.addSublayer(label)
+            }
+        }
+        if here > 1 {
+            let lit = edge(to: here, cgColor(next.color), 2)
+            lit.shadowColor = cgColor(next.glow)
+            lit.shadowOpacity = 1
+            lit.shadowRadius = 7
+            lit.shadowOffset = .zero
+        }
+        dot(here, 16, cgColor(next.glow, 0.3))
+        dot(here, 6, .white)
+    }
+
+    // MARK: Stillness
+
+    /// Freezes the scenery where it is, then carries on from there. The clock and ridge still change.
+    func setPaused(_ next: Bool) {
+        guard next != paused else { return }
+        paused = next
+        if paused {
+            scene.removeAnimation(forKey: "appear") // a scene must not freeze half faded in
+            freeze(scene)
+        } else {
+            let pausedAt = scene.timeOffset
+            scene.speed = 1
+            scene.timeOffset = 0
+            scene.beginTime = 0
+            scene.beginTime = scene.convertTime(CACurrentMediaTime(), from: nil) - pausedAt
+        }
+    }
+
+    private func freeze(_ layer: CALayer) {
+        let time = layer.convertTime(CACurrentMediaTime(), from: nil)
+        layer.speed = 0
+        layer.timeOffset = time
+    }
+
+    /// One still picture, without the things that only exist while moving.
+    static func still(_ scenery: Scenery, size: CGSize, prepare: (Stage) -> Void = { _ in }) -> CGImage? {
+        let stage = Stage()
+        stage.fill(size, scale: 1)
+        stage.show(scenery, fade: false)
+        prepare(stage)
+        stage.root.layoutIfNeeded()
+        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        stage.root.render(in: context)
+        return context.makeImage()
+    }
+}
+
+/// The same stars every time, on every screen.
+private struct SplitMix: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}

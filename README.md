@@ -1,0 +1,40 @@
+# Ridgeline
+
+A live desktop for Mac, built around one mountain. Needs macOS 14 or later.
+
+## Install
+
+```sh
+git clone https://github.com/parkerhuynh/Ridgeline.git
+cd Ridgeline
+./build.sh
+cp -R build/Ridgeline.app /Applications/
+open /Applications/Ridgeline.app
+```
+
+If `swift` is missing, run `xcode-select --install` first. Everything is in the mountain icon in the menu bar.
+
+## What it does
+
+- **Sky:** dawn, day, dusk and night follow the real sunrise and sunset. Snow falls when it's snowing where you are. Aurora shows on the lock screen at night, or every night.
+- **Day on the ridge:** a line of light crosses the mountain's edge as the day passes, with your events along it. Turn it on or off from the menu.
+- **Podium:** days to your next tournament, debate hours this week and today's tasks. While Podium's timer runs, the sky takes on its focus colors, the widgets step aside and the ridge fills as you work.
+- **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
+- **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump. Otherwise it's Vantage's.
+- **Lock screen clock:** appears after five minutes away, or from the menu. Font, weight, size, color, position and more are in Settings.
+- **Dock and launcher:** what's pinned in Apple's Dock plus what's running. Push the pointer to the bottom edge to bring it over your windows. Control-Option-Return opens the launcher.
+
+## Limits
+
+- macOS doesn't let apps draw on its own lock screen. Ridgeline's clock is a full-screen picture that appears before it and doesn't lock the Mac. Apple's lock screen gets a matching picture but keeps its own clock.
+- Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission.
+- Changing the photo loses the clock behind the peak, the ridge and the skies, because those are made for this mountain.
+- **Hide Apple's Dock** is off at first. Turning it off or quitting puts Apple's Dock back. If Ridgeline is ever force-quit while it's hidden, open Ridgeline and turn the setting off.
+
+## Privacy
+
+Podium's and Closet's files are read and never changed. The only thing sent anywhere is a city's location or name, to [Open-Meteo](https://open-meteo.com), for the weather and sunset times.
+
+## Develop
+
+`./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. GitHub builds every push and runs the app with made-up data; its pictures are on each run's page under **Artifacts**.

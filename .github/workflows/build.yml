@@ -1,0 +1,16 @@
+name: Build
+on: [push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh
+      - run: mkdir out && build/Ridgeline.app/Contents/MacOS/Ridgeline --stills out && .ci/run.sh out && ! grep STOPPED out/app.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: out
