@@ -109,4 +109,20 @@ check(conversions(["mp3", "png"], media: true) == ["zip"] && conversions(["xyz"]
 check(!conversions(["wav"], media: false).contains("mp3") && conversions([], media: true).isEmpty, "sound without the converter")
 let table = "a,\"b, c\"\r\n\"say \"\"hi\"\"\",\n"
 check(rows(csv: table) == [["a", "b, c"], ["say \"hi\"", ""]] && rows(csv: csv(rows(csv: table))) == rows(csv: table), "tables")
+let sunset = at(29, 17), sunrise = at(30, 7)
+check(warmth(at: at(29, 12), sunrise: at(29, 7), sunset: sunset) == 0 && warmth(at: at(29, 22), sunrise: at(29, 7), sunset: sunset) == 1, "warm at night, not at noon")
+check(warmth(at: at(29, 17, 15), sunrise: sunrise, sunset: sunset) == 0.5 && warmth(at: at(30, 3), sunrise: at(30, 7), sunset: at(30, 17)) == 1, "warmer after sunset and past midnight")
+check(isBlocked("https://www.youtube.com/watch?v=1", by: "reddit.com, https://www.youtube.com/") && !isBlocked("https://notyoutube.com", by: "youtube.com") && siteNames("you, x.com") == ["x.com"], "blocked sites")
+check(cleanLink("https://a.com/b?utm_source=x&id=2") == "https://a.com/b?id=2" && cleanLink("https://a.com/b?id=2") == nil && cleanLink("https://youtu.be/q?si=z") == "https://youtu.be/q" && cleanLink("see https://a.com?utm_a=1") == nil, "links")
+let long = String(repeating: "é", count: 200)
+check(messageWords(Data("..NSString".utf8) + [1, 0x94, 0x84, 1, 0x2B, 5] + Data("Hello...".utf8)) == "Hello", "a short message")
+check(messageWords(Data("NSString".utf8) + [1, 0x2B, 0x81, 0x90, 1] + Data(long.utf8)) == long && messageWords(Data("NSString+".utf8)) == nil && messageWords(Data("NSString+zz".utf8)) == nil, "a long message, and broken ones")
+let use = appUse("  1.5  2048 /Applications/A B.app/Contents/MacOS/A\n 3.0 1024 /Applications/A B.app/Contents/Frameworks/H.app/Contents/MacOS/H\n 9 1 /usr/bin/x\n0.0 10 /Applications/C.app/Contents/MacOS/C")
+check(use == [AppUse(path: "/Applications/A B.app", cpu: 4.5, bytes: 3072 * 1024), AppUse(path: "/Applications/C.app", cpu: 0, bytes: 10240)], "what apps use")
+var sundays = calendar
+sundays.firstWeekday = 1
+let grid = monthGrid(at(29, 12), calendar: sundays) // December 2026 starts on a Tuesday
+check(grid.count == 5 && grid[0][1] == nil && grid[0][2] == 1 && grid[4][4] == 31 && grid[4][5] == nil && grid.allSatisfy { $0.count == 7 }, "a month")
+check(callLink("Join: https://us02web.zoom.us/j/123?pwd=a.") == URL(string: "https://us02web.zoom.us/j/123?pwd=a") && callLink("https://example.com") == nil, "call links")
+check(podium.finished == 1 && podium.finishedToday == 1 && podium.week[0] == 2, "finished tasks and hours by day")
 print("All checks passed")

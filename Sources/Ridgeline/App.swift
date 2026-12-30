@@ -141,7 +141,7 @@ import VantageCore
         key(2, kVK_ANSI_N, Prefs.on("notch") && Prefs.on("notchKey")) { [weak self] in self?.notch.toggle() }
         key(3, kVK_ANSI_M, Prefs.on("micKey")) { [weak self] in self?.notch.flipMic() }
         key(4, kVK_ANSI_A, Prefs.on("voice")) { [weak self] in self?.voice.assistant.wake() }
-        key(5, kVK_ANSI_R, Prefs.on("voiceMemo"), released: { [weak self] in self?.voice.releaseMemo() }) { [weak self] in self?.voice.holdMemo() }
+        key(5, kVK_ANSI_S, Prefs.on("voiceMemo"), released: { [weak self] in self?.voice.releaseMemo() }) { [weak self] in self?.voice.holdMemo() }
         voice.match(quietly: testing)
         let desktop = scenery(locked: false), still = isStill, line = ridge
         for wall in walls {

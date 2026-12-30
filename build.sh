@@ -27,9 +27,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSUIElement</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>Ridgeline plays, pauses and skips songs in Spotify or Music when you press its buttons.</string>
 <key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
-<key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option R, while it answers so you can interrupt, or for Hey Vantage if you turn that on. Your voice stays on this Mac.</string>
+<key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S, while it answers so you can interrupt, or for Hey Vantage if you turn that on. Your voice stays on this Mac.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Ridgeline turns what you say into text on this Mac. It is never sent to Apple.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Ridgeline installs apps from the DMGs you download.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down. It passes their sound straight to your speakers and records nothing.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Ridgeline turns Bluetooth on and off when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Ridgeline puts today's events on the mountain ridge. Your calendar stays on this Mac.</string>
 </dict></plist>

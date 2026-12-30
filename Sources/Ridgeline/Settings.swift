@@ -430,7 +430,7 @@ private struct VoicePage: View {
                 Switch("Keep listening after an answer", "voiceGoOn")
                 Line(name: "Try it") { Button(assistant.state == .listening ? "Listening" : "Talk") { assistant.wake() } }
             }
-            Switch("Hold a key to write a note", "voiceMemo", "Control Option R. Hold it, talk, let go. The words land in the notch's notes.")
+            Switch("Hold a key to write a note", "voiceMemo", "Control Option S. Hold it, talk, let go. The words land in the notch's notes.")
         }
         if on {
             Card(title: "Its voice") {

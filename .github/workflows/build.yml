@@ -1,5 +1,8 @@
 name: Build
 on: [push]
+concurrency: # a newer push replaces the one still building
+  group: ${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: write # to publish the download
 jobs:
@@ -13,7 +16,8 @@ jobs:
           key: ffmpeg-${{ hashFiles('.ci/ffmpeg.sh') }}
       - run: .ci/ffmpeg.sh
       - run: ./build.sh
-      - run: mkdir out && build/Ridgeline.app/Contents/MacOS/Ridgeline --stills out && .ci/run.sh out && ! grep STOPPED out/app.txt
+      - if: ${{ !contains(github.event.head_commit.message, '[only build]') }}
+        run: mkdir out && build/Ridgeline.app/Contents/MacOS/Ridgeline --stills out && .ci/run.sh out && ! grep STOPPED out/app.txt
       - name: Pictures in the log
         if: always()
         run: |

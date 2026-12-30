@@ -98,6 +98,7 @@ import SwiftUI
     func show(_ next: Panel) {
         withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { open = next; notice = nil }
         fit()
+        if next == .notes { panel.makeKey() } // so you can type right away
         if next == .now || next == .timer { model.objectWillChange.send() }
         if monitor == nil {
             monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
@@ -237,7 +238,7 @@ import SwiftUI
 }
 
 /// Takes the keyboard only for typing, and never brings Ridgeline in front of your app.
-final class KeyPanel: NSPanel {
+class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     /// macOS keeps ordinary windows below the menu bar. This one belongs in it.
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
@@ -300,6 +301,15 @@ enum ClaudeLine {
 }
 
 enum Battery {
+    /// nil while macOS is still working it out.
+    static var minutesToFull: Int? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        return list.lazy.compactMap { (IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any])?[kIOPSTimeToFullChargeKey] as? Int }.first { $0 > 0 }
+    }
+    static var minutesLeft: Int? {
+        let seconds = IOPSGetTimeRemainingEstimate()
+        return seconds > 0 ? Int(seconds / 60) : nil
+    }
     /// nil on a Mac without one.
     static var now: (percent: Int, charging: Bool, plugged: Bool)? {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }

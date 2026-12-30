@@ -20,9 +20,13 @@ struct DockApp: Identifiable {
     private var panel: NSPanel!
     private static let headroom: CGFloat = 60
     private var monitor: Any?, watch: Timer?
+    private let pointing = PointerWatch()
+    @Published fileprivate var pointer: CGFloat? // along the row of icons, while it's over them
 
     init() {
         panel = desktopPanel(DockView(dock: self))
+        pointing.moved = { [weak self] in self?.point($0) }
+        panel.contentView?.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: pointing))
         // Watching the pointer needs no permission; watching keys would.
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in self?.pointerMoved() }
     }
@@ -61,7 +65,46 @@ struct DockApp: Identifiable {
         panel.orderFront(nil)
     }
 
-    func hide() { panel.orderOut(nil) }
+    private func point(_ place: NSPoint?) {
+        let x = place.flatMap { $0.y < panel.frame.height - Self.headroom + 12 && (12..<panel.frame.width - 12).contains($0.x) ? $0.x - 12 : nil }
+        guard x != pointer else { return }
+        if (x == nil) != (pointer == nil) { withAnimation(.easeOut(duration: 0.18)) { pointer = x } } else { pointer = x }
+        look(at: x)
+    }
+
+    // MARK: Window pictures
+
+    let peek = Peek()
+    private var looked: String?, wait: DispatchWorkItem?
+
+    /// Resting on an app for a moment shows its windows.
+    private func look(at x: CGFloat?) {
+        let app = x.flatMap { x in apps.indices.contains(Int(x / step)) ? apps[Int(x / step)] : nil }
+        guard app?.id != looked else { return }
+        looked = app?.id
+        wait?.cancel()
+        guard Prefs.on("dockPeek"), let app, app.running else { return leave() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.looked == app.id, let process = app.process, let screen = NSScreen.screens.first, let at = self.apps.firstIndex(where: { $0.id == app.id }) else { return }
+            self.peek.show(process, at: self.panel.frame.minX + 12 + (CGFloat(at) + 0.5) * self.step, above: self.panel.frame.maxY - 8, on: screen) { [weak self] in self?.lower() }
+        }
+        wait = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (peek.frame == nil ? 0.45 : 0.1), execute: work)
+    }
+
+    /// The pointer may be on its way up to the pictures, so they wait a little before going away.
+    private func leave() {
+        guard peek.frame != nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.looked == nil, let frame = self.peek.frame else { return }
+            let over = NSEvent.mouseLocation, reach = NSRect(x: frame.minX, y: self.panel.frame.minY, width: frame.width, height: frame.maxY - self.panel.frame.minY)
+            reach.contains(over) ? self.leave() : self.peek.hide()
+        }
+        wait = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    func hide() { panel.orderOut(nil); peek.hide() }
     var isShown: Bool { panel.isVisible }
 
     /// Touching the bottom edge brings the dock above your windows; leaving it sends it back to the desktop.
@@ -78,6 +121,7 @@ struct DockApp: Identifiable {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let pointer = NSEvent.mouseLocation, frame = self.panel.frame
+                if let peek = self.peek.frame, peek.insetBy(dx: 0, dy: -20).contains(pointer) { return }
                 if !self.panel.isVisible || !(frame.minX...frame.maxX ~= pointer.x) || pointer.y > frame.maxY - Self.headroom + 12 { self.lower() }
             }
         }
@@ -88,6 +132,7 @@ struct DockApp: Identifiable {
         panel.level = desktopLevel
         panel.ignoresMouseEvents = away
         raised = false
+        peek.hide()
     }
 }
 
@@ -95,8 +140,8 @@ private struct DockView: View {
     @ObservedObject var dock: Dock
     @AppStorage("dockExtras") private var extras = true
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var pointer: CGFloat = 0
-    @State private var over = false
+    private var pointer: CGFloat { dock.pointer ?? 0 }
+    private var over: Bool { dock.pointer != nil }
 
     private var names: [String] { dock.apps.map(\.name) + (extras ? ["Downloads", "Trash"] : []) }
     private var nearest: Int { max(0, min(names.count - 1, Int(pointer / dock.step))) }
@@ -121,10 +166,6 @@ private struct DockView: View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .overlay(PointerArea { x in
-            if let x { pointer = x }
-            withAnimation(.easeOut(duration: 0.18)) { over = x != nil }
-        })
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.06, green: 0.09, blue: 0.12).opacity(dock.raised ? 0.88 : 0)))
@@ -147,24 +188,12 @@ private struct Peak: ViewModifier {
     }
 }
 
-/// Follows the pointer even while another app is in front, and lets clicks through.
-private struct PointerArea: NSViewRepresentable {
-    let moved: (CGFloat?) -> Void
-    func makeNSView(context: Context) -> Area { Area() }
-    func updateNSView(_ view: Area, context: Context) { view.moved = moved }
-
-    final class Area: NSView {
-        var moved: (CGFloat?) -> Void = { _ in }
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self))
-        }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
-        override func mouseMoved(with event: NSEvent) { moved(convert(event.locationInWindow, from: nil).x) }
-        override func mouseExited(with event: NSEvent) { moved(nil) }
-    }
+/// Follows the pointer even while another app is in front.
+private final class PointerWatch: NSResponder {
+    var moved: (NSPoint?) -> Void = { _ in }
+    override func mouseEntered(with event: NSEvent) { moved(event.locationInWindow) }
+    override func mouseMoved(with event: NSEvent) { moved(event.locationInWindow) }
+    override func mouseExited(with event: NSEvent) { moved(nil) }
 }
 
 /// An app's icon without its grey tile, at the same visual size as the others.

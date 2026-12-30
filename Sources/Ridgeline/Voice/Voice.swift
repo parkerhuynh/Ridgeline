@@ -183,7 +183,7 @@ enum SystemVolume {
         mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume, mScope: kAudioDevicePropertyScopeOutput,
         mElement: kAudioObjectPropertyElementMain)
 
-    private static func output() -> AudioObjectID {
+    static func output() -> AudioObjectID {
         var device = AudioObjectID(kAudioObjectUnknown), bytes = UInt32(MemoryLayout<AudioObjectID>.size)
         var which = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
                                                mElement: kAudioObjectPropertyElementMain)
