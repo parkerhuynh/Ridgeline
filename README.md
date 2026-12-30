@@ -20,12 +20,16 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump. Otherwise it's Vantage's.
 - **Lock screen clock:** appears after five minutes away, or from the menu. Font, weight, size, color, position and more are in Settings.
-- **Dock and launcher:** what's pinned in Apple's Dock plus what's running. Push the pointer to the bottom edge to bring it over your windows. Control-Option-Return opens the launcher.
+- **Dock and launcher:** what's pinned in Apple's Dock plus what's running. Push the pointer to the bottom edge to bring it over your windows. Right-click an app to hide it, close its windows or quit it. Control-Option-Return opens the launcher.
+
+- **Apple's widgets:** hidden while Ridgeline runs, and back when it quits. There's a switch in Settings.
+- **Top bar:** glass behind Apple's menu bar, which is otherwise untouched.
 
 ## Limits
 
 - macOS doesn't let apps draw on its own lock screen. Ridgeline's clock is a full-screen picture that appears before it and doesn't lock the Mac. Apple's lock screen gets a matching picture but keeps its own clock.
-- Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission.
+- Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So does **Close Windows** in the dock's menu.
+- macOS shows its widgets again when you click the wallpaper to move your windows aside. **Leave windows alone when I click the wallpaper**, in Settings, turns that click off.
 - Changing the photo loses the clock behind the peak, the ridge and the skies, because those are made for this mountain.
 - **Hide Apple's Dock** is off at first. Turning it off or quitting puts Apple's Dock back. If Ridgeline is ever force-quit while it's hidden, open Ridgeline and turn the setting off.
 
@@ -35,4 +39,4 @@ Podium's and Closet's files are read and never changed. The only thing sent anyw
 
 ## Develop
 
-To publish an update, raise the number in `VERSION` and push to `main`. `./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. GitHub builds every push and runs the app with made-up data; its pictures are on each run's page under **Artifacts**.
+To publish an update, write what changed in `NOTES.md`, raise the number in `VERSION` and push to `main`. `./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. GitHub builds every push and runs the app with made-up data; its pictures are on each run's page under **Artifacts**.

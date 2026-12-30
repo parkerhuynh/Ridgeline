@@ -57,6 +57,7 @@ import UniformTypeIdentifiers
     func applicationWillTerminate(_: Notification) {
         AppleDock.restore(forget: false)
         LockPicture.restore()
+        AppleDesktop.allCases.forEach { $0.set(false) }
     }
 
     // MARK: Keeping up
@@ -109,9 +110,10 @@ import UniformTypeIdentifiers
         if city != Prefs.text("city") { city = Prefs.text("city"); slowRead = .distantPast }
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
+        AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue)) }
+        fitBar()
         let desktop = scenery(locked: false), still = isStill, line = ridge
         for wall in walls {
-            wall.setBar(Prefs.text("bar"))
             wall.stage.show(desktop)
             wall.stage.setClock(hours, today)
             wall.stage.setRidge(line)
@@ -136,6 +138,12 @@ import UniformTypeIdentifiers
             plain.snow = 0 // falling snow has no still picture
             LockPicture.match(plain)
         } else { LockPicture.restore() }
+    }
+
+    private func fitBar() {
+        guard let main = NSScreen.screens.first else { return }
+        let style = Prefs.text("bar"), ends = style == "None" ? nil : MenuBar.menusEnd(), starts = style == "None" ? nil : MenuBar.iconsStart(main)
+        for wall in walls { wall.setBar(style, menusEnd: wall.frame == main.frame ? ends : nil, iconsStart: wall.frame == main.frame ? starts : nil) }
     }
 
     private func show(_ name: String, _ on: Bool) {
@@ -246,17 +254,36 @@ import UniformTypeIdentifiers
 
     @objc private func openSettings() {
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(choosePhoto: { [weak self] in self?.choosePhoto() },
-                                                                                                    showLock: { [weak self] in self?.showAway() })))
+            let named = CommandLine.arguments.firstIndex(of: "--page").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
+            let view = SettingsView(page: named.flatMap(SettingsPage.init) ?? .sky, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
+                                    choosePhoto: { [weak self] in self?.choosePhoto() }, showLock: { [weak self] in self?.showAway() })
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Ridgeline Settings"
-            window.styleMask = [.titled, .closable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.backgroundColor = NSColor(hex: "#10151d")
+            window.appearance = NSAppearance(named: .darkAqua)
             window.isReleasedWhenClosed = false
-            window.setContentSize(NSSize(width: 680, height: 520))
+            window.setContentSize(SettingsView.size)
             window.center()
             settings = window
         }
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
+    }
+
+    /// What the picture at the top of a settings page shows.
+    private func preview(_ page: SettingsPage) -> (Scenery, RidgeLine?) {
+        var picture = scenery(locked: page == .lock)
+        picture.focus = page == .focus && Prefs.on("focusSky")
+        picture.clock = page == .clock || page == .lock ? .chosen : nil
+        let sample: [RidgeLine.Mark] = [.init(at: 0.32, title: "Class", time: "12:10 PM"), .init(at: 0.53, title: "Debate practice", time: "3:30 PM"), .init(at: 0.72, title: "Dinner", time: "6:30 PM")]
+        switch page {
+        case .focus: return (picture, RidgeLine(done: 0.6, color: "#f1ecff", glow: "#b9a5ff"))
+        case .ridge: return (picture, Prefs.on("ridge") ? RidgeLine(done: 0.6, marks: Prefs.on("ridgeEvents") ? (model.events.isEmpty ? sample : model.events) : [], color: Prefs.text("ridgeColor")) : nil)
+        default: return (picture, nil)
+        }
     }
 
     private func choosePhoto() {

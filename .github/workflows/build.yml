@@ -4,7 +4,7 @@ permissions:
   contents: write # to publish the download
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - run: ./build.sh
@@ -24,4 +24,4 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then echo "$tag is already out"; exit 0; fi
           mkdir disk && ditto build/Ridgeline.app disk/Ridgeline.app && ln -s /Applications disk/Applications
           hdiutil create -quiet -volname Ridgeline -srcfolder disk -format UDZO Ridgeline.dmg
-          gh release create "$tag" Ridgeline.dmg --target "$GITHUB_SHA" --title "Ridgeline ${tag#v}" --notes "Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later."
+          gh release create "$tag" Ridgeline.dmg --target "$GITHUB_SHA" --title "Ridgeline ${tag#v}" --notes-file NOTES.md

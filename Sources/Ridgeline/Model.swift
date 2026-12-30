@@ -17,6 +17,7 @@ struct Outfit: Equatable {
 @MainActor final class Model: ObservableObject {
     @Published var podium: Podium?
     @Published var outfit: Outfit?
+    @Published var closetNeeds: [String] = [] // such as ["shoes"], when an outfit can't be made
     @Published var weather: Weather?
     @Published var events: [RidgeLine.Mark] = []
     @Published var celsius = false
@@ -52,19 +53,20 @@ struct Outfit: Equatable {
         let evening = Calendar.current.component(.hour, from: Date()) >= 18
         let feels = weather.flatMap { w in w.lows.indices.contains(evening ? 1 : 0) ? (w.lows[evening ? 1 : 0] + w.highs[evening ? 1 : 0]) / 2 : nil }
         let skip = skipped
-        let found: (Outfit?, Bool) = await Task.detached {
+        let found: (Outfit?, [String], Bool) = await Task.detached {
             guard let closet = try? String(contentsOf: Self.closetFile, encoding: .utf8),
                   let script = try? String(contentsOf: Pictures.folder.appendingPathComponent("stylist.js"), encoding: .utf8),
-                  let js = JSContext() else { return (nil, false) }
+                  let js = JSContext() else { return (nil, [], false) }
             js.evaluateScript(script)
             let skipText = (try? JSONEncoder().encode(Array(skip))).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
             let answer = js.objectForKeyedSubscript("pick")?.call(withArguments: [closet, "Casual", feels.map { $0 as Any } ?? NSNull(), skipText])?.toString() ?? ""
-            struct Pick: Decodable { let key: String, pieces: [Outfit.Piece] }
+            struct Pick: Decodable { let key: String?, pieces: [Outfit.Piece]?, missing: [String]? }
             let celsius = (try? JSONDecoder().decode(ClosetFile.self, from: Data(closet.utf8)))?.settings?.units == "C"
-            guard let pick = try? JSONDecoder().decode(Pick.self, from: Data(answer.utf8)) else { return (nil, celsius) }
-            return (Outfit(pieces: pick.pieces, key: pick.key, tomorrow: evening), celsius)
+            guard let pick = try? JSONDecoder().decode(Pick.self, from: Data(answer.utf8)) else { return (nil, [], celsius) }
+            guard let key = pick.key, let pieces = pick.pieces else { return (nil, pick.missing ?? [], celsius) }
+            return (Outfit(pieces: pieces, key: key, tomorrow: evening), [], celsius)
         }.value
-        (outfit, celsius) = found
+        (outfit, closetNeeds, celsius) = found
         if outfit == nil, !skipped.isEmpty { skipped = []; await readCloset() } // seen them all, so start over
     }
 

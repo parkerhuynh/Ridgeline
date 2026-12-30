@@ -93,7 +93,7 @@ struct ClosetWidget: View {
                             Text(outfit.tomorrow ? "Tomorrow" : "Today").fontWeight(.semibold)
                             if let feels = feels(outfit.tomorrow ? 1 : 0) { Text(feels).foregroundStyle(quiet) }
                         }
-                    } else { Text("Add clothes to Closet for an outfit").foregroundStyle(quiet) }
+                    } else { Text(model.closetNeeds.isEmpty ? "Add clothes to Closet for an outfit" : "For an outfit, Closet still needs: \(model.closetNeeds.joined(separator: ", "))").foregroundStyle(quiet) }
                 }
                 .contentShape(Rectangle())
             }

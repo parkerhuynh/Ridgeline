@@ -8,8 +8,8 @@ set -e
     cat <<'JS'
 globalThis.pick = function (closet, occasion, tempF, skipped) {
   const db = JSON.parse(closet), skip = new Set(JSON.parse(skipped));
-  const best = suggest(db.items ?? [], db.feedback ?? [], { occasion, tempF, skip }, 1).outfits[0];
-  return JSON.stringify(best ? { key: outfitKey(best.items), pieces: best.items.filter(i => i.photo).map(i => ({ name: i.name, photo: i.photo })) } : null);
+  const { outfits: [best], missing } = suggest(db.items ?? [], db.feedback ?? [], { occasion, tempF, skip }, 1);
+  return JSON.stringify(best ? { key: outfitKey(best.items), pieces: best.items.filter(i => i.photo).map(i => ({ name: i.name, photo: i.photo })) } : { missing: db.items?.length ? missing : [] });
 };
 })();
 JS

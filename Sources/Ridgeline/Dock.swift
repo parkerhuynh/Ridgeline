@@ -5,6 +5,7 @@ struct DockApp: Identifiable {
     let running: Bool
     var id: String { url.path }
     var name: String { url.deletingPathExtension().lastPathComponent }
+    var process: NSRunningApplication? { NSWorkspace.shared.runningApplications.first { $0.bundleURL?.standardizedFileURL == url } }
 }
 
 @MainActor final class Dock: ObservableObject {
@@ -113,7 +114,41 @@ private struct DockIcon: View {
         .buttonStyle(.plain)
         .whileHovered { over in withAnimation(.easeOut(duration: 0.2)) { hovering = over } }
         .help(app.name)
+        .contextMenu { menu }
         .accessibilityLabel(app.name)
+    }
+}
+
+extension DockIcon {
+    @ViewBuilder fileprivate var menu: some View {
+        Text(app.name)
+        Divider()
+        Button("Open", action: open)
+        if let running = app.process {
+            Button(running.isHidden ? "Show" : "Hide") { if running.isHidden { running.unhide() } else { running.hide() } }
+            Button("Close Windows") { closeWindows(of: running) }
+        }
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
+        if let running = app.process, running.bundleIdentifier != "com.apple.finder" { // macOS needs Finder
+            Divider()
+            Button("Quit") { running.terminate() } // asks to save first, like Apple's Dock
+            Button("Force Quit") { running.forceTerminate() }
+        }
+    }
+
+    /// Presses each window's own red button, so apps can still ask about unsaved work. macOS only allows it with Accessibility permission.
+    private func closeWindows(of running: NSRunningApplication) {
+        guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) else { return }
+        let element = AXUIElementCreateApplication(running.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 1)
+        var windows: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &windows)
+        for window in windows as? [AXUIElement] ?? [] {
+            var close: CFTypeRef?
+            if AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &close) == .success, let close {
+                AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString)
+            }
+        }
     }
 }
 
@@ -149,5 +184,28 @@ enum AppleDock {
         restart.arguments = ["Dock"]
         try? restart.run()
         restart.waitUntilExit()
+    }
+}
+
+/// Two of System Settings' own desktop switches, put back the way they were on quitting.
+enum AppleDesktop: String, CaseIterable {
+    case hideWidgets, keepWindows // also the names of Ridgeline's settings for them
+    private static let id = "com.apple.WindowManager" as CFString
+
+    private var values: [String: Bool] {
+        switch self {
+        case .hideWidgets: ["StandardHideWidgets": true, "StageManagerHideWidgets": true]
+        case .keepWindows: ["EnableStandardClickToShowDesktop": false]
+        }
+    }
+
+    func set(_ on: Bool) {
+        let saved = rawValue + "Before", before = UserDefaults.standard.dictionary(forKey: saved)
+        guard on == (before == nil) else { return } // already the way it should be
+        // A switch that was never touched has no value, and goes back to having none.
+        let old = values.keys.reduce(into: [String: Any]()) { $0[$1] = CFPreferencesCopyAppValue($1 as CFString, Self.id) }
+        for (key, value) in values { CFPreferencesSetAppValue(key as CFString, on ? NSNumber(value: value) : before?[key] as? NSNumber, Self.id) }
+        CFPreferencesAppSynchronize(Self.id)
+        if on { UserDefaults.standard.set(old, forKey: saved) } else { UserDefaults.standard.removeObject(forKey: saved) }
     }
 }

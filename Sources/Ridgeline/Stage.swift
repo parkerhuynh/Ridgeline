@@ -61,13 +61,13 @@ final class Stage {
         world.addSublayer(ridge)
     }
 
-    func fill(_ size: CGSize, scale: CGFloat) {
+    func fill(_ size: CGSize, scale: CGFloat, fromTop: Bool = false) {
         let zoom = max(size.width / Self.size.width, size.height / Self.size.height)
         sharpness = zoom * scale
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         root.frame = CGRect(origin: .zero, size: size)
-        world.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        world.position = CGPoint(x: size.width / 2, y: fromTop ? size.height - Self.size.height * zoom / 2 : size.height / 2)
         world.setAffineTransform(CGAffineTransform(scaleX: zoom, y: zoom))
         CATransaction.commit()
     }
