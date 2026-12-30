@@ -392,7 +392,7 @@ private func dockPicture(_ icon: NSImage, clear: Bool) -> CGImage? {
 }
 
 /// Presses each window's own red button, so apps can still ask about unsaved work. macOS only allows it with Accessibility permission.
-private func closeWindows(of running: NSRunningApplication) {
+@MainActor private func closeWindows(of running: NSRunningApplication) {
     guard Snapper.allowed else { return Snapper.ask() }
     let element = AXUIElementCreateApplication(running.processIdentifier)
     AXUIElementSetMessagingTimeout(element, 1)
