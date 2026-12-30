@@ -3,6 +3,7 @@ import SwiftUI
 
 let quiet = Color(nsColor: NSColor(hex: "#c3ccd8"))
 let bright = Color(nsColor: NSColor(hex: "#e6eaf0"))
+let warm = Color(nsColor: NSColor(hex: "#ffe3b8"))
 let amber = "#ffb454"
 
 /// Clicks count even though this app is never in front.
@@ -69,7 +70,7 @@ struct PodiumWidget: View {
             .contentShape(Rectangle())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .help("Open Podium")
+        .help("Open Podium").contextMenu { hide("Podium", "podium") }
     }
 }
 
@@ -101,6 +102,7 @@ struct ClosetWidget: View {
             Button("Another") { model.anotherOutfit() }.foregroundStyle(quiet).opacity(hovering && model.outfit != nil ? 1 : 0)
         }
         .whileHovered { over in withAnimation(.easeOut(duration: 0.25)) { hovering = over } }
+        .contextMenu { hide("Closet", "closet") }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 
@@ -114,6 +116,7 @@ struct ClosetWidget: View {
 /// Vantage's quiet wave, which turns into a player while something is on.
 struct WaveWidget: View {
     @ObservedObject var media: Media
+    @ObservedObject var voice: Voice
     @AppStorage("vantage") private var vantage = true
     @AppStorage("media") private var showMedia = true
 
@@ -131,17 +134,17 @@ struct WaveWidget: View {
                 }
                 Button { media.open() } label: { Text("\(Text(track.title).fontWeight(.semibold))  \(Text(track.artist).foregroundStyle(quiet))").lineLimit(1) }
             } else if vantage {
-                let state = Vantage.state
-                Button { openApp("Vantage") } label: {
+                Button { voice.assistant.wake() } label: {
                     VStack(spacing: 6) {
-                        Wave(motion: state.listening ? .quiet : .still, progress: nil, seed: "Vantage") { _ in }.frame(width: 260, height: 40).allowsHitTesting(false)
-                        Text(state.words).foregroundStyle(quiet)
+                        Wave(motion: voice.isActive ? .playing : voice.assistantOn ? .quiet : .still, progress: nil, seed: "Vantage") { _ in }.frame(width: 260, height: 40).allowsHitTesting(false)
+                        Text(!voice.assistantOn ? "Voice is off" : voice.wakeWord ? "“Hey Vantage”" : "⌃⌥A to talk").foregroundStyle(quiet)
                     }
                     .contentShape(Rectangle())
                 }
-                .help("Open Vantage")
+                .disabled(!voice.assistantOn)
             }
         }
+        .contextMenu { showMedia && media.track != nil ? hide("Now Playing", "media") : hide("Voice", "vantage") }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
@@ -150,15 +153,10 @@ struct WaveWidget: View {
     }
 }
 
-/// Read from Vantage's own settings.
-enum Vantage {
-    static let id = "io.github.parkerhuynh.neonmouse"
-    static var state: (listening: Bool, words: String) {
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else { return (false, "Open Vantage") }
-        let settings = UserDefaults(suiteName: id)
-        guard settings?.bool(forKey: "assistantOn") == true else { return (false, "Vantage, voice off") }
-        return (true, settings?.bool(forKey: "wakeWord") == true ? "“Hey Vantage”" : "Clap or ⌃⌥V to talk")
-    }
+/// Right-click a widget to put it away. It comes back from Settings.
+@MainActor @ViewBuilder func hide(_ name: String, _ key: String) -> some View {
+    Button("Hide \(name)") { Prefs.store.set(false, forKey: key) }
+    Button("Choose Widgets…") { NSApp.sendAction(Selector(("showWidgetSettings")), to: nil, from: nil) }
 }
 
 struct FocusWidget: View {

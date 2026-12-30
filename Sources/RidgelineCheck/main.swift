@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import RidgelineCore
 
@@ -11,9 +12,9 @@ func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
     calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
 }
 
-let rise = at(29, 7, 20), set = at(29, 17)
+let sunrise = at(29, 7, 20), sunset = at(29, 17)
 for (hour, minute, want) in [(3, 0, Sky.night), (6, 34, .night), (6, 36, .dawn), (8, 19, .dawn), (8, 21, .day), (12, 0, .day), (16, 1, .dusk), (17, 44, .dusk), (17, 46, .night)] {
-    check(sky(at: at(29, hour, minute), sunrise: rise, sunset: set) == want, "sky at \(hour):\(minute)")
+    check(sky(at: at(29, hour, minute), sunrise: sunrise, sunset: sunset) == want, "sky at \(hour):\(minute)")
 }
 check(rain(63) == (true, false) && rain(95) == (true, true) && rain(73) == (false, false) && rain(3) == (false, false), "rain codes")
 let full = moonPhase(Date(timeIntervalSince1970: 1_798_075_680)), new = moonPhase(Date(timeIntervalSince1970: 1_799_353_440)) // 24 December 2026 and 7 January 2027
@@ -22,9 +23,53 @@ check(isNewer("0.10.0", than: "0.9.1") && !isNewer("0.3.0", than: "0.3.0") && !i
 check(isSnow(73) && isSnow(85) && !isSnow(61) && !isSnow(80), "snow codes")
 
 check(abs(ridgeHeight(0.3, seed: 2) - ridgeHeight(1.3, seed: 2)) < 1e-9, "drawn ridges repeat without a seam")
-check(ridgeHeights.count == 181 && ridgeY(4) == (ridgeHeights[0] + ridgeHeights[1]) / 2 && ridgeY(9999) == ridgeHeights[180], "ridge line")
+check(summit == 800 && Peak.allCases.allSatisfy { $0.edge.count == 181 } && ridgeY(4) == (ridgeHeights[0] + ridgeHeights[1]) / 2 && ridgeY(9999) == ridgeHeights[180], "ridge line")
 check(dayProgress(at(29, 15), from: 7, to: 23, calendar: calendar) == 0.5, "middle of the day")
 check(dayProgress(at(29, 6), from: 7, to: 23, calendar: calendar) == nil, "before the day starts")
+
+func climb(_ day: Int, _ hour: Int, _ pace: Pace) -> Double { climbed(at(day, hour), pace: pace, from: 7, to: 23, calendar: calendar) }
+check(climb(29, 15, .day) == 0.5 && climb(29, 5, .day) == 0 && climb(29, 23, .day) == 1, "climbing in a day")
+check(climb(28, 7, .week) == 0 && climb(29, 15, .week) == 1.5 / 7 && climb(27, 23, .week) == 1, "climbing in a week, from Monday") // the 28th is a Monday
+check(climb(1, 6, .month) == 0 && climb(31, 23, .month) == 1, "climbing in a month")
+
+let area = CGRect(x: 100, y: 25, width: 1500, height: 900), loose = CGRect(x: 300, y: 200, width: 600, height: 400) // a screen beside another, under a menu bar
+func snapped(_ snap: Snap, _ step: Int = 0) -> [CGFloat] { snap.frame(for: loose, in: area, step: step).map { [$0.minX, $0.minY, $0.width, $0.height] } ?? [] }
+check(snapped(.leftHalf) == [100, 25, 750, 900] && snapped(.leftHalf, 1) == [100, 25, 1000, 900] && snapped(.leftHalf, 2) == [100, 25, 500, 900] && snapped(.leftHalf, 3) == snapped(.leftHalf), "left half, and repeats")
+check(snapped(.rightHalf, 1) == [600, 25, 1000, 900] && snapped(.bottomHalf) == [100, 475, 1500, 450], "right two thirds, bottom half")
+check(snapped(.topRight) == [850, 25, 750, 450] && snapped(.bottomLeft, 2) == [100, 475, 500, 450], "corners")
+check(snapped(.firstThird, 1) == snapped(.centerThird) && snapped(.lastThird) == [1100, 25, 500, 900] && snapped(.lastThird, 2) == snapped(.firstThird), "thirds walk across")
+check(snapped(.firstTwoThirds, 1) == snapped(.lastTwoThirds) && snapped(.centerTwoThirds) == [350, 25, 1000, 900], "two thirds")
+check(snapped(.center) == [550, 275, 600, 400] && snapped(.maximizeHeight) == [300, 25, 600, 900] && snapped(.restore).isEmpty, "center, full height, restore")
+check(snapped(.larger) == [285, 185, 630, 430] && snapped(.smaller) == [315, 215, 570, 370], "larger and smaller")
+let half = Snap.leftHalf.frame(for: loose, in: area)!
+check(Snap.smaller.frame(for: half, in: area) == CGRect(x: 100, y: 25, width: 720, height: 900), "edges stay put")
+check(Snap.smaller.frame(for: area, in: area) == area.insetBy(dx: 15, dy: 15) && Snap.larger.frame(for: area, in: area) == area, "a full window shrinks from every side")
+let tiny = CGRect(x: 300, y: 200, width: 380, height: 230)
+check(Snap.smaller.frame(for: tiny, in: area) == tiny, "smallest size")
+let tall = CGRect(x: 0, y: 0, width: 900, height: 1500)
+check(Snap.firstThird.frame(for: loose, in: tall) == CGRect(x: 0, y: 0, width: 900, height: 500), "rows on an upright screen")
+
+let screen = CGRect(x: 0, y: 0, width: 1500, height: 900)
+for (x, y, want) in [(0, 450, Snap.leftHalf), (1499, 450, .rightHalf), (0, 100, .topHalf), (1499, 800, .bottomHalf), (0, 0, .topLeft), (1490, 890, .bottomRight), (750, 0, .maximize), (200, 899, .firstThird), (750, 899, .centerThird), (1300, 899, .lastThird)] {
+    check(snapArea(at: CGPoint(x: x, y: y), on: screen) == want, "dragging to \(x), \(y)")
+}
+check(snapArea(at: CGPoint(x: 750, y: 450), on: screen) == nil && snapArea(at: CGPoint(x: -400, y: 450), on: screen) == nil, "nowhere near an edge")
+check(snapArea(at: CGPoint(x: 750, y: 899), on: screen, before: .lastThird) == .lastTwoThirds, "a third, then the middle")
+
+// a grey tile with a white square on it, then the same square on a blue tile
+func icon(_ tile: [UInt8]) -> [UInt8] {
+    (0..<64 * 64).flatMap { i -> [UInt8] in
+        let far = max(abs(i % 64 - 32), abs(i / 64 - 32))
+        return far > 26 ? [0, 0, 0, 0] : far < 10 ? [255, 255, 255, 255] : tile
+    }
+}
+var dark = icon([48, 50, 54, 255]), blue = icon([20, 90, 230, 255])
+check(removeTile(&dark, side: 64) && dark[(32 * 64 + 32) * 4 + 3] > 250 && dark[(32 * 64 + 50) * 4 + 3] == 0 && dark[3] == 0, "only the picture is left")
+let whole = blue
+check(!removeTile(&blue, side: 64) && blue == whole, "a colored icon stays whole")
+let small = iconFit(dark, side: 64)!, big = iconFit(blue, side: 64)!
+check(abs(small.box.width * small.scale - big.box.width * big.scale) < 1.5, "icons look the same size")
+check(rise(0) == 1 && rise(130) == 0 && rise(-65) == rise(65), "the dock's peak")
 
 let names = ["Keypodium", "The Podium", "Podium", "Safari"]
 check(rank("pod", in: names) == [2, 1, 0], "launcher order")
@@ -47,4 +92,37 @@ check(podium.timed.map(\.title) == ["Drill"] && podium.timed[0].date == at(29, 1
 check(podium.focusStart == at(29, 12) && podium.focusLabel == "Cards", "running timer")
 check(Podium(json: Data("{}".utf8))?.focusStart == nil, "empty Podium")
 check(Podium(json: Data("{".utf8)) == nil, "half-written file")
+
+let limits = ClaudeLimits(json: Data(#"{"model":{"id":"x"},"rate_limits":{"five_hour":{"used_percentage":38.5,"resets_at":1000}}}"#.utf8))
+check(limits?.session?.used(at: Date(timeIntervalSince1970: 999)) == 38.5 && limits?.session?.used(at: Date(timeIntervalSince1970: 1001)) == 0 && limits?.week == nil, "Claude limits")
+check(ClaudeLimits(json: Data(#"{"rate_limits":{}}"#.utf8)) == nil && ClaudeLimits(json: Data("{}".utf8)) == nil, "no Claude limits yet")
+let lyrics = lyricLines("[ar:Someone]\n[00:12.50] First\nplain\n[01:02.00]")
+check(lyrics.map(\.at) == [12.5, 62] && lyrics.map(\.words) == ["First", ""], "lyrics")
+let order: [Sky] = chosen("Night,Nowhere,Dawn,Night")
+check(order == [.night, .dawn], "chosen order")
+check(clockText(494) == "8:14" && clockText(0.2) == "0:01" && clockText(-3) == "0:00" && clockText(3661) == "1:01:01", "countdown")
+let image = try! PropertyListSerialization.data(fromPropertyList: ["system-entities": [["dev-entry": "/dev/disk4"], ["dev-entry": "/dev/disk4s1", "mount-point": "/Volumes/App"]]], format: .xml, options: 0)
+check(mountPoint(image) == "/Volumes/App" && mountPoint(Data()) == nil, "where a disk image went")
+
+check(conversions(["HEIC", "png"], media: true).first == "jpg" && !conversions(["jpeg"], media: true).contains("jpg"), "photos")
+check(conversions(["mp3", "png"], media: true) == ["zip"] && conversions(["xyz"], media: false) == ["zip"] && conversions(["zip"], media: true) == ["7z", "tgz"], "mixed files and archives")
+check(!conversions(["wav"], media: false).contains("mp3") && conversions([], media: true).isEmpty, "sound without the converter")
+let table = "a,\"b, c\"\r\n\"say \"\"hi\"\"\",\n"
+check(rows(csv: table) == [["a", "b, c"], ["say \"hi\"", ""]] && rows(csv: csv(rows(csv: table))) == rows(csv: table), "tables")
+let morning = at(30, 7)
+check(warmth(at: at(29, 12), sunrise: at(29, 7), sunset: at(29, 17)) == 0 && warmth(at: at(29, 22), sunrise: at(29, 7), sunset: at(29, 17)) == 1, "warm at night, not at noon")
+check(warmth(at: at(29, 17, 15), sunrise: morning, sunset: at(29, 17)) == 0.5 && warmth(at: at(30, 3), sunrise: at(30, 7), sunset: at(30, 17)) == 1, "warmer after sunset and past midnight")
+check(isBlocked("https://www.youtube.com/watch?v=1", by: "reddit.com, https://www.youtube.com/") && !isBlocked("https://notyoutube.com", by: "youtube.com") && siteNames("you, x.com") == ["x.com"], "blocked sites")
+check(cleanLink("https://a.com/b?utm_source=x&id=2") == "https://a.com/b?id=2" && cleanLink("https://a.com/b?id=2") == nil && cleanLink("https://youtu.be/q?si=z") == "https://youtu.be/q" && cleanLink("see https://a.com?utm_a=1") == nil, "links")
+let long = String(repeating: "é", count: 200)
+check(messageWords(Data("..NSString".utf8) + [1, 0x94, 0x84, 1, 0x2B, 5] + Data("Hello...".utf8)) == "Hello", "a short message")
+check(messageWords(Data("NSString".utf8) + [1, 0x2B, 0x81, 0x90, 1] + Data(long.utf8)) == long && messageWords(Data("NSString+".utf8)) == nil && messageWords(Data("NSString+zz".utf8)) == nil, "a long message, and broken ones")
+let use = appUse("  1.5  2048 /Applications/A B.app/Contents/MacOS/A\n 3.0 1024 /Applications/A B.app/Contents/Frameworks/H.app/Contents/MacOS/H\n 9 1 /usr/bin/x\n0.0 10 /Applications/C.app/Contents/MacOS/C")
+check(use == [AppUse(path: "/Applications/A B.app", cpu: 4.5, bytes: 3072 * 1024), AppUse(path: "/Applications/C.app", cpu: 0, bytes: 10240)], "what apps use")
+var sundays = calendar
+sundays.firstWeekday = 1
+let grid = monthGrid(at(29, 12), calendar: sundays) // December 2026 starts on a Tuesday
+check(grid.count == 5 && grid[0][1] == nil && grid[0][2] == 1 && grid[4][4] == 31 && grid[4][5] == nil && grid.allSatisfy { $0.count == 7 }, "a month")
+check(callLink("Join: https://us02web.zoom.us/j/123?pwd=a.") == URL(string: "https://us02web.zoom.us/j/123?pwd=a") && callLink("https://example.com") == nil, "call links")
+check(podium.finished == 1 && podium.finishedToday == 1 && podium.week[0] == 2, "finished tasks and hours by day")
 print("All checks passed")

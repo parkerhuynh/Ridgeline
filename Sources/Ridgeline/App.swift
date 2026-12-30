@@ -1,14 +1,19 @@
 import AppKit
+import Carbon.HIToolbox
 import IOKit.ps
 import RidgelineCore
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
+import VantageCore
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let model = Model(), media = Media(), away = Away(), updater = Updater()
+    private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
+    private let edge = Edge(), clips = Clips(), switcher = Switcher(), sheet = Sheet(), mixer = Mixer(), health = Health(), awake = Awake(), notices = Notices(), wheel = Wheel(), blocker = Blocker(), appLock = AppLock(), safeQuit = SafeQuit(), tidy = Tidy()
+    private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
+    private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
-    private var dockLook: [Bool] = []
+    private var dockLook: [Bool] = [], keysOn: Set<UInt32> = []
     private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
     private var slowRead = Date.distantPast, dayRead = Date.distantPast, city = "", photoVersion = 0
     private let testing = CommandLine.arguments.contains("--test") // for the build's own check: always moves, never asks for the calendar
@@ -16,14 +21,32 @@ import UniformTypeIdentifiers
 
     func applicationDidFinishLaunching(_: Notification) {
         Prefs.store.register(defaults: Prefs.start)
+        if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
         panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
-                  "wave": desktopPanel(WaveWidget(media: media)), "focus": desktopPanel(FocusWidget(model: model))]
+                  "wave": desktopPanel(WaveWidget(media: media, voice: voice)), "focus": desktopPanel(FocusWidget(model: model))]
         panels["focus"]?.ignoresMouseEvents = true
         dock = Dock()
         launcher = Launcher()
+        notch = Notch(model: model, media: media, voice: voice)
+        addVoice()
+        campsite.files = { [weak self] in self?.notch.files ?? [] }
+        campsite.hold = { [weak self] in self?.notch.hold($0); self?.notch.say($0.count == 1 ? "\($0[0].lastPathComponent) is in the tent" : "\($0.count) files are in the tent") }
+        campsite.open = { [weak self] in self?.notch.show(.files) }
+        installer = Installer { [weak self] in self?.notch.say($0, $1, $2) }
         addStatusItem()
         addEditMenu()
+        levelKeys = LevelKeys(edge: edge)
+        dayBar = DayBar { [weak self] in self?.run(.day) }
+        news = News(model: model)
+        news.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        notices.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        clips.say = { [weak self] in self?.notch.say($0) }
+        blocker.say = { [weak self] in self?.notch.say($0) }
+        safeQuit.say = { [weak self] in self?.notch.say($0) }
+        wheel.run = { [weak self] in self?.run($0) }
+        launcher.act = { [weak self] in self?.run($0) }
+        launcher.events = { [weak self] in self?.model.later() ?? [] }
         if AppleDock.hidden { AppleDock.hide() }
         city = Prefs.text("city")
         layOut()
@@ -34,15 +57,27 @@ import UniformTypeIdentifiers
         center.addObserver(self, selector: #selector(somethingChanged), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         center.addObserver(self, selector: #selector(somethingChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         center.addObserver(self, selector: #selector(somethingChanged), name: .powerChanged, object: nil)
-        center.addObserver(self, selector: #selector(openLauncher), name: .launcherKey, object: nil)
         workspace.addObserver(self, selector: #selector(somethingChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        func app(_ note: Notification) -> NSRunningApplication? { note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication }
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.blocker.came(one); self?.appLock.came(one) } } }
+        }
+        workspace.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.went(one) } } }
+        workspace.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.quit(one) } } }
+        workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Night.refresh() } }
+        center.addObserver(forName: .powerChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.edge.power() } }
+        edge.power()
         if let source = IOPSNotificationCreateRunLoopSource({ _ in
             NotificationCenter.default.post(name: .powerChanged, object: nil)
         }, nil)?.takeRetainedValue() { CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode) }
-        if !registerLauncherKey() { NSLog("Another app uses Control-Option-Return; the launcher opens from the menu bar.") }
+        if !HotKeys.set(1, kVK_Space, controlKey | optionKey, { [weak self] in self?.openLauncher() }) {
+            NSLog("Another app uses Control-Option-Space; the launcher opens from the menu bar.")
+        }
         Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        let wild = Timer.scheduledTimer(withTimeInterval: 1200, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.wildlife() } }
+        wild.tolerance = 600 // so it's a surprise
         tick()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
@@ -50,13 +85,28 @@ import UniformTypeIdentifiers
             case "lock": showAway()
             case "settings": openSettings()
             case "launcher": openLauncher()
-            default: break
+            case "clean": cleanKeys()
+            case "zoom": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
+            case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
+            case "charge": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.charge(47) } // these are for the build's own check
+            case "low": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.low(9) }
+            case "levels": for wait in [6.0, 7, 8, 9] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.edge.show(.init(bright: false, part: 0.62, off: false)) } }
+            case "switcher": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.switcher.demo() }
+            case "wheel": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.wheel.demo() }
+            case let animal where animal == "eagle" || animal == "goat": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.walls.forEach { $0.stage.visit(animal == "eagle" ? .eagle : .goat) } }
+            case "star": DispatchQueue.main.asyncAfter(deadline: .now() + 8.5) { self.walls.forEach { $0.stage.shoot() } }
+            case let name where Act(rawValue: name) != nil: DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.run(Act(rawValue: name)!) }
+            case let name: if let panel = Notch.Panel(rawValue: name) { notch.show(panel) }
             }
         }
     }
 
     func applicationWillTerminate(_: Notification) {
         updater.install()
+        switcher.giveBack()
+        mixer.stop()
+        Night.set(0)
+        if notch.mic.muted { notch.mic.set(false) }
         AppleDock.restore(forget: false)
         LockPicture.restore()
         AppleDesktop.allCases.forEach { $0.set(false) }
@@ -78,12 +128,31 @@ import UniformTypeIdentifiers
             Task { await model.readDay(asking: !testing) }
         }
         if Prefs.on("away"), !away.isShown, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
+        notch.tick()
+        notices.tick()
+        news.tick()
+        notch.loading(news.load)
+        blocker.match(focusing: model.podium?.focusStart != nil)
+        appLock.tick()
+        if !mixer.levels.isEmpty, Int(now.timeIntervalSinceReferenceDate) % 2 == 0 { mixer.look() }
+        if let done = model.podium?.finished {
+            if let finished, done > finished, Prefs.on("star") { walls.forEach { $0.stage.shoot() } }
+            finished = done
+        }
         apply()
     }
 
     /// Settings, power and window notices can arrive on any thread.
     @objc nonisolated private func somethingChanged() { Task { @MainActor in apply() } }
     @objc private func appsChanged() { if !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
+
+    /// Eagles keep to clear daylight. Goats don't mind.
+    private func wildlife() {
+        guard Prefs.on("wildlife"), !testing else { return }
+        let now = scenery(locked: false), clear = now.sky != .night && now.rain == 0 && now.snow == 0
+        let animal = clear ? Stage.Animal.allCases.randomElement()! : .goat
+        walls.filter { $0.occlusionState.contains(.visible) }.forEach { $0.stage.visit(animal) }
+    }
 
     private var focusing: Bool { Prefs.on("focus") && model.podium?.focusStart != nil }
 
@@ -93,7 +162,7 @@ import UniformTypeIdentifiers
         let snowing = Prefs.text("snow") == "Always" || (Prefs.text("snow") == "When it snows" && isSnow(model.weather?.code ?? 0))
         let aurora = Prefs.text("aurora"), weather = rain(model.weather?.code ?? 0), wet = Prefs.text("rain")
         let raining = !snowing && (wet == "Always" || wet == "Always, with lightning" || (wet == "When it rains" && weather.falling))
-        return Scenery(wall: Wall(rawValue: Prefs.text("wall")) ?? .mountain, sky: Sky(rawValue: Prefs.text("sky")) ?? sky(at: now, sunrise: rise, sunset: set),
+        return Scenery(wall: Wall(rawValue: Prefs.text("wall")) ?? .mountain, peak: Peak(rawValue: Prefs.text("peak")) ?? .first, sky: Sky(rawValue: Prefs.text("sky")) ?? sky(at: now, sunrise: rise, sunset: set),
                        focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
                        aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
                        rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
@@ -108,11 +177,50 @@ import UniformTypeIdentifiers
         }
         guard Prefs.on("ridge") else { return nil }
         let from = Int(Prefs.number("ridgeStart")), to = Int(Prefs.number("ridgeEnd"))
-        let early = Calendar.current.component(.hour, from: Date()) < from
         var goal: String?
         if Prefs.on("flag"), let p = model.podium, p.goal > 0, p.hours >= p.goal { goal = "\(p.goal.formatted()) hours" }
-        return RidgeLine(done: dayProgress(Date(), from: from, to: to) ?? (early ? 0 : 1), marks: model.events, color: Prefs.text("ridgeColor"),
+        let pace = Prefs.on("climber") ? Pace(rawValue: Prefs.text("climbPace")) ?? .day : .day
+        return RidgeLine(done: climbed(Date(), pace: pace, from: from, to: to), marks: pace == .day ? model.events : [], color: Prefs.text("ridgeColor"), // events belong to today's hours
                          climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, flag: goal)
+    }
+
+    /// Mornings start in fog, until the first task of the day is done.
+    private var foggy: Bool {
+        guard Prefs.on("fog"), !focusing, let p = model.podium, p.finishedToday == 0, !p.tasks.isEmpty else { return false }
+        return testing ? CommandLine.arguments.contains("fog") : (5..<12).contains(Calendar.current.component(.hour, from: Date()))
+    }
+
+    /// Everything the wheel, the launcher and the shortcuts can do.
+    func run(_ act: Act) {
+        let close: () -> Void = { [weak self] in self?.sheet.close() }
+        switch act {
+        case .mic: notch.flipMic()
+        case .clips: sheet.toggle("clips", .foot, keys: { [weak self] in self?.clips.key($0, close) ?? false }) { ClipsView(clips: clips, close: close) }
+        case .controls: sheet.toggle("controls", .corner) { ScrollView(showsIndicators: false) { ControlsView(mixer: mixer, mic: notch.mic, awake: awake, close: close) }.fixedSize(horizontal: true, vertical: false) }
+        case .health: sheet.toggle("health", .whole) { HealthView(health: health) }
+        case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
+        case .notices: sheet.toggle("notices", .corner) { NoticesView(notices: notices, model: model, close: close) }
+        case .day: sheet.toggle("day", .corner) { DayView(model: model) }
+        case .left: snapper.press(.leftHalf)
+        case .right: snapper.press(.rightHalf)
+        case .fill: snapper.press(.maximize)
+        case .words: Pickers.words { [weak self] in self?.notch.say($0) }
+        case .color: Pickers.color { [weak self] in self?.notch.say($0) }
+        case .podium: openApp("Podium")
+        case .notes: notch.show(.notes)
+        case .timer: notch.show(.timer)
+        case .mirror: notch.show(.mirror)
+        case .files: notch.show(.files)
+        case .warmth:
+            let on = !Prefs.on("nightNow")
+            Prefs.store.set(on, forKey: "nightNow")
+            if on { Prefs.store.set(true, forKey: "night") }
+        case .awake: awake.flip(); notch.say(awake.on ? "Staying awake until you turn this off" : "Sleeping as usual again")
+        case .clean: cleanKeys()
+        case .talk: voice.assistant.wake()
+        case .lock: showAway()
+        case .settings: openSettings()
+        }
     }
 
     /// Makes everything on screen match the settings and the moment. Safe to call often: unchanged parts do nothing.
@@ -121,14 +229,41 @@ import UniformTypeIdentifiers
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
         AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue)) }
+        snapper.match()
+        installer.match(folder: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
+        key(2, kVK_ANSI_N, Prefs.on("notch") && Prefs.on("notchKey")) { [weak self] in self?.notch.toggle() }
+        key(3, kVK_ANSI_M, Prefs.on("micKey")) { [weak self] in self?.notch.flipMic() }
+        key(4, kVK_ANSI_A, Prefs.on("voice")) { [weak self] in self?.voice.assistant.wake() }
+        key(5, kVK_ANSI_S, Prefs.on("voiceMemo"), released: { [weak self] in self?.voice.releaseMemo() }) { [weak self] in self?.voice.holdMemo() }
+        key(6, kVK_ANSI_V, Prefs.on("clips")) { [weak self] in self?.run(.clips) }
+        key(7, kVK_ANSI_P, Prefs.on("controlsKey")) { [weak self] in self?.run(.controls) }
+        key(8, kVK_ANSI_H, Prefs.on("healthKey")) { [weak self] in self?.run(.health) }
+        key(9, kVK_ANSI_W, Prefs.on("boardKey")) { [weak self] in self?.run(.board) }
+        key(10, kVK_ANSI_B, Prefs.on("noticesKey")) { [weak self] in self?.run(.notices) }
+        clips.match()
+        switcher.match()
+        levelKeys.match()
+        wheel.match()
+        safeQuit.match()
+        dayBar.match()
+        tidy.match()
+        if !testing || CommandLine.arguments.contains("lamps") { Folders.match() }
+        let middle = Calendar.current.startOfDay(for: Date())
+        Night.match(sunrise: model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), sunset: model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600))
+        voice.match(quietly: testing)
         let desktop = scenery(locked: false), still = isStill, line = ridge
+        let moved = ridgeHeights != desktop.peak.edge
+        ridgeHeights = desktop.peak.edge
         for wall in walls {
-            wall.setFade(Prefs.on("fade"))
+            if moved { wall.stage.redraw() }
+            wall.setBar(Prefs.text("barLook"))
             wall.stage.show(desktop)
             wall.stage.setClock(hours, today)
             wall.stage.setRidge(line)
+            wall.stage.setFog(foggy)
             wall.stage.setPaused(still || !wall.occlusionState.contains(.visible))
         }
+        campsite.match(walls.first, on: desktop.wall == .mountain && line?.climber == true)
         if away.isShown {
             let locked = scenery(locked: true)
             for stage in away.stages {
@@ -141,7 +276,7 @@ import UniformTypeIdentifiers
         show("closet", Prefs.on("closet") && !hide)
         show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing)
         show("focus", focusing)
-        let look = ["dockExtras", "dockAway"].map(Prefs.on)
+        let look = ["dockExtras", "dockAway", "dockClear"].map(Prefs.on)
         if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
         dockLook = look
         if Prefs.on("lockPicture") {
@@ -151,6 +286,58 @@ import UniformTypeIdentifiers
             plain.storm = false
             LockPicture.match(plain)
         } else { LockPicture.restore() }
+    }
+
+    /// A Control Option shortcut that follows its setting.
+    private func key(_ id: UInt32, _ code: Int, _ on: Bool, released: (() -> Void)? = nil, _ action: @escaping () -> Void) {
+        guard on != keysOn.contains(id) else { return }
+        if on { keysOn.insert(id); HotKeys.set(id, code, controlKey | optionKey, released: released, action) } else { keysOn.remove(id); HotKeys.clear(id) }
+    }
+
+    // MARK: Voice
+
+    /// What the assistant asks Ridgeline to do, or to tell it.
+    private func addVoice() {
+        voice.changed = { [weak self] in MainActor.assumeIsolated { self?.notch.heard() } }
+        voice.remind = { [weak self] note in MainActor.assumeIsolated { self?.notch.say(note.title, note.actionName, note.action) } }
+        voice.trouble = { [weak self] words in MainActor.assumeIsolated { self?.notch.say(words) } }
+        voice.playing = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let media = self?.media, let track = media.track, track.player != nil else { return nil }
+                return Voice.Playing(title: track.title, artist: track.artist, id: media.id, playing: track.playing, changed: media.changed)
+            }
+        }
+        voice.house = { [weak self] order in MainActor.assumeIsolated { self?.answer(order) ?? .no } }
+    }
+
+    private func answer(_ order: Order) -> Voice.Answer {
+        func power() -> String { Battery.now.map { "Battery is at \($0.percent) percent\($0.charging ? " and charging" : $0.plugged ? " and plugged in" : "")." } ?? "This Mac doesn't have a battery." }
+        switch order {
+        case .launcher: openLauncher(); return .done("Type an app's name")
+        case .battery: return .say(power())
+        case .cpu:
+            let memory = MacLoad.memory
+            return .say("The processor is at \(Int(MacLoad.processor * 100)) percent and memory at \(Int(memory.used / memory.all * 100)). \(power())")
+        case .nextEvent:
+            guard let next = model.coming.first else { return .say("Nothing else today.") }
+            return .say("\(next.title), at \(next.date.formatted(date: .omitted, time: .shortened)).")
+        case .weather:
+            guard let weather = model.weather, let low = weather.lows.first, let high = weather.highs.first else { return .say("I don't know where you are yet. Set your city in Ridgeline's Sky settings.") }
+            let shown = [low, high].map { Int((model.celsius ? ($0 - 32) / 1.8 : $0).rounded()) }
+            let sky = isSnow(weather.code) ? "Snow" : rain(weather.code).thunder ? "Thunderstorms" : rain(weather.code).falling ? "Rain" : weather.code == 0 ? "Clear skies" : "Some cloud"
+            return .say("\(sky). It feels like \(shown[0]) to \(shown[1]) degrees today.")
+        case .nowPlaying:
+            guard let track = media.track else { return .say("Nothing is playing.") }
+            return .say(track.artist.isEmpty ? track.title : "\(track.title), by \(track.artist).")
+        case .debate(let on): on ? notch.show(.timer) : notch.close(); return .done(nil)
+        case .speech(let seconds):
+            notch.startTimer(Double(seconds))
+            return .done("Clock running")
+        case .pauseClock: notch.pauseTimer(); return .done("Clock stopped")
+        case .prep: notch.startTimer(Prefs.number("prepMinutes") * 60); return .done("Prep running")
+        case .clearNotices: notch.hush(); return .done(nil)
+        default: return .no
+        }
     }
 
     private func show(_ name: String, _ on: Bool) {
@@ -171,7 +358,9 @@ import UniformTypeIdentifiers
         walls.forEach { $0.close() }
         walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
         placeWidgets()
+        notch.layOut()
         apply()
+        Night.refresh()
     }
 
     private func placeWidgets() {
@@ -233,7 +422,10 @@ import UniformTypeIdentifiers
         add("Day on the Ridge", #selector(flip), on: Prefs.on("ridge"), value: "ridge")
         add("Clock on the Desktop", #selector(flip), on: Prefs.on("clockDesktop"), value: "clockDesktop")
         add("Show Lock Screen Clock", #selector(showAway))
-        add("Open Launcher  ⌃⌥↩", #selector(openLauncher))
+        add("Search Everything  ⌃⌥Space", #selector(openLauncher))
+        menu.addItem(.separator())
+        for (act, key) in [(Act.board, "W"), (.controls, "P"), (.health, "H"), (.notices, "B"), (.clips, "V")] { add("\(act.rawValue)  ⌃⌥\(key)", #selector(pickAct), value: act.rawValue) }
+        for act in [Act.words, .color, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))
@@ -248,13 +440,20 @@ import UniformTypeIdentifiers
         Prefs.store.set(name, forKey: "wall")
     }
 
+    @objc private func pickAct(_ item: NSMenuItem) { if let act = (item.representedObject as? String).flatMap(Act.init) { run(act) } }
+
+    @objc private func arrangeBar() { tidy.arrange(true) }
+    @objc private func arrangedBar() { tidy.arrange(false) }
+    @objc private func showWidgetSettings() { settings?.close(); settings = nil; showSettings(.widgets) }
+
     @objc private func flip(_ item: NSMenuItem) {
         guard let key = item.representedObject as? String else { return }
         Prefs.store.set(!Prefs.on(key), forKey: key)
     }
 
     @objc private func showAway() {
-        away.show()
+        sheet.close()
+        away.show(Prefs.on("lockWidgets") ? AwayView(model: model, media: media, notices: notices) : nil)
         apply()
     }
 
@@ -263,12 +462,15 @@ import UniformTypeIdentifiers
         NSApp.terminate(nil)
     }
 
+    @objc private func cleanKeys() { clean.start() }
+
     @objc private func openLauncher() { launcher.toggle() }
 
-    @objc private func openSettings() {
+    @objc private func openSettings() { showSettings(nil) }
+    private func showSettings(_ page: SettingsPage?) {
         if settings == nil {
             let named = CommandLine.arguments.firstIndex(of: "--page").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
-            let view = SettingsView(page: named.flatMap(SettingsPage.init) ?? .sky, updater: updater, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
+            let view = SettingsView(page: page ?? named.flatMap(SettingsPage.init) ?? .sky, updater: updater, voice: voice, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
                                     restart: { [weak self] in self?.restartToUpdate() },
                                     choosePhoto: { [weak self] in self?.choosePhoto() }, showLock: { [weak self] in self?.showAway() })
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))

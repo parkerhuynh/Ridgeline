@@ -10,6 +10,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Ridgeline "$app/Contents/MacOS/"
 cp Resources/* "$app/Contents/Resources/"
+if [ -x tools/ffmpeg ]; then # made by .ci/ffmpeg.sh; without it the converter leaves out MP3, WebP and most video
+    mkdir "$app/Contents/Helpers" && cp tools/ffmpeg "$app/Contents/Helpers/" && cp tools/ffmpeg-license.txt "$app/Contents/Resources/"
+fi
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -23,14 +26,19 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>Ridgeline plays, pauses and skips songs in Spotify or Music when you press its buttons.</string>
+<key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
+<key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S, while it answers so you can interrupt, or for Hey Vantage if you turn that on. Your voice stays on this Mac.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Ridgeline turns what you say into text on this Mac. It is never sent to Apple.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Ridgeline installs apps from the DMGs you download.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down. It passes their sound straight to your speakers and records nothing.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Ridgeline turns Bluetooth on and off when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Ridgeline puts today's events on the mountain ridge. Your calendar stays on this Mac.</string>
 </dict></plist>
 PLIST
 # The same certificate every time lets macOS keep your permissions between builds. Vantage already uses this one.
-if security find-identity -p codesigning | grep -q "NeonMouse Signing"; then
-    codesign --force --sign "NeonMouse Signing" "$app"
-else
-    codesign --force --sign - "$app"
-fi
+if security find-identity -p codesigning | grep -q "NeonMouse Signing"; then who="NeonMouse Signing"; else who=-; fi
+[ -d "$app/Contents/Helpers" ] && codesign --force --sign "$who" "$app/Contents/Helpers/ffmpeg"
+codesign --force --sign "$who" "$app"
 echo "Built $app $version"

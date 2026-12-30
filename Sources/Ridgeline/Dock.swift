@@ -1,8 +1,9 @@
+import RidgelineCore
 import SwiftUI
 
 struct DockApp: Identifiable {
     let url: URL
-    let running: Bool
+    let running: Bool, icon: NSImage
     var id: String { url.path }
     var name: String { url.deletingPathExtension().lastPathComponent }
     var process: NSRunningApplication? { NSWorkspace.shared.runningApplications.first { $0.bundleURL?.standardizedFileURL == url } }
@@ -12,13 +13,20 @@ struct DockApp: Identifiable {
     @Published var apps: [DockApp] = []
     @Published var raised = false
     @Published private(set) var away = false // out of sight until the pointer touches the bottom edge
-    @Published var iconSize: CGFloat = 38
+    @Published var iconSize: CGFloat = 36
+    @Published private(set) var step: CGFloat = 54 // from one icon to the next
+    private(set) var downloads = NSImage(), trash = NSImage()
     private(set) var lift: CGFloat = 0 // how far the widgets must move up
     private var panel: NSPanel!
+    private static let headroom: CGFloat = 60
     private var monitor: Any?, watch: Timer?
+    private let pointing = PointerWatch()
+    @Published fileprivate var pointer: CGFloat? // along the row of icons, while it's over them
 
     init() {
         panel = desktopPanel(DockView(dock: self))
+        pointing.moved = { [weak self] in self?.point($0) }
+        panel.contentView?.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: pointing))
         // Watching the pointer needs no permission; watching keys would.
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in self?.pointerMoved() }
     }
@@ -40,22 +48,64 @@ struct DockApp: Identifiable {
         var seen = Set<String>()
         let runningPaths = Set(running.map(\.path))
         apps = ([finder] + pinned + running).filter { seen.insert($0.path).inserted }
-            .map { DockApp(url: $0, running: runningPaths.contains($0.path)) }
+            .map { DockApp(url: $0, running: runningPaths.contains($0.path), icon: dockPicture(NSWorkspace.shared.icon(forFile: $0.path))) }
+        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        downloads = Prefs.on("lamps") ? Folders.picture(lit: Folders.isNew(folder)) : dockPicture(NSWorkspace.shared.icon(forFile: folder.path))
+        trash = dockPicture(NSImage(named: NSImage.trashEmptyName) ?? NSImage())
 
         // A short row sits between the widgets. A long one gets the whole width, and the widgets move up.
-        let extras: CGFloat = Prefs.on("dockExtras") ? 2.3 : 0
-        let count = CGFloat(max(apps.count, 1)) + extras, fits = count * 52 <= screen.frame.width - 800
-        iconSize = fits ? 38 : max(18, min(38, (screen.frame.width - 80) / count - 14))
+        let count = CGFloat(max(apps.count, 1) + (Prefs.on("dockExtras") ? 2 : 0)), fits = count * 54 <= screen.frame.width - 800
+        step = min(54, (screen.frame.width - 80) / count)
+        iconSize = step * 2 / 3
         away = Prefs.on("dockAway")
         lift = fits || away ? 0 : iconSize + 24
         panel.ignoresMouseEvents = away && !raised
-        let size = NSSize(width: count * (iconSize + 14) + 24, height: iconSize + 34)
+        let size = NSSize(width: count * step + 24, height: iconSize + 24 + Self.headroom) // the row, and room above for the peak and the name
         panel.setFrame(NSRect(x: screen.frame.midX - size.width / 2, y: screen.visibleFrame.minY + 8,
                               width: size.width, height: size.height), display: true)
         panel.orderFront(nil)
     }
 
-    func hide() { panel.orderOut(nil) }
+    private func point(_ place: NSPoint?) {
+        let x = place.flatMap { $0.y < panel.frame.height - Self.headroom + 12 && (12..<panel.frame.width - 12).contains($0.x) ? $0.x - 12 : nil }
+        guard x != pointer else { return }
+        if (x == nil) != (pointer == nil) { withAnimation(.easeOut(duration: 0.18)) { pointer = x } } else { pointer = x }
+        look(at: x)
+    }
+
+    // MARK: Window pictures
+
+    let peek = Peek()
+    private var looked: String?, wait: DispatchWorkItem?
+
+    /// Resting on an app for a moment shows its windows.
+    private func look(at x: CGFloat?) {
+        let app = x.flatMap { x in apps.indices.contains(Int(x / step)) ? apps[Int(x / step)] : nil }
+        guard app?.id != looked else { return }
+        looked = app?.id
+        wait?.cancel()
+        guard Prefs.on("dockPeek"), let app, app.running else { return leave() }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.looked == app.id, let process = app.process, let screen = NSScreen.screens.first, let at = self.apps.firstIndex(where: { $0.id == app.id }) else { return }
+            self.peek.show(process, at: self.panel.frame.minX + 12 + (CGFloat(at) + 0.5) * self.step, above: self.panel.frame.maxY - 8, on: screen) { [weak self] in self?.lower() }
+        }
+        wait = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (peek.frame == nil ? 0.45 : 0.1), execute: work)
+    }
+
+    /// The pointer may be on its way up to the pictures, so they wait a little before going away.
+    private func leave() {
+        guard peek.frame != nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.looked == nil, let frame = self.peek.frame else { return }
+            let over = NSEvent.mouseLocation, reach = NSRect(x: frame.minX, y: self.panel.frame.minY, width: frame.width, height: frame.maxY - self.panel.frame.minY)
+            reach.contains(over) ? self.leave() : self.peek.hide()
+        }
+        wait = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    func hide() { panel.orderOut(nil); peek.hide() }
     var isShown: Bool { panel.isVisible }
 
     /// Touching the bottom edge brings the dock above your windows; leaving it sends it back to the desktop.
@@ -72,7 +122,8 @@ struct DockApp: Identifiable {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let pointer = NSEvent.mouseLocation, frame = self.panel.frame
-                if !self.panel.isVisible || !(frame.minX...frame.maxX ~= pointer.x) || pointer.y > frame.maxY + 12 { self.lower() }
+                if let peek = self.peek.frame, peek.insetBy(dx: 0, dy: -20).contains(pointer) { return }
+                if !self.panel.isVisible || !(frame.minX...frame.maxX ~= pointer.x) || pointer.y > frame.maxY - Self.headroom + 12 { self.lower() }
             }
         }
     }
@@ -82,44 +133,100 @@ struct DockApp: Identifiable {
         panel.level = desktopLevel
         panel.ignoresMouseEvents = away
         raised = false
+        peek.hide()
     }
 }
 
 private struct DockView: View {
     @ObservedObject var dock: Dock
     @AppStorage("dockExtras") private var extras = true
+    @Environment(\.accessibilityReduceMotion) private var still
+    private var pointer: CGFloat { dock.pointer ?? 0 }
+    private var over: Bool { dock.pointer != nil }
+
+    private var names: [String] { dock.apps.map(\.name) + (extras ? ["Downloads", "Trash"] : []) }
+    private var nearest: Int { max(0, min(names.count - 1, Int(pointer / dock.step))) }
 
     var body: some View {
-        HStack(spacing: 14) {
-            ForEach(dock.apps) { app in
-                DockIcon(app: app, size: dock.iconSize) {
+        HStack(spacing: 0) {
+            ForEach(Array(dock.apps.enumerated()), id: \.element.id) { index, app in
+                DockIcon(app: app, size: dock.iconSize, hovering: over && nearest == index) {
                     NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
                     dock.lower()
                 }
+                .modifier(peak(index))
             }
             if extras {
-                Rectangle().fill(bright.opacity(0.25)).frame(width: 1, height: dock.iconSize * 0.7).padding(.bottom, 8)
-                DownloadsAndTrash(size: dock.iconSize, lower: dock.lower)
+                DownloadsAndTrash(size: dock.iconSize, icons: (dock.downloads, dock.trash), lower: dock.lower, peak: { peak(dock.apps.count + $0) })
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if over, names.indices.contains(nearest) {
+                Text(names[nearest]).fontWeight(.medium).lineLimit(1).fixedSize()
+                    .position(x: (CGFloat(nearest) + 0.5) * dock.step, y: still ? -12 : -dock.iconSize * 0.34 - 26)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(red: 0.06, green: 0.09, blue: 0.12).opacity(dock.raised ? 0.88 : 0)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .opacity(dock.away && !dock.raised ? 0 : 1)
         .animation(.easeOut(duration: 0.2), value: dock.raised)
     }
+
+    /// The icons themselves make a mountain under the pointer.
+    private func peak(_ index: Int) -> Peak {
+        Peak(up: over && !still ? rise(Double((CGFloat(index) + 0.5) * dock.step - pointer)) : 0, width: dock.step)
+    }
+}
+
+private struct Peak: ViewModifier {
+    let up: Double, width: CGFloat
+    func body(content: Content) -> some View {
+        content.scaleEffect(1 + 0.34 * up, anchor: .bottom).offset(y: -14 * up).frame(width: width)
+            .animation(.easeOut(duration: 0.1), value: up)
+    }
+}
+
+/// Follows the pointer even while another app is in front.
+private final class PointerWatch: NSResponder {
+    var moved: (NSPoint?) -> Void = { _ in }
+    override func mouseEntered(with event: NSEvent) { moved(event.locationInWindow) }
+    override func mouseMoved(with event: NSEvent) { moved(event.locationInWindow) }
+    override func mouseExited(with event: NSEvent) { moved(nil) }
+}
+
+/// An app's icon without its grey tile, at the same visual size as the others.
+@MainActor private func dockPicture(_ icon: NSImage) -> NSImage {
+    let side = 144
+    var pixels = [UInt8](repeating: 0, count: side * side * 4)
+    func canvas(_ data: UnsafeMutableRawPointer?) -> CGContext? {
+        CGContext(data: data, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+    var whole = CGRect(x: 0, y: 0, width: side, height: side)
+    guard let picture = icon.cgImage(forProposedRect: &whole, context: nil, hints: nil) else { return icon }
+    pixels.withUnsafeMutableBytes { canvas($0.baseAddress)?.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side)) }
+    if Prefs.on("dockClear") { _ = removeTile(&pixels, side: side) }
+    guard let (box, scale) = iconFit(pixels, side: side),
+          let clear = pixels.withUnsafeMutableBytes({ canvas($0.baseAddress)?.makeImage() })?.cropping(to: box), let context = canvas(nil) else { return icon }
+    let size = CGSize(width: box.width * scale, height: box.height * scale)
+    context.interpolationQuality = .high
+    context.draw(clear, in: CGRect(x: (Double(side) - size.width) / 2, y: (Double(side) - size.height) / 2, width: size.width, height: size.height))
+    return context.makeImage().map { NSImage(cgImage: $0, size: NSSize(width: side / 2, height: side / 2)) } ?? icon
 }
 
 /// The two things in Apple's Dock that aren't apps.
 private struct DownloadsAndTrash: View {
-    let size: CGFloat, lower: () -> Void
+    let size: CGFloat, icons: (downloads: NSImage, trash: NSImage), lower: () -> Void, peak: (Int) -> Peak
     @State private var over = false
     @AppStorage("dockGrey") private var grey = false
 
     var body: some View {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        item("Downloads", NSWorkspace.shared.icon(forFile: downloads.path)) { NSWorkspace.shared.open(downloads) }
-        item("Trash", NSImage(named: NSImage.trashEmptyName) ?? NSImage()) {
+        item("Downloads", icons.downloads) { NSWorkspace.shared.open(downloads) }.modifier(peak(0))
+        item("Trash", icons.trash) {
             NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
         }
         .scaleEffect(over ? 1.15 : 1)
@@ -131,13 +238,14 @@ private struct DownloadsAndTrash: View {
             Button("Open") { NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")) }
             Button("Empty Trash…", action: empty)
         }
+        .modifier(peak(1))
     }
 
     private func item(_ name: String, _ icon: NSImage, _ action: @escaping () -> Void) -> some View {
         Button { action(); lower() } label: {
-            Image(nsImage: icon).resizable().frame(width: size, height: size).saturation(grey ? 0 : 1).opacity(0.86).padding(.bottom, 8).contentShape(Rectangle())
+            Image(nsImage: icon).resizable().frame(width: size, height: size).saturation(grey ? 0 : 1).padding(.bottom, 8).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(name).accessibilityLabel(name)
+        .buttonStyle(.plain).accessibilityLabel(name)
     }
 
     /// Finder does the emptying, so macOS asks once whether Ridgeline may control it.
@@ -158,27 +266,23 @@ private struct DownloadsAndTrash: View {
 
 private struct DockIcon: View {
     let app: DockApp
-    let size: CGFloat
+    let size: CGFloat, hovering: Bool
     let open: () -> Void
-    @State private var hovering = false
     @AppStorage("dockGrey") private var grey = false
 
     var body: some View {
         Button(action: open) {
             VStack(spacing: 5) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
+                Image(nsImage: app.icon)
                     .resizable().frame(width: size, height: size)
                     .saturation(hovering || !grey ? 1 : 0)
-                    .opacity(hovering ? 1 : 0.86)
-                Circle().fill(bright).frame(width: 3, height: 3).opacity(app.running ? 1 : 0)
+                Circle().fill(Color(nsColor: NSColor(hex: "#ffe3b8"))).frame(width: 3, height: 3).opacity(app.running ? 1 : 0)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .whileHovered { over in withAnimation(.easeOut(duration: 0.2)) { hovering = over } }
-        .help(app.name)
         .contextMenu { menu }
-        .accessibilityLabel(app.name)
+        .accessibilityLabel(app.running ? "\(app.name), open" : app.name)
     }
 }
 
@@ -255,15 +359,17 @@ enum AppleDock {
     }
 }
 
-/// Two of System Settings' own desktop switches, put back the way they were on quitting.
+/// Some of System Settings' own switches, put back the way they were on quitting.
 enum AppleDesktop: String, CaseIterable {
-    case hideWidgets, keepWindows // also the names of Ridgeline's settings for them
-    private static let id = "com.apple.WindowManager" as CFString
+    case hideWidgets, keepWindows, snapDrag, plainTime // also the names of Ridgeline's settings for them
+    private var id: CFString { (self == .plainTime ? "com.apple.menuextra.clock" : "com.apple.WindowManager") as CFString }
 
     private var values: [String: Bool] {
         switch self {
         case .hideWidgets: ["StandardHideWidgets": true, "StageManagerHideWidgets": true]
         case .keepWindows: ["EnableStandardClickToShowDesktop": false]
+        case .snapDrag: ["EnableTilingByEdgeDrag": false, "EnableTopTilingByEdgeDrag": false] // Apple's own version, which would move the window too
+        case .plainTime: ["IsAnalog": true] // the smallest Apple's clock gets
         }
     }
 
@@ -271,9 +377,9 @@ enum AppleDesktop: String, CaseIterable {
         let saved = rawValue + "Before", before = UserDefaults.standard.dictionary(forKey: saved)
         guard on == (before == nil) else { return } // already the way it should be
         // A switch that was never touched has no value, and goes back to having none.
-        let old = values.keys.reduce(into: [String: Any]()) { $0[$1] = CFPreferencesCopyAppValue($1 as CFString, Self.id) }
-        for (key, value) in values { CFPreferencesSetAppValue(key as CFString, on ? NSNumber(value: value) : before?[key] as? NSNumber, Self.id) }
-        CFPreferencesAppSynchronize(Self.id)
+        let old = values.keys.reduce(into: [String: Any]()) { $0[$1] = CFPreferencesCopyAppValue($1 as CFString, id) }
+        for (key, value) in values { CFPreferencesSetAppValue(key as CFString, on ? NSNumber(value: value) : before?[key] as? NSNumber, id) }
+        CFPreferencesAppSynchronize(id)
         if on { UserDefaults.standard.set(old, forKey: saved) } else { UserDefaults.standard.removeObject(forKey: saved) }
     }
 }

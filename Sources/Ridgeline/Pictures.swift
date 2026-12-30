@@ -6,8 +6,12 @@ import RidgelineCore
 /// The mountain photo, its cutout, and the versions of the cutout lit for each sky.
 enum Pictures {
     static let folder = Bundle.main.resourceURL ?? URL(fileURLWithPath: "Resources")
-    static let mountain = load("mountain.jpg")
-    private static let peak = load("peak.webp")
+    private static var photos: [String: CGImage] = [:]
+    static func mountain(_ peak: Peak) -> CGImage? { photo("mountain\(peak.file).jpg") }
+    private static func photo(_ name: String) -> CGImage? {
+        if photos[name] == nil { photos[name] = load(name) }
+        return photos[name]
+    }
     private static var lit: [String: CGImage] = [:]
 
     private static func load(_ name: String) -> CGImage? {
@@ -16,10 +20,10 @@ enum Pictures {
     }
 
     /// Brightens or dims the cutout, then lays a colored light over the snow. Each version is made once.
-    static func peak(for sky: Sky, focus: Bool, rain: Bool = false) -> CGImage? {
-        let key = focus ? "focus" : rain ? "rain" : sky.rawValue
+    static func peak(_ mountain: Peak, for sky: Sky, focus: Bool, rain: Bool = false) -> CGImage? {
+        let key = (focus ? "focus" : rain ? "rain" : sky.rawValue) + mountain.file
         if let done = lit[key] { return done }
-        guard let peak else { return nil }
+        guard let peak = photo("peak\(mountain.file).webp") else { return nil }
         typealias Stop = (at: CGFloat, color: CGColor)
         let (gain, from, to, stops): (CGFloat, CGPoint, CGPoint, [Stop]) = switch (focus, sky) {
         case (false, _) where rain: (0.78, .zero, CGPoint(x: 0, y: 1), [(0, cgColor("#5b6775", 0.35)), (1, cgColor("#5b6775", 0.35))])
@@ -54,6 +58,28 @@ enum Pictures {
         context.draw(peak, in: area)
         lit[key] = context.makeImage()
         return lit[key]
+    }
+
+    private static var clouds: [String: CGImage] = [:]
+    static func cloud(_ name: String) -> CGImage? {
+        if clouds[name] == nil { clouds[name] = load(name + ".webp") }
+        return clouds[name]
+    }
+
+    private static var sprites: [String: CGImage] = [:]
+
+    /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky.
+    static func sprite(_ name: String, _ sky: Sky, keep: Bool = true) -> CGImage? {
+        let key = "\(name) \(sky)"
+        if let done = sprites[key] { return done }
+        guard let picture = load(name + ".webp") else { return nil }
+        let (gain, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
+        let bright = CIImage(cgImage: picture).applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: gain * r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: gain * b, w: 0),
+        ])
+        guard let made = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent) else { return picture }
+        if keep { sprites[key] = made }
+        return made
     }
 
     /// Curtains of light, small on purpose: stretching the picture is what makes them soft.

@@ -38,6 +38,8 @@ public struct Podium: Equatable {
     public var tournament: String?, daysAway = 0
     public var hours = 0.0, goal = 0.0
     public var tasks: [String] = []
+    public var finished = 0, finishedToday = 0 // tasks ticked off, ever and from today's list
+    public var week = [Double](repeating: 0, count: 7) // debate hours, Monday first
     public var timed: [Timed] = []
     public var focusStart: Date?, focusLabel = ""
 
@@ -72,7 +74,13 @@ public struct Podium: Equatable {
         let sinceMonday = (calendar.component(.weekday, from: today) + 5) % 7
         let monday = calendar.date(byAdding: .day, value: -sinceMonday, to: today)!.timeIntervalSince1970 * 1000
         hours = (file.sessions ?? []).filter { $0.cat == "debate" && $0.start >= monday }.reduce(0) { $0 + max($1.end - $1.start, 0) } / 3_600_000
+        for one in file.sessions ?? [] where one.cat == "debate" && one.start >= monday {
+            let day = Int((one.start - monday) / 86_400_000)
+            if week.indices.contains(day) { week[day] += max(one.end - one.start, 0) / 3_600_000 }
+        }
         goal = file.settings?.weeklyGoal ?? 0
+        let done = (file.tasks ?? []).filter { $0.done == true }
+        (finished, finishedToday) = (done.count, done.filter { $0.date == todayText }.count)
 
         let open = (file.tasks ?? []).filter { $0.done != true && $0.date?.isEmpty == false && $0.date! <= todayText }
             .sorted { ($0.date!, $0.time ?? "99") < ($1.date!, $1.time ?? "99") }

@@ -16,6 +16,14 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--stills" {
         guard let picture, let png = NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]) else { print("Could not draw \(name)"); exit(1) }
         try png.write(to: URL(fileURLWithPath: CommandLine.arguments[2]).appendingPathComponent("\(name).png"))
     }
+    for sky in [Sky.night, .day] {
+        let picture = Stage.still(Scenery(sky: sky), size: Stage.size) { stage in
+            stage.setRidge(RidgeLine(done: 0.7, climber: true, lamp: sky == .night))
+            stage.setPaused(true)
+            stage.zoom(true)
+        }
+        if let picture, let png = NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]) { try png.write(to: URL(fileURLWithPath: CommandLine.arguments[2]).appendingPathComponent("Close \(sky.rawValue).png")) }
+    }
     exit(0)
 }
 

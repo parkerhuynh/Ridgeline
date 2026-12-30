@@ -1,0 +1,325 @@
+import AppKit
+import IOKit.ps
+import RidgelineCore
+import SwiftUI
+
+/// The black shape around the camera. Closed, it can show a little on each side. Open, it holds the panels you picked.
+@MainActor final class Notch: ObservableObject {
+    enum Panel: String, CaseIterable { case now = "Now", mirror = "Mirror", notes = "Notes", apps = "Apps", files = "Files", timer = "Timer", day = "Day" }
+    enum Card: String, CaseIterable { case music = "Music", claude = "Claude limits", podium = "Podium", closet = "Closet", day = "Day", timer = "Timer" }
+    enum Side: String, CaseIterable { case nothing = "Nothing", song = "Song", session = "Claude session", week = "Claude week", timer = "Timer", next = "Next event", hours = "Podium hours", battery = "Battery" }
+    struct Notice: Equatable {
+        let words: String, button: String?, action: (() -> Void)?, id = UUID()
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+
+    @Published private(set) var open: Panel?
+    @Published private(set) var notice: Notice?
+    @Published private(set) var limits: ClaudeLimits?
+    @Published private(set) var ends: Date?     // the countdown while it runs
+    @Published var paused = 480.0               // and what is left while it doesn't
+    @Published private(set) var files: [URL] = []
+    @Published private(set) var cutout = CGSize(width: 185, height: 32)
+    @Published private var changes = 0
+    @Published private(set) var load: News.Load? // a download coming in
+    func loading(_ next: News.Load?) { if next != load { load = next; changes += 1; fit() } }
+    @Published private(set) var converting = false
+    let model: Model, media: Media, voice: Voice, mic = Mic()
+    private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
+
+    init(model: Model, media: Media, voice: Voice) {
+        self.voice = voice
+        self.model = model
+        self.media = media
+        files = (Prefs.store.stringArray(forKey: "shelf") ?? []).map(URL.init(fileURLWithPath:))
+        panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.canHide = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.contentView = ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic, voice: voice).font(.system(size: 13)).foregroundStyle(bright)
+            .buttonStyle(.plain).environment(\.colorScheme, .dark))
+    }
+
+    // MARK: Size
+
+    /// Made for the top of the first screen. Without a real notch it draws one the usual size.
+    func layOut() {
+        guard let screen = NSScreen.screens.first else { return }
+        let bar = max(screen.frame.maxY - screen.visibleFrame.maxY, 24)
+        if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            cutout = CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
+        } else { cutout = CGSize(width: 185, height: bar) }
+        fit()
+    }
+
+    var width: CGFloat { max(Prefs.number("notchWidth"), 520) }
+    var panels: [Panel] { chosen(Prefs.text("notchPanels")) }
+
+    var size: CGSize {
+        if let open {
+            let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230]
+            return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
+        }
+        if voice.isActive { return CGSize(width: max(cutout.width + 250, 460), height: cutout.height + (voice.words.count > 120 ? 104 : voice.words.count > 55 ? 76 : 58)) }
+        if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
+        let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? 78 : 0
+        return CGSize(width: cutout.width + wings * 2, height: cutout.height)
+    }
+
+    /// The window is only ever as big as what it shows, so it never covers anything else. It grows before the shape does and shrinks after.
+    private func fit() {
+        guard Prefs.on("notch"), let screen = NSScreen.screens.first else { return panel.orderOut(nil) }
+        closing?.cancel()
+        func frame(_ size: CGSize) -> NSRect {
+            let size = CGSize(width: size.width + 40, height: size.height + (open == nil ? 0 : 40)) // room for the soft edge
+            return NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height)
+        }
+        let next = frame(size), now = panel.frame
+        if now.width > next.width || now.height > next.height, panel.isVisible {
+            panel.setFrame(next.union(now), display: true)
+            let shrink = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.panel.setFrame(frame(self.size), display: true)
+            }
+            closing = shrink
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: shrink)
+        } else { panel.setFrame(next, display: true) }
+        panel.orderFrontRegardless()
+    }
+
+    // MARK: Opening
+
+    func toggle() { open == nil ? show(panels.first ?? .now) : close() }
+
+    func show(_ next: Panel) {
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { open = next; notice = nil }
+        fit()
+        if next == .notes { panel.makeKey() } // so you can type right away
+        if next == .now || next == .timer { model.objectWillChange.send() }
+        if monitor == nil {
+            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
+        }
+    }
+
+    func close() {
+        guard open != nil else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if panel.isKeyWindow { panel.orderOut(nil) } // gives the keyboard back
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { open = nil }
+        fit()
+    }
+
+    func hovered(_ over: Bool) {
+        leaving?.cancel()
+        let opens = Prefs.text("notchOpens") == "When I point at it"
+        guard over ? opens && open == nil : opens && open != nil && !panel.isKeyWindow else { return }
+        let work = DispatchWorkItem { [weak self] in over ? self?.toggle() : self?.close() }
+        leaving = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (over ? 0.12 : 0.6), execute: work)
+    }
+
+    /// One line that drops down, then goes away by itself.
+    func say(_ words: String, _ button: String? = nil, _ action: (() -> Void)? = nil) {
+        guard Prefs.on("notch") else { return }
+        let next = Notice(words: words, button: button, action: action)
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { notice = next }
+        fit()
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        DispatchQueue.main.asyncAfter(deadline: .now() + (button == nil ? 4 : 8)) { [weak self] in if self?.notice == next { self?.hush() } }
+    }
+
+    func hush() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { notice = nil }
+        fit()
+    }
+
+    /// The assistant began, said more or finished.
+    func heard() {
+        if voice.isActive, open != nil { close() }
+        let next = size
+        guard next != talked else { return }
+        talked = next
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { changes += 1 }
+        fit()
+    }
+    private var talked = CGSize.zero
+
+    // MARK: Every second
+
+    private var shape: [String] = [], song = ""
+    func tick() {
+        mic.tick()
+        let saved = (try? FileManager.default.attributesOfItem(atPath: ClaudeLine.answer.path))?[.modificationDate] as? Date
+        if saved != limitsRead {
+            limitsRead = saved
+            limits = (try? Data(contentsOf: ClaudeLine.answer)).flatMap(ClaudeLimits.init) ?? (saved == nil ? nil : limits)
+        }
+        if let ends, ends <= Date() {
+            self.ends = nil
+            paused = 480
+            NSSound(named: "Glass")?.play()
+            say("Time")
+        }
+        if let track = media.track, track.player != nil, track.playing, track.title != song {
+            if Prefs.on("notchSongs"), !song.isEmpty, open == nil { say("\(track.title), \(track.artist)") }
+            song = track.title
+        }
+        let look = sides + ["\(mic.muted)\(mic.inUse)", "\(size)", "\(Prefs.on("notch"))"]
+        if look != shape { shape = look; changes += 1; fit() }
+    }
+
+    /// What each side of the closed notch says. Empty when there's nothing to say, so the notch stays small.
+    var sides: [String] { load.map { ["↓", "\(Int($0.part * 100))%"] } ?? ["notchLeft", "notchRight"].map { words(Side(rawValue: Prefs.text($0)) ?? .nothing) } }
+
+    private func words(_ side: Side) -> String {
+        switch side {
+        case .nothing: return ""
+        case .song: return media.track?.playing == true ? "♪" : ""
+        case .session: return limits?.session.map { "\(Int($0.used(at: Date()).rounded()))%" } ?? ""
+        case .week: return limits?.week.map { "\(Int($0.used(at: Date()).rounded()))%" } ?? ""
+        case .timer: return ends.map { clockText($0.timeIntervalSinceNow) } ?? ""
+        case .next: return model.coming.first?.date.formatted(date: .omitted, time: .shortened) ?? ""
+        case .hours: return model.podium.map { "\($0.hours.formatted(.number.precision(.fractionLength(0...1)))) h" } ?? ""
+        case .battery: return Battery.now.map { "\($0.percent)%" } ?? ""
+        }
+    }
+
+    // MARK: Timer
+
+    var left: Double { ends?.timeIntervalSinceNow ?? paused }
+    func runTimer() { if let ends { paused = max(ends.timeIntervalSinceNow, 0); self.ends = nil } else { ends = Date().addingTimeInterval(paused) } }
+    func startTimer(_ seconds: Double) { ends = Date().addingTimeInterval(seconds) }
+    func pauseTimer() { if ends != nil { runTimer() } }
+    func setTimer(_ seconds: Double) { if ends != nil { ends = Date().addingTimeInterval(seconds) } else { paused = seconds } }
+
+    // MARK: Microphone
+
+    /// While an app is listening, or you've turned the microphone off.
+    var micSays: Bool { mic.muted || (mic.inUse && Prefs.on("micLight")) }
+
+    func flipMic() {
+        let all = mic.set(!mic.muted)
+        say(!all ? "One microphone has no off switch, so check your call" : mic.muted ? "Microphone off, in every app" : "Microphone on")
+        changes += 1
+    }
+
+    // MARK: Files
+
+    func convert(_ files: [URL], to ext: String) {
+        converting = true
+        Task {
+            var made: [URL] = [], problem: String?
+            for file in files {
+                do { made += try await Task.detached { try await Converter.convert(file, to: ext) }.value } catch { problem = (error as? Converter.Problem)?.words ?? error.localizedDescription }
+            }
+            converting = false
+            hold(made)
+            NSLog("Converted \(made.map(\.lastPathComponent))\(problem.map { ", but: \($0)" } ?? "")")
+            guard open == nil || problem != nil else { return }
+            close()
+            if let problem { say(problem) } else { say(made.count == 1 ? "\(made[0].lastPathComponent) is ready" : "\(made.count) files are ready", "Show") { NSWorkspace.shared.activateFileViewerSelecting(made) } }
+        }
+    }
+
+    func hold(_ more: [URL]) {
+        for file in more where file.isFileURL && !files.contains(file) { files.append(file) }
+        keep()
+    }
+    func drop(_ file: URL?) {
+        files.removeAll { file == nil || $0 == file }
+        keep()
+    }
+    private func keep() { Prefs.store.set(files.map(\.path), forKey: "shelf") }
+}
+
+/// Takes the keyboard only for typing, and never brings Ridgeline in front of your app.
+class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    /// macOS keeps ordinary windows below the menu bar. This one belongs in it.
+    override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
+}
+
+/// Claude Code tells its status line how much of your plan is used, after each reply. This listens in, and passes everything on to the status line you had.
+enum ClaudeLine {
+    private static let folder = Model.support.appendingPathComponent("Ridgeline")
+    static let answer = folder.appendingPathComponent("claude.json")
+    private static let script = folder.appendingPathComponent("claude-line.sh")
+    private static let settings = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json").resolvingSymlinksInPath()
+
+    private static func read() -> [String: Any]? {
+        guard let data = try? Data(contentsOf: settings) else { return FileManager.default.fileExists(atPath: settings.path) ? nil : [:] }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+    private static func command(_ settings: [String: Any]) -> String? { (settings["statusLine"] as? [String: Any])?["command"] as? String }
+    private static var ours: String { "'\(script.path.replacingOccurrences(of: "'", with: "'\\''"))'" }
+
+    static var isOn: Bool { read().flatMap(command) == ours }
+
+    /// Returns false, changing nothing, when Claude Code's settings can't be read.
+    static func set(_ on: Bool) -> Bool {
+        guard var all = read() else { return false }
+        let now = command(all)
+        guard on != (now == ours) else { return true }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: settings.path) {
+                let copy = folder.appendingPathComponent("claude-settings-before.json")
+                try? FileManager.default.removeItem(at: copy)
+                try FileManager.default.copyItem(at: settings, to: copy)
+            }
+            if on {
+                Prefs.store.set(now, forKey: "claudeLineBefore")
+                var line = all["statusLine"] as? [String: Any] ?? ["type": "command"]
+                line["command"] = ours
+                all["statusLine"] = line
+                let pass = now.map { "printf '%s' \"$input\" | {\n\($0)\n}\n" } ?? ""
+                try """
+                #!/bin/sh
+                # Ridgeline reads how much of your Claude plan is used from the file this saves.
+                umask 077
+                input=$(cat)
+                to='\(answer.path.replacingOccurrences(of: "'", with: "'\\''"))'
+                printf '%s' "$input" > "$to.$$" && mv -f "$to.$$" "$to"
+                \(pass)
+                """.write(to: script, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+            } else if let before = Prefs.store.string(forKey: "claudeLineBefore") {
+                var line = all["statusLine"] as? [String: Any] ?? [:]
+                line["command"] = before
+                all["statusLine"] = line
+            } else { all["statusLine"] = nil }
+            try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: settings, options: .atomic)
+            return true
+        } catch { return false }
+    }
+}
+
+enum Battery {
+    /// nil while macOS is still working it out.
+    static var minutesToFull: Int? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        return list.lazy.compactMap { (IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any])?[kIOPSTimeToFullChargeKey] as? Int }.first { $0 > 0 }
+    }
+    static var minutesLeft: Int? {
+        let seconds = IOPSGetTimeRemainingEstimate()
+        return seconds > 0 ? Int(seconds / 60) : nil
+    }
+    /// nil on a Mac without one.
+    static var now: (percent: Int, charging: Bool, plugged: Bool)? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        for source in list {
+            guard let about = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any], about[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+                  let now = about[kIOPSCurrentCapacityKey] as? Int, let full = about[kIOPSMaxCapacityKey] as? Int, full > 0 else { continue }
+            return (now * 100 / full, about[kIOPSIsChargingKey] as? Bool ?? false, about[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue)
+        }
+        return nil
+    }
+}
