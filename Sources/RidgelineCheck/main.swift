@@ -15,6 +15,10 @@ let rise = at(29, 7, 20), set = at(29, 17)
 for (hour, minute, want) in [(3, 0, Sky.night), (6, 34, .night), (6, 36, .dawn), (8, 19, .dawn), (8, 21, .day), (12, 0, .day), (16, 1, .dusk), (17, 44, .dusk), (17, 46, .night)] {
     check(sky(at: at(29, hour, minute), sunrise: rise, sunset: set) == want, "sky at \(hour):\(minute)")
 }
+check(rain(63) == (true, false) && rain(95) == (true, true) && rain(73) == (false, false) && rain(3) == (false, false), "rain codes")
+let full = moonPhase(Date(timeIntervalSince1970: 1_798_075_680)), new = moonPhase(Date(timeIntervalSince1970: 1_799_353_440)) // 24 December 2026 and 7 January 2027
+check(abs(full - 0.5) < 0.03 && min(new, 1 - new) < 0.03, "moon phases: \(full) \(new)")
+check(isNewer("0.10.0", than: "0.9.1") && !isNewer("0.3.0", than: "0.3.0") && !isNewer("1.0.0-beta", than: "0.1.0"), "versions")
 check(isSnow(73) && isSnow(85) && !isSnow(61) && !isSnow(80), "snow codes")
 
 check(abs(ridgeHeight(0.3, seed: 2) - ridgeHeight(1.3, seed: 2)) < 1e-9, "drawn ridges repeat without a seam")

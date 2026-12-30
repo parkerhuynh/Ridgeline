@@ -24,4 +24,5 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then echo "$tag is already out"; exit 0; fi
           mkdir disk && ditto build/Ridgeline.app disk/Ridgeline.app && ln -s /Applications disk/Applications
           hdiutil create -quiet -volname Ridgeline -srcfolder disk -format UDZO Ridgeline.dmg
-          gh release create "$tag" Ridgeline.dmg --target "$GITHUB_SHA" --title "Ridgeline ${tag#v}" --notes-file NOTES.md
+          ditto -c -k --keepParent build/Ridgeline.app Ridgeline.zip # what the app's own updater downloads
+          gh release create "$tag" Ridgeline.dmg Ridgeline.zip --target "$GITHUB_SHA" --title "Ridgeline ${tag#v}" --notes-file NOTES.md

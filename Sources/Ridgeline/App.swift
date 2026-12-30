@@ -6,8 +6,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let model = Model(), media = Media(), away = Away()
+    private let model = Model(), media = Media(), away = Away(), updater = Updater()
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
+    private var dockLook: [Bool] = []
     private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
     private var slowRead = Date.distantPast, dayRead = Date.distantPast, city = "", photoVersion = 0
     private let testing = CommandLine.arguments.contains("--test") // for the build's own check: always moves, never asks for the calendar
@@ -55,6 +56,7 @@ import UniformTypeIdentifiers
     }
 
     func applicationWillTerminate(_: Notification) {
+        updater.install()
         AppleDock.restore(forget: false)
         LockPicture.restore()
         AppleDesktop.allCases.forEach { $0.set(false) }
@@ -68,6 +70,7 @@ import UniformTypeIdentifiers
         if now.timeIntervalSince(slowRead) > 1800 {
             slowRead = now
             Task { await model.readWeather(); await model.readCloset(); apply() }
+            if Prefs.on("autoUpdate") { Task { await updater.check() } }
         }
         if now.timeIntervalSince(dayRead) > 60 {
             dayRead = now
@@ -88,21 +91,28 @@ import UniformTypeIdentifiers
         let now = Date(), middle = Calendar.current.startOfDay(for: now)
         let rise = model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), set = model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600)
         let snowing = Prefs.text("snow") == "Always" || (Prefs.text("snow") == "When it snows" && isSnow(model.weather?.code ?? 0))
-        let aurora = Prefs.text("aurora")
+        let aurora = Prefs.text("aurora"), weather = rain(model.weather?.code ?? 0), wet = Prefs.text("rain")
+        let raining = !snowing && (wet == "Always" || wet == "Always, with lightning" || (wet == "When it rains" && weather.falling))
         return Scenery(wall: Wall(rawValue: Prefs.text("wall")) ?? .mountain, sky: Sky(rawValue: Prefs.text("sky")) ?? sky(at: now, sunrise: rise, sunset: set),
                        focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
                        aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
+                       rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
+                       phase: Prefs.on("moonPhase") ? (moonPhase(now) * 60).rounded() / 60 : 0.5,
                        clock: locked || (Prefs.on("clockDesktop") && !focusing) ? .chosen : nil, photoVersion: photoVersion)
     }
 
     private var ridge: RidgeLine? {
         if focusing, let start = model.podium?.focusStart {
-            return RidgeLine(done: Date().timeIntervalSince(start) / (max(Prefs.number("focusMinutes"), 1) * 60), color: "#f1ecff", glow: "#b9a5ff")
+            return RidgeLine(done: Date().timeIntervalSince(start) / (max(Prefs.number("focusMinutes"), 1) * 60), color: "#f1ecff", glow: "#b9a5ff",
+                             climber: Prefs.on("climber"), lamp: true, solid: true)
         }
         guard Prefs.on("ridge") else { return nil }
         let from = Int(Prefs.number("ridgeStart")), to = Int(Prefs.number("ridgeEnd"))
         let early = Calendar.current.component(.hour, from: Date()) < from
-        return RidgeLine(done: dayProgress(Date(), from: from, to: to) ?? (early ? 0 : 1), marks: model.events, color: Prefs.text("ridgeColor"))
+        var goal: String?
+        if Prefs.on("flag"), let p = model.podium, p.goal > 0, p.hours >= p.goal { goal = "\(p.goal.formatted()) hours" }
+        return RidgeLine(done: dayProgress(Date(), from: from, to: to) ?? (early ? 0 : 1), marks: model.events, color: Prefs.text("ridgeColor"),
+                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, flag: goal)
     }
 
     /// Makes everything on screen match the settings and the moment. Safe to call often: unchanged parts do nothing.
@@ -111,9 +121,9 @@ import UniformTypeIdentifiers
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
         AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue)) }
-        fitBar()
         let desktop = scenery(locked: false), still = isStill, line = ridge
         for wall in walls {
+            wall.setFade(Prefs.on("fade"))
             wall.stage.show(desktop)
             wall.stage.setClock(hours, today)
             wall.stage.setRidge(line)
@@ -131,19 +141,16 @@ import UniformTypeIdentifiers
         show("closet", Prefs.on("closet") && !hide)
         show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing)
         show("focus", focusing)
-        if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown { placeWidgets() }
+        let look = ["dockExtras", "dockAway"].map(Prefs.on)
+        if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
+        dockLook = look
         if Prefs.on("lockPicture") {
             var plain = scenery(locked: true) // Apple draws its own clock over this one
             plain.clock = nil
             plain.snow = 0 // falling snow has no still picture
+            plain.storm = false
             LockPicture.match(plain)
         } else { LockPicture.restore() }
-    }
-
-    private func fitBar() {
-        guard let main = NSScreen.screens.first else { return }
-        let style = Prefs.text("bar"), ends = style == "None" ? nil : MenuBar.menusEnd(), starts = style == "None" ? nil : MenuBar.iconsStart(main)
-        for wall in walls { wall.setBar(style, menusEnd: wall.frame == main.frame ? ends : nil, iconsStart: wall.frame == main.frame ? starts : nil) }
     }
 
     private func show(_ name: String, _ on: Bool) {
@@ -228,6 +235,7 @@ import UniformTypeIdentifiers
         add("Show Lock Screen Clock", #selector(showAway))
         add("Open Launcher  ⌃⌥↩", #selector(openLauncher))
         menu.addItem(.separator())
+        if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))
         add("Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
@@ -250,12 +258,18 @@ import UniformTypeIdentifiers
         apply()
     }
 
+    @objc private func restartToUpdate() {
+        updater.reopens = true
+        NSApp.terminate(nil)
+    }
+
     @objc private func openLauncher() { launcher.toggle() }
 
     @objc private func openSettings() {
         if settings == nil {
             let named = CommandLine.arguments.firstIndex(of: "--page").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
-            let view = SettingsView(page: named.flatMap(SettingsPage.init) ?? .sky, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
+            let view = SettingsView(page: named.flatMap(SettingsPage.init) ?? .sky, updater: updater, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
+                                    restart: { [weak self] in self?.restartToUpdate() },
                                     choosePhoto: { [weak self] in self?.choosePhoto() }, showLock: { [weak self] in self?.showAway() })
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Ridgeline Settings"
@@ -280,8 +294,9 @@ import UniformTypeIdentifiers
         picture.clock = page == .clock || page == .lock ? .chosen : nil
         let sample: [RidgeLine.Mark] = [.init(at: 0.32, title: "Class", time: "12:10 PM"), .init(at: 0.53, title: "Debate practice", time: "3:30 PM"), .init(at: 0.72, title: "Dinner", time: "6:30 PM")]
         switch page {
-        case .focus: return (picture, RidgeLine(done: 0.6, color: "#f1ecff", glow: "#b9a5ff"))
-        case .ridge: return (picture, Prefs.on("ridge") ? RidgeLine(done: 0.6, marks: Prefs.on("ridgeEvents") ? (model.events.isEmpty ? sample : model.events) : [], color: Prefs.text("ridgeColor")) : nil)
+        case .focus: return (picture, RidgeLine(done: 0.6, color: "#f1ecff", glow: "#b9a5ff", climber: Prefs.on("climber"), lamp: true, solid: true))
+        case .ridge: return (picture, Prefs.on("ridge") ? RidgeLine(done: 0.6, marks: Prefs.on("ridgeEvents") ? (model.events.isEmpty ? sample : model.events) : [], color: Prefs.text("ridgeColor"),
+                                                                                   climber: Prefs.on("climber"), lamp: picture.sky != .day) : nil)
         default: return (picture, nil)
         }
     }

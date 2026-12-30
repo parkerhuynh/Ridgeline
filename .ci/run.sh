@@ -32,7 +32,17 @@ sleep 2; shot media
 cp /tmp/focus.json "$support/Podium/app/data/state.json"; sleep 5; shot focus; stop main
 defaults write $id sky Night; defaults write $id snow Never
 start --show lock; shot lock; osascript -e 'tell application "System Events" to keystroke "x"' 2>> "$log"; sleep 3; shot unlocked; stop lock
-for page in Sky Clock Widgets Focus; do start --show settings --page $page; shot settings-$page; stop settings; done
+for page in Sky Ridge "Dock and Bar"; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
+defaults write $id rain "Always, with lightning"; defaults write $id sky Day; cp /tmp/plain.json "$support/Podium/app/data/state.json"
+start; shot rain; sleep 0.4; shot rain2; stop rain; defaults write $id rain Never; defaults write $id sky Night
+# a made-up newer version, to see the updater swap itself in
+rm -rf /tmp/new /tmp/old; mkdir /tmp/new /tmp/old; ditto build/Ridgeline.app /tmp/new/Ridgeline.app; ditto build/Ridgeline.app /tmp/old/Ridgeline.app
+plutil -replace CFBundleShortVersionString -string 9.9.9 /tmp/new/Ridgeline.app/Contents/Info.plist; codesign --force --sign - /tmp/new/Ridgeline.app
+ditto -c -k --keepParent /tmp/new/Ridgeline.app /tmp/new/Ridgeline.zip
+feed() { echo "{\"tag_name\":\"v9.9.9\",\"assets\":[{\"name\":\"Ridgeline.zip\",\"url\":\"file:///tmp/new/Ridgeline.zip\",\"digest\":\"sha256:$1\"}]}" > /tmp/feed.json; }
+update() { /tmp/old/Ridgeline.app/Contents/MacOS/Ridgeline --test --updates file:///tmp/feed.json --show settings --page Updates >> "$log" 2>&1 & pid=$!; sleep 9; shot "$1"; osascript -e "tell application id \"$id\" to quit" 2>> "$log"; sleep 3; kill $pid 2>/dev/null; echo "$1: now $(plutil -extract CFBundleShortVersionString raw /tmp/old/Ridgeline.app/Contents/Info.plist)" >> "$log"; }
+feed 0000; update update-damaged
+feed $(shasum -a 256 /tmp/new/Ridgeline.zip | cut -d' ' -f1); update update-good
 start --show launcher; osascript -e 'tell application "System Events" to keystroke "cal"' 2>> "$log"; sleep 1; shot launcher; stop launcher
 cat > /tmp/click.swift <<'C'
 import CoreGraphics
@@ -43,8 +53,9 @@ if a[1] == "wallpaper" { // the number of Ridgeline's lowest window, to picture 
     print(mine.min { ($0["kCGWindowLayer"] as! Int) < ($1["kCGWindowLayer"] as! Int) }!["kCGWindowNumber"]!)
     exit(0)
 }
+let kinds: [CGEventType] = a[1] == "move" ? [.mouseMoved] : right ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
 let p = CGPoint(x: screen.midX + Double(a[2])!, y: screen.maxY + Double(a[3])!) // from the middle of the bottom edge
-for type in right ? [CGEventType.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp] {
+for type in kinds {
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: right ? .right : .left)?.post(tap: .cghidEventTap)
     usleep(200000)
 }
@@ -52,11 +63,12 @@ C
 cp /tmp/plain.json "$support/Podium/app/data/state.json"
 swiftc /tmp/click.swift -o /tmp/click
 defaults write $id appleDockBefore -dict autohide -bool false
-start; sleep 4; shot dock; open -a Calculator; sleep 4; /tmp/click right 448 -48 2>> "$log"; sleep 1; shot menu
+defaults write com.apple.dock tilesize -int 50; start; sleep 4; shot dock; open -a "Mission Control"; sleep 3; shot mission; osascript -e 'tell application "System Events" to key code 53'; sleep 2; open -a Calculator; sleep 4; /tmp/click right 344 -48 2>> "$log"; sleep 1; shot menu
 osascript -e 'tell application "System Events" to keystroke "Quit"' -e 'delay 0.5' -e 'tell application "System Events" to key code 36' 2>> "$log"; sleep 4
 pgrep -x Calculator > /dev/null && echo "Calculator: DID NOT QUIT" >> "$log" || echo "Calculator quit from the dock menu" >> "$log"; open -a Calculator; sleep 3; /tmp/click left 0 -400 2>> "$log"; sleep 3; shot reveal; /tmp/click left 0 -400; sleep 2; defaults write $id keepWindows -bool true; sleep 3; /tmp/click left 0 -400 2>> "$log"; sleep 3; shot kept; screencapture -x -o -l$(/tmp/click wallpaper) "$out/run-bar.png"; echo "click switch while running: $(defaults read com.apple.WindowManager EnableStandardClickToShowDesktop)" >> "$log"; echo "widgets hidden while running: $(defaults read com.apple.WindowManager StandardHideWidgets)" >> "$log"; echo "picture while running: $(picture)" >> "$log"; echo "dock while running: $(defaults read com.apple.dock autohide) $(defaults read com.apple.dock autohide-delay)" >> "$log"
+defaults write $id dockAway -bool true; /tmp/click move 0 -400; sleep 3; shot away; /tmp/click move 0 -1; sleep 2; shot back; /tmp/click move 0 -40; sleep 1; shot stays; /tmp/click move 0 -400; sleep 2; shot gone; defaults delete $id dockAway
 osascript -e "tell application id \"$id\" to quit" 2>> "$log"; sleep 4
-echo "dock after quitting: $(defaults read com.apple.dock autohide) $(defaults read com.apple.dock autohide-delay 2>&1 | tail -1)" >> "$log"
+echo "dock size after quitting: $(defaults read com.apple.dock tilesize)" >> "$log"; echo "dock after quitting: $(defaults read com.apple.dock autohide) $(defaults read com.apple.dock autohide-delay 2>&1 | tail -1)" >> "$log"
 echo "click switch after quitting: $(defaults read com.apple.WindowManager EnableStandardClickToShowDesktop 2>&1 | tail -1)" >> "$log"
 echo "widgets hidden after quitting: $(defaults read com.apple.WindowManager StandardHideWidgets)" >> "$log"
 echo "picture after quitting: $(picture)" >> "$log"
