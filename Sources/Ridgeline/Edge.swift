@@ -3,13 +3,11 @@ import CoreAudio
 import RidgelineCore
 import SwiftUI
 
-/// Light around the edge of the screen when the charger goes in or the battery runs low, and thin lines while the volume and brightness keys are pressed. Clicks pass straight through.
+/// Light around the edge of the screen when the charger goes in or the battery runs low. Clicks pass straight through.
 @MainActor final class Edge: ObservableObject {
     struct Glow: Equatable { let color: String, big: String, words: String, pulses: Bool }
-    struct Level: Equatable { let bright: Bool, part: Double, off: Bool }
     @Published fileprivate var glow: Glow?
-    @Published fileprivate var level: Level?
-    private var panel: NSPanel?, glowEnds: DispatchWorkItem?, levelEnds: DispatchWorkItem?
+    private var panel: NSPanel?, glowEnds: DispatchWorkItem?
     private var wasPlugged: Bool?, warned = 101
 
     // MARK: Battery
@@ -41,21 +39,12 @@ import SwiftUI
         glowEnds = after(seconds) { [weak self] in withAnimation(.easeInOut(duration: 1.1)) { self?.glow = nil }; self?.tidy(1.2) }
     }
 
-    // MARK: Volume and brightness
-
-    func show(_ next: Level) {
-        show()
-        withAnimation(.easeOut(duration: level == nil ? 0.2 : 0.1)) { level = next }
-        levelEnds?.cancel()
-        levelEnds = after(1.1) { [weak self] in withAnimation(.easeOut(duration: 0.45)) { self?.level = nil }; self?.tidy(0.5) }
-    }
-
     private func after(_ seconds: Double, _ then: @escaping () -> Void) -> DispatchWorkItem {
         let work = DispatchWorkItem(block: then)
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
         return work
     }
-    private func tidy(_ seconds: Double) { _ = after(seconds) { [weak self] in if let self, self.glow == nil, self.level == nil { self.panel?.orderOut(nil) } } }
+    private func tidy(_ seconds: Double) { _ = after(seconds) { [weak self] in if let self, self.glow == nil { self.panel?.orderOut(nil) } } }
 
     private func show() {
         if panel == nil {
@@ -93,18 +82,6 @@ private struct EdgeView: View {
                 }
                 .shadow(color: .black.opacity(0.7), radius: 14).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 300).transition(.opacity)
             }
-            if let level = edge.level {
-                GeometryReader { area in
-                    let tall = min(area.size.height * 0.46, 420)
-                    VStack(spacing: 14) {
-                        Image(systemName: level.bright ? "sun.max" : level.off ? "speaker.slash" : "speaker.wave.2").font(.system(size: 15)).frame(width: 26, height: 20)
-                        Capsule().fill(.white.opacity(0.24)).frame(width: 3, height: tall).overlay(alignment: .bottom) { Capsule().fill(warm).frame(width: 3, height: tall * (level.off ? 0 : level.part)) }
-                    }
-                    .shadow(color: .black.opacity(0.8), radius: 6).padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.bright ? .leading : .trailing)
-                }
-                .transition(.opacity)
-            }
         }
         .accessibilityHidden(true)
     }
@@ -126,16 +103,16 @@ enum Brightness {
     @discardableResult static func set(_ part: Double) -> Bool { write?(CGMainDisplayID(), Float(min(max(part, 0), 1))) == 0 }
 }
 
-/// Answers the volume and brightness keys, so Ridgeline's line shows instead of Apple's box. Any key it can't handle goes to macOS as usual.
+/// Answers the volume and brightness keys, so the notch shows the level instead of Apple's box. Any key it can't handle goes to macOS as usual.
 @MainActor final class LevelKeys {
-    private let edge: Edge
+    private let show: (Notch.Level) -> Void
     private var tap: CFMachPort?, source: CFRunLoopSource?, watch: Any?
-    init(edge: Edge) { self.edge = edge }
+    init(show: @escaping (Notch.Level) -> Void) { self.show = show }
 
     func match() {
-        let on = Prefs.on("levels") && Snapper.allowed, watches = Prefs.on("levels") && !on
+        let wanted = Prefs.on("levels") && Prefs.on("notch"), on = wanted && Snapper.allowed, watches = wanted && !on
         if watches, watch == nil {
-            // Without the permission macOS still answers the keys and shows its own box, and the line follows along where macOS says the key was pressed.
+            // Without the permission macOS still answers the keys and shows its own box, and the notch follows along where macOS says the key was pressed.
             watch = NSEvent.addGlobalMonitorForEvents(matching: .systemDefined) { [weak self] event in
                 guard event.subtype.rawValue == 8, event.data1 >> 8 & 0xFF == 0xA else { return }
                 let code = event.data1 >> 16 & 0xFFFF
@@ -164,8 +141,8 @@ enum Brightness {
 
     private func follow(_ code: Int) {
         switch code {
-        case 0, 1, 7: if let now = SystemVolume.get() { let off = SystemVolume.muted == true || now <= 0.001; edge.show(.init(bright: false, part: Double(now), off: off)) }
-        case 2, 3: if let now = Brightness.now { edge.show(.init(bright: true, part: now, off: false)) }
+        case 0, 1, 7: if let now = SystemVolume.get() { let off = SystemVolume.muted == true || now <= 0.001; show(.init(bright: false, part: Double(now), off: off)) }
+        case 2, 3: if let now = Brightness.now { show(.init(bright: true, part: now, off: false)) }
         default: break
         }
     }
@@ -181,17 +158,17 @@ enum Brightness {
                 let next = min(max(Double(now) + (code == 0 ? step : -step), 0), 1)
                 SystemVolume.set(Float(next))
                 SystemVolume.muted = next <= 0.001
-                edge.show(.init(bright: false, part: next, off: next <= 0.001))
+                show(.init(bright: false, part: next, off: next <= 0.001))
             }
         case 7:
             guard let muted = SystemVolume.muted else { return false }
-            if down { SystemVolume.muted = !muted; edge.show(.init(bright: false, part: Double(SystemVolume.get() ?? 0), off: !muted)) }
+            if down { SystemVolume.muted = !muted; show(.init(bright: false, part: Double(SystemVolume.get() ?? 0), off: !muted)) }
         case 2, 3: // brightness up and down
             guard let now = Brightness.now else { return false }
             if down {
                 let next = min(max(now + (code == 2 ? step : -step), 0), 1)
                 guard Brightness.set(next) else { return false }
-                edge.show(.init(bright: true, part: next, off: false))
+                show(.init(bright: true, part: next, off: false))
             }
         default: return false
         }

@@ -16,7 +16,7 @@ struct NotchView: View {
     private var tint: Color { Color(nsColor: NSColor(hex: color)) }
 
     var body: some View {
-        let size = notch.size, round = notch.open == nil ? min(voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
+        let size = notch.size, round = notch.open == nil ? min(notch.level != nil ? 28 : voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
         let shape = NotchShape(round: round, flare: notch.open == nil ? 6 : 14)
         VStack(spacing: 0) {
             Color.clear.frame(height: notch.cutout.height).overlay { top }
@@ -24,6 +24,8 @@ struct NotchView: View {
                 // Laid out at full size from the start, so the growing shape uncovers it.
                 panel(open).padding(EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(width: notch.width).frame(maxHeight: .infinity, alignment: .top)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.86, anchor: .top)), removal: .opacity.animation(.easeOut(duration: 0.12))))
+            } else if let level = notch.level {
+                LevelBar(level: level, tint: tint).frame(maxHeight: .infinity).transition(.opacity.combined(with: .scale(scale: 0.7, anchor: .top)))
             } else if voice.isActive {
                 HStack(spacing: 16) {
                     Beat(color: voice.isHearing ? tint : quiet).id(voice.isHearing).accessibilityLabel(voice.isHearing ? "Listening" : "Answering")
@@ -43,6 +45,7 @@ struct NotchView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        .overlay(alignment: .bottomTrailing) { if notch.open != nil, let level = notch.level { LevelBar(level: level, tint: tint).padding(.bottom, 14).padding(.trailing, 10).transition(.opacity) } }
         .clipShape(shape)
         .background(shape.fill(Color(nsColor: NSColor(hex: fill))).shadow(color: .black.opacity(notch.open == nil ? 0 : 0.5), radius: 18, y: 6))
         .overlay { if targeted { shape.stroke(tint, lineWidth: 2) } }
@@ -341,6 +344,18 @@ private struct TimerCard: View {
     }
 }
 
+/// How loud or bright it is, filling up from the bottom.
+private struct LevelBar: View {
+    let level: Notch.Level, tint: Color
+    var body: some View {
+        VStack(spacing: 10) {
+            Capsule().fill(.white.opacity(0.16)).frame(width: 8, height: 106).overlay(alignment: .bottom) { Capsule().fill(tint).frame(width: 8, height: level.off ? 0 : max(106 * level.part, 8)) }
+            Image(systemName: level.bright ? "sun.max.fill" : level.off ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 13)).frame(width: 26, height: 16)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// You, the way a mirror shows you. The camera is only on while this can be seen.
 private struct Mirror: View {
     let tint: Color
@@ -352,7 +367,7 @@ private struct Mirror: View {
                     Text(allowed == .notDetermined ? "Check how you look before a call" : "Ridgeline needs the camera for this").foregroundStyle(quiet)
                     Button("Turn On the Camera") {
                         if allowed == .notDetermined { AVCaptureDevice.requestAccess(for: .video) { _ in DispatchQueue.main.async { allowed = AVCaptureDevice.authorizationStatus(for: .video) } } }
-                        else { Permissions.open(.camera) }
+                        else { Permissions.ask(.camera) }
                     }
                     .buttonStyle(Pill(fill: tint, ink: ink))
                 }

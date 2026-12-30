@@ -32,13 +32,18 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSDownloadsFolderUsageDescription</key><string>Ridgeline installs apps from the DMGs you download.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down. It passes their sound straight to your speakers and records nothing.</string>
+<key>NSLocationUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Ridgeline turns Bluetooth on and off when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Ridgeline puts today's events on the mountain ridge. Your calendar stays on this Mac.</string>
 </dict></plist>
 PLIST
-# The same certificate every time lets macOS keep your permissions between builds. Vantage already uses this one.
-if security find-identity -p codesigning | grep -q "NeonMouse Signing"; then who="NeonMouse Signing"; else who=-; fi
+# The same certificate every time lets macOS keep your permissions between versions. GitHub gets it from .ci/key.sh.
+who=-
+for name in "Ridgeline Signing" "NeonMouse Signing"; do
+    if [ "$who" = - ] && security find-identity -p codesigning | grep -q "$name"; then who=$name; fi
+done
 [ -d "$app/Contents/Helpers" ] && codesign --force --sign "$who" "$app/Contents/Helpers/ffmpeg"
 codesign --force --sign "$who" "$app"
 echo "Built $app $version"

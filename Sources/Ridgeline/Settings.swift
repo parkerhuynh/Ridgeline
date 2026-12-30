@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum SettingsPage: String, CaseIterable {
-    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock", bar = "Menu Bar", notch = "Notch", voice = "Voice", windows = "Windows", panels = "Panels and Search", power = "Light and Power", tools = "Tools", updates = "Updates"
+    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock", bar = "Menu Bar", notch = "Notch", voice = "Voice", windows = "Windows", panels = "Panels and Search", power = "Light and Power", tools = "Tools", permissions = "Permissions", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -21,6 +21,7 @@ enum SettingsPage: String, CaseIterable {
         case .panels: "square.grid.3x3"
         case .power: "bolt"
         case .tools: "wrench.and.screwdriver"
+        case .permissions: "hand.raised"
         case .updates: "arrow.down.circle"
         }
     }
@@ -40,10 +41,11 @@ enum SettingsPage: String, CaseIterable {
         case .voice: "Vantage's voice and assistant, without opening Vantage"
         case .notch: "What it holds, what it shows and how it looks"
         case .tools: "Small jobs Ridgeline does for you"
+        case .permissions: "What macOS lets Ridgeline do"
         case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { ![.widgets, .dock, .bar, .notch, .voice, .windows, .panels, .power, .tools, .updates].contains(self) }
+    var hasPicture: Bool { ![.widgets, .dock, .bar, .notch, .voice, .windows, .panels, .power, .tools, .permissions, .updates].contains(self) }
 }
 
 struct SettingsView: View {
@@ -84,6 +86,7 @@ struct SettingsView: View {
                     case .voice: VoicePage(voice: voice, assistant: voice.assistant, natural: voice.assistant.natural, id: voice.assistant.voiceID)
                     case .windows: WindowsPage()
                     case .tools: ToolsPage()
+                    case .permissions: PermissionsPage()
                     case .updates: UpdatesPage(updater: updater, restart: restart)
                     }
                 }
@@ -313,7 +316,8 @@ private struct SkyPage: View {
             Choice("Snow", "snow", ["When it snows", "Always", "Never"])
             if snow != "Never" { Amount("How heavy", "snowAmount", 0.1...1.5) }
             Choice("Rain", "rain", ["When it rains", "Always", "Always, with lightning", "Never"], menu: true)
-            Line(name: "City", note: "For the weather and sunset, from Open-Meteo. Press Return to save.") {
+            Switch("Use my location", "findMe", "To about a kilometer. It goes to Open-Meteo for the weather and nowhere else.")
+            Line(name: "City", note: "When your location is off. Press Return to save.") {
                 TextField("City", text: $typed, prompt: Text("Same as Closet")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 200)
                     .onAppear { typed = city }.onSubmit { city = typed }
             }
@@ -582,7 +586,7 @@ private struct PowerPage: View {
             Switch("Glow when the charger goes in", "glowCharge")
             Switch("Glow when the battery is low", "glowLow", "At 10 percent, and again at 5.")
         }
-        Card(title: "Volume and brightness") { NeedsAccess(); Switch("Thin lines at the edges", "levels", "In place of Apple's boxes, and only while you press the keys. Needs Accessibility permission.") }
+        Card(title: "Volume and brightness") { NeedsAccess(); Switch("Show the level in the notch", "levels", "In place of Apple's boxes, and only while you press the keys.") }
         Card(title: "Night warmth") {
             Switch("Warm the screen after sunset", "night")
             if night {
@@ -659,13 +663,27 @@ private struct VoicePage: View {
     }
 }
 
+private struct PermissionsPage: View {
+    @State private var on = Permissions.allCases.filter { $0.state == .on }
+    var body: some View {
+        Card {
+            ForEach(Permissions.allCases, id: \.self) { one in
+                Line(name: one.name, note: one.why) {
+                    if on.contains(one) { Text("On").foregroundStyle(.secondary) } else { Button("Allow") { Permissions.ask(one) } }
+                }
+            }
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in on = Permissions.allCases.filter { $0.state == .on } }
+    }
+}
+
 /// Shown until Ridgeline has the Accessibility permission.
 private struct NeedsAccess: View {
     @State private var allowed = Snapper.allowed
     var body: some View {
         Group {
             if !allowed {
-                Line(name: "Needs your permission", note: "macOS only lets Ridgeline answer keys and move windows once it's on in System Settings > Privacy & Security > Accessibility. Allow takes you there.") {
+                Line(name: "Needs your permission", note: "macOS only lets Ridgeline answer keys and move windows once it's on under \(Permissions.accessibility.name). Allow takes you there.") {
                     Button("Allow") { Snapper.ask() }
                 }
             }
@@ -682,7 +700,7 @@ private struct WindowsPage: View {
             if rectangle { Line(name: "Rectangle is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { EmptyView() } }
             NeedsAccess()
             if !pictures {
-                Line(name: "Pictures of windows", note: "For Command Tab and the dock. Turn on Ridgeline under Screen Recording in System Settings, then open Ridgeline again.") {
+                Line(name: "Pictures of windows", note: "For Command Tab and the dock. Allow takes you to the page.") {
                     Button("Allow") { Permissions.ask(.screen) }
                 }
             }

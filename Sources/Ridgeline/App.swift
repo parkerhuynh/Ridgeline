@@ -37,7 +37,7 @@ import VantageCore
         installer = Installer { [weak self] in self?.notch.say($0, $1, $2) }
         addStatusItem()
         addEditMenu()
-        levelKeys = LevelKeys(edge: edge)
+        levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
         dayBar = DayBar { [weak self] in self?.run(.day) }
         news = News(model: model)
         news.say = { [weak self] in self?.notch.say($0, $1, $2) }
@@ -80,7 +80,7 @@ import VantageCore
         let wild = Timer.scheduledTimer(withTimeInterval: 1200, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.wildlife() } }
         wild.tolerance = 600 // so it's a surprise
         tick()
-        remindOfPermissions()
+        askForPermissions()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
             switch CommandLine.arguments[at + 1] {
@@ -88,11 +88,12 @@ import VantageCore
             case "settings": openSettings()
             case "launcher": openLauncher()
             case "clean": cleanKeys()
+            case "walk": Walk.shared.demo(.accessibility)
             case "zoom": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
             case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
             case "charge": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.charge(47) } // these are for the build's own check
             case "low": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.low(9) }
-            case "levels": for wait in [6.0, 7, 8, 9] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.edge.show(.init(bright: false, part: 0.62, off: false)) } }
+            case "levels": for wait in [6.0, 7, 8, 9] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.notch.show(Notch.Level(bright: wait == 9, part: 0.62, off: false)) } }
             case "switcher": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.switcher.demo() }
             case "wheel": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.wheel.demo() }
             case let animal where animal == "eagle" || animal == "goat": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.walls.forEach { $0.stage.visit(animal == "eagle" ? .eagle : .goat) } }
@@ -127,7 +128,7 @@ import VantageCore
         if now.timeIntervalSince(dayRead) > 60 {
             dayRead = now
             model.readPodium(always: true) // the days left and this week's hours move on without a save
-            Task { await model.readDay(asking: !testing) }
+            Task { await model.readDay() }
         }
         if Prefs.on("away"), !away.isShown, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
         notch.tick()
@@ -198,20 +199,20 @@ import VantageCore
     }
     private let opened = Date()
 
-    /// What Ridgeline can't do yet, said once each time it opens.
-    private func remindOfPermissions() {
+    /// Takes you to each settings page that still needs you, then says if Vantage doesn't know you yet.
+    private func askForPermissions() {
         guard !testing else { return }
-        func later(_ seconds: Double, _ what: @escaping @MainActor () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated(what) } }
-        // A new version asks for what's missing by itself. After that it's one line in the notch each time Ridgeline opens.
-        let new = Prefs.text("askedFor") != Updater.current, needed: [Permissions.Page] = [.accessibility, .screen, .sound, .files].filter { !Permissions.isOn($0) }
-        Prefs.store.set(Updater.current, forKey: "askedFor")
-        let ask = { [weak self] in Permissions.askForAll(needed) { self?.notch.say($0) } }
-        if new { later(3, ask) } else if needed.contains(.accessibility) || (needed.contains(.files) && Prefs.on("notices")) {
-            later(4) { [weak self] in self?.notch.say("Ridgeline is missing a permission", "Allow", ask) }
+        let walk = Walk.shared
+        walk.turned = { [weak self] page in
+            if page == .location { self?.slowRead = .distantPast }
+            if page == .calendar { Model.calendar.reset(); self?.dayRead = .distantPast }
         }
-        if voice.assistantOn, voice.assistant.isUnsure {
-            later(16) { [weak self] in self?.notch.say("Vantage doesn't know your voice yet", "Teach it") { self?.showSettings(.voice) } }
+        walk.finished = { [weak self] in
+            walk.finished = {}
+            guard let self, self.voice.assistantOn, self.voice.assistant.isUnsure else { return }
+            self.notch.say("Vantage doesn't know your voice yet", "Teach it") { [weak self] in self?.showSettings(.voice) }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { walk.beginIfNeeded() }
     }
 
     /// Everything the wheel, the launcher and the shortcuts can do.

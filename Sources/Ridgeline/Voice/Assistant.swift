@@ -88,7 +88,7 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 DispatchQueue.main.async {
                     if speech == .authorized, microphone { self.listen() } else {
                         self.say("I need the microphone and speech recognition. Turn on Ridgeline in the page I just opened, then ask me again.")
-                        MainActor.assumeIsolated { Permissions.open(microphone ? .speech : .microphone) }
+                        MainActor.assumeIsolated { Permissions.ask(microphone ? .speech : .microphone) }
                     }
                 }
             }

@@ -13,7 +13,10 @@ import SwiftUI
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     }
 
+    struct Level: Equatable { let bright: Bool, part: Double, off: Bool }
+
     @Published private(set) var open: Panel?
+    @Published private(set) var level: Level? // while you press the volume or brightness keys
     @Published private(set) var notice: Notice?
     @Published private(set) var limits: ClaudeLimits?
     @Published private(set) var ends: Date?     // the countdown while it runs
@@ -66,6 +69,7 @@ import SwiftUI
             let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
+        if level != nil { return CGSize(width: cutout.width, height: cutout.height + 158) }
         if voice.isActive { return CGSize(width: max(cutout.width + 250, 460), height: cutout.height + (voice.words.count > 120 ? 104 : voice.words.count > 55 ? 76 : 58)) }
         if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
         let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? 78 : 0
@@ -145,6 +149,19 @@ import SwiftUI
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         DispatchQueue.main.asyncAfter(deadline: .now() + (button == nil ? 4 : 8)) { [weak self] in if self?.notice == next { self?.hush() } }
     }
+
+    /// The notch grows down around an upright level, and goes back a moment after the last press.
+    func show(_ next: Level) {
+        if level == nil, open == nil { grow { [weak self] in self?.level = next } } else { withAnimation(.easeOut(duration: 0.12)) { level = next } }
+        levelEnds?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { self?.level = nil }
+            self?.fit()
+        }
+        levelEnds = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+    private var levelEnds: DispatchWorkItem?
 
     func hush() {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { notice = nil }

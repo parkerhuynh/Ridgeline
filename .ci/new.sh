@@ -29,10 +29,12 @@ C
 stop bar
 start --show zoom & sleep 10.5; screencapture -x -v -V 14 /tmp/zoom.mov 2>> "$log"; pid=$(pgrep -n Ridgeline); /tmp/frames /tmp/zoom.mov "$out/run-zoom.jpg" 0 0.6 24 0,0,1,1 >> "$log"; shot zoomed; /tmp/click left $((470 * w / 1440 - w / 2)) $((620 * h / 900 - h)); sleep 0.8; shot greet
 /tmp/click left 200 -$((h * 3 / 4)); sleep 3; shot back; stop zoom
+start --show levels & sleep 6.2; screencapture -x -v -V 5 /tmp/level.mov; pid=$(pgrep -n Ridgeline); /tmp/frames /tmp/level.mov "$out/run-level.jpg" 0 0.2 24 0.2,0,0.6,0.45 >> "$log"; stop levels
+start lists --show walk; sleep 3; shot walk; stop walk; osascript -e 'quit app "System Settings"'
 start fog; shot fog; sleep 9; shot fogless; stop fog
 "$app" --test >> "$log" 2>&1 & pid=$!; sleep 8
 osascript -l JavaScript -e 'ObjC.import("AppKit"); for (const s of [0xA00, 0xB00]) { const e = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(14, $.NSMakePoint(0,0), s, 0, 0, $(), 8, (0 << 16) | s, -1); $.CGEventPost(0, e.CGEvent) }' >> "$log" 2>&1; sleep 0.5; shot volume; stop volume
-for page in "Menu Bar" "Light and Power" Voice; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
+for page in "Menu Bar" "Light and Power" Voice Permissions Sky; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
 ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i ridgeline | while read f; do head -c 9000 "$HOME/Library/Logs/DiagnosticReports/$f" >> "$out/crash.txt"; done; cat "$out/crash.txt" 2>/dev/null
 for f in "$out"/run-*.png; do sips -Z 1100 -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
 sed 's/^/APP /' "$log"; for f in "$out"/run-*.jpg; do echo "PIC $(basename "$f" .jpg) $(base64 -i "$f" | tr -d '\n')"; done; true

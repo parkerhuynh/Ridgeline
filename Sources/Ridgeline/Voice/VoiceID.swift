@@ -98,7 +98,7 @@ final class VoiceID: ObservableObject {
                 try await fetch(list, shares: Self.hasGeorge ? [0...1] : [0...0.25, 0.25...1], into: Self.folder) { [weak self] now in if self?.progress != nil { self?.progress = now } }
             } catch { problem = "The voice matcher could not be downloaded. Check your connection and try again."; return }
         }
-        guard await AVCaptureDevice.requestAccess(for: .audio) else { problem = "Turn on Ridgeline under Microphone, then try again."; Permissions.open(.microphone); return }
+        guard await AVCaptureDevice.requestAccess(for: .audio) else { problem = "Turn on Ridgeline under Microphone, then try again."; Permissions.ask(.microphone); return }
         warm()
         onChange(true)
         let mic = AVAudioEngine(), format = mic.inputNode.outputFormat(forBus: 0), recent = Recent(seconds: 20)
