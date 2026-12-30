@@ -31,6 +31,7 @@ struct BoardView: View {
                 }
             }
         }
+        .frame(width: wide * 3 + 144, alignment: .leading)
         .task {
             let found = await Task.detached { (Library.chats(3), Library.readNotes(limit: 1), Library.readCalls(3), Library.allowed) }.value
             (chats, notes, calls, allowed) = found

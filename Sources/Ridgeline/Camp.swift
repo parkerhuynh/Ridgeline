@@ -27,7 +27,7 @@ final class Camp {
     var still = false { didSet { if still != oldValue { idle() } } }
     var walked: Double { x ?? 0 }
     var climber: CGRect? { body.isHidden || x == nil ? nil : body.frame.insetBy(dx: 5, dy: 3) }
-    static var tentFrame: CGRect { CGRect(x: 1284, y: ridgeY(1316) - 38, width: 98, height: 57) }
+    static var tentFrame: CGRect { CGRect(x: Stage.tent - 16, y: ridgeY(Stage.tent + 16) - 38, width: 98, height: 57) }
 
     init() {
         func soft(_ light: CAGradientLayer, _ color: String, _ alpha: CGFloat) {

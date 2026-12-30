@@ -11,6 +11,7 @@ osascript -e 'tell application "System Events" to key code 9 using {control down
 osascript -e 'tell application "System Events" to key code 49 using {control down, option down}' -e 'delay 1' -e 'tell application "System Events" to keystroke "note"' 2>> "$log"; sleep 3; shot search; osascript -e 'tell application "System Events" to key code 53'
 sleep 25; osascript -e 'tell application "Finder" to activate' -e 'tell application "System Events" to set visible of (every process whose name is not "Finder" and background only is false) to false' 2>> "$log"; sleep 1; shot folders
 osascript -e 'tell application "System Events" to key down command' -e 'tell application "System Events" to key code 48' -e 'delay 0.8' 2>> "$log"; shot tab; osascript -e 'tell application "System Events" to key up command' 2>> "$log"; stop panels
+for p in Fuji Matterhorn "Half Dome"; do defaults write $id peak "$p"; start; shot "peak-${p%% *}"; stop "$p"; done; defaults delete $id peak
 for one in eagle goat Calendar charge low levels wheel star; do start --show $one; shot "show-$one"; stop "$one"; done
 start fog; shot fog; python3 - "$support" <<'P'
 import json,sys,datetime

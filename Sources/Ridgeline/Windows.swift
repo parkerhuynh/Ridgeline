@@ -35,8 +35,10 @@ struct Win: Identifiable {
                     config.width = Int(window.frame.width * scale)
                     config.height = Int(window.frame.height * scale)
                     config.showsCursor = false
-                    guard let shot = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config) else { return }
-                    done(one.id, NSImage(cgImage: shot, size: NSSize(width: shot.width / 2, height: shot.height / 2)))
+                    do {
+                        let shot = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config)
+                        done(one.id, NSImage(cgImage: shot, size: NSSize(width: shot.width / 2, height: shot.height / 2)))
+                    } catch { NSLog("No picture of \(one.name): \(error.localizedDescription)") }
                 }
             }
         }

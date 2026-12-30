@@ -67,8 +67,8 @@ import SwiftUI
 
     /// 1 to 5 paste, with Shift for only the words.
     func key(_ event: NSEvent, _ close: () -> Void) -> Bool {
-        let keys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5]
-        guard let at = keys.firstIndex(of: Int(event.keyCode)), all.indices.contains(at) else { return false }
+        let row = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5], pad = [kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5]
+        guard let at = row.firstIndex(of: Int(event.keyCode)) ?? pad.firstIndex(of: Int(event.keyCode)), all.indices.contains(at) else { return false }
         close()
         paste(all[at], plain: event.modifierFlags.contains(.shift))
         return true

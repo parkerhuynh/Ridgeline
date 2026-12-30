@@ -622,7 +622,8 @@ final class Stage {
         }
     }
 
-    static let tent = 1300.0
+    /// Where the tent is: near the right edge, or higher up on a peak that falls away behind the widgets.
+    static var tent: Double { stride(from: 1300.0, to: 900, by: -8).first { ridgeY($0 + 16) < 570 } ?? 1300 }
 
     private func label(_ title: String, _ detail: String, x: Double, above top: Double) {
         for (words, weight, color, down) in [(title, NSFont.Weight.semibold, cgColor("#ffffff"), 44.0), (detail, .regular, cgColor("#d3dae4"), 24)] {
