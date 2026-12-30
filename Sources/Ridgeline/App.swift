@@ -144,7 +144,7 @@ import UniformTypeIdentifiers
         show("closet", Prefs.on("closet") && !hide)
         show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing)
         show("focus", focusing)
-        let look = ["dockExtras", "dockAway"].map(Prefs.on)
+        let look = ["dockExtras", "dockAway", "dockClear"].map(Prefs.on)
         if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
         dockLook = look
         if Prefs.on("lockPicture") {

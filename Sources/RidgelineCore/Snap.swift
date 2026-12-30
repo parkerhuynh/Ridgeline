@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Where a window can go. The names, sizes and repeats follow Rectangle's defaults.
@@ -16,7 +17,8 @@ public enum Snap: String, CaseIterable, Sendable {
         let size = [1.0 / 2, 2.0 / 3, 1.0 / 3][step % 3]
         func part(x: Double = 0, y: Double = 0, w: Double = 1, h: Double = 1) -> CGRect {
             let left = (area.width * x).rounded(), top = (area.height * y).rounded()
-            return CGRect(x: area.minX + left, y: area.minY + top, width: (area.width * (x + w)).rounded() - left, height: (area.height * (y + h)).rounded() - top)
+            let right = (area.width * (x + w)).rounded(), bottom = (area.height * (y + h)).rounded()
+            return CGRect(x: area.minX + left, y: area.minY + top, width: right - left, height: bottom - top)
         }
         /// Along the long side, so a screen standing upright gets rows.
         func along(_ start: Double, _ length: Double) -> CGRect {

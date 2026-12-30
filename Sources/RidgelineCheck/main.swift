@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import RidgelineCore
 
@@ -49,6 +50,21 @@ for (x, y, want) in [(0, 450, Snap.leftHalf), (1499, 450, .rightHalf), (0, 100, 
 }
 check(snapArea(at: CGPoint(x: 750, y: 450), on: screen) == nil && snapArea(at: CGPoint(x: -400, y: 450), on: screen) == nil, "nowhere near an edge")
 check(snapArea(at: CGPoint(x: 750, y: 899), on: screen, before: .lastThird) == .lastTwoThirds, "a third, then the middle")
+
+// a grey tile with a white square on it, then the same square on a blue tile
+func icon(_ tile: [UInt8]) -> [UInt8] {
+    (0..<64 * 64).flatMap { i -> [UInt8] in
+        let far = max(abs(i % 64 - 32), abs(i / 64 - 32))
+        return far > 26 ? [0, 0, 0, 0] : far < 10 ? [255, 255, 255, 255] : tile
+    }
+}
+var dark = icon([48, 50, 54, 255]), blue = icon([20, 90, 230, 255])
+check(removeTile(&dark, side: 64) && dark[(32 * 64 + 32) * 4 + 3] > 250 && dark[(32 * 64 + 50) * 4 + 3] == 0 && dark[3] == 0, "only the picture is left")
+let whole = blue
+check(!removeTile(&blue, side: 64) && blue == whole, "a colored icon stays whole")
+let small = iconFit(dark, side: 64)!, big = iconFit(blue, side: 64)!
+check(abs(small.box.width * small.scale - big.box.width * big.scale) < 1.5, "icons look the same size")
+check(rise(0) == 1 && rise(130) == 0 && rise(-65) == rise(65), "the dock's peak")
 
 let names = ["Keypodium", "The Podium", "Podium", "Safari"]
 check(rank("pod", in: names) == [2, 1, 0], "launcher order")

@@ -386,6 +386,7 @@ private struct DockPage: View {
         Card(title: "Dock") {
             Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows.")
             Switch("Hide when the pointer is away", "dockAway", "Touch the bottom edge to bring it back.")
+            Switch("Take icons off their tiles", "dockClear", "Works with the dark icon style in System Settings > Appearance. Other icons stay whole.")
             Switch("Grey icons", "dockGrey", "Color comes back when you point at one.")
             Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
