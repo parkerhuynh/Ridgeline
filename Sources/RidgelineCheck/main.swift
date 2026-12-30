@@ -109,9 +109,9 @@ check(conversions(["mp3", "png"], media: true) == ["zip"] && conversions(["xyz"]
 check(!conversions(["wav"], media: false).contains("mp3") && conversions([], media: true).isEmpty, "sound without the converter")
 let table = "a,\"b, c\"\r\n\"say \"\"hi\"\"\",\n"
 check(rows(csv: table) == [["a", "b, c"], ["say \"hi\"", ""]] && rows(csv: csv(rows(csv: table))) == rows(csv: table), "tables")
-let sunset = at(29, 17), sunrise = at(30, 7)
-check(warmth(at: at(29, 12), sunrise: at(29, 7), sunset: sunset) == 0 && warmth(at: at(29, 22), sunrise: at(29, 7), sunset: sunset) == 1, "warm at night, not at noon")
-check(warmth(at: at(29, 17, 15), sunrise: sunrise, sunset: sunset) == 0.5 && warmth(at: at(30, 3), sunrise: at(30, 7), sunset: at(30, 17)) == 1, "warmer after sunset and past midnight")
+let morning = at(30, 7)
+check(warmth(at: at(29, 12), sunrise: at(29, 7), sunset: at(29, 17)) == 0 && warmth(at: at(29, 22), sunrise: at(29, 7), sunset: at(29, 17)) == 1, "warm at night, not at noon")
+check(warmth(at: at(29, 17, 15), sunrise: morning, sunset: at(29, 17)) == 0.5 && warmth(at: at(30, 3), sunrise: at(30, 7), sunset: at(30, 17)) == 1, "warmer after sunset and past midnight")
 check(isBlocked("https://www.youtube.com/watch?v=1", by: "reddit.com, https://www.youtube.com/") && !isBlocked("https://notyoutube.com", by: "youtube.com") && siteNames("you, x.com") == ["x.com"], "blocked sites")
 check(cleanLink("https://a.com/b?utm_source=x&id=2") == "https://a.com/b?id=2" && cleanLink("https://a.com/b?id=2") == nil && cleanLink("https://youtu.be/q?si=z") == "https://youtu.be/q" && cleanLink("see https://a.com?utm_a=1") == nil, "links")
 let long = String(repeating: "é", count: 200)

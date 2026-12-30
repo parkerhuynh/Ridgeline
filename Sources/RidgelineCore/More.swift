@@ -52,7 +52,7 @@ public func messageWords(_ archive: Data) -> String? {
 }
 
 /// What each app is using, from `ps -Axo pcpu=,rss=,comm=`. Helpers count toward the app they live inside.
-public struct AppUse: Equatable { public let path: String; public var cpu: Double, bytes: Double }
+public struct AppUse: Equatable { public let path: String; public var cpu: Double, bytes: Double; public init(path: String, cpu: Double, bytes: Double) { (self.path, self.cpu, self.bytes) = (path, cpu, bytes) } }
 public func appUse(_ ps: String) -> [AppUse] {
     var all: [String: AppUse] = [:]
     for line in ps.split(separator: "\n") {
