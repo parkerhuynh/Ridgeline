@@ -12,9 +12,9 @@ func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
     calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
 }
 
-let rise = at(29, 7, 20), set = at(29, 17)
+let sunrise = at(29, 7, 20), sunset = at(29, 17)
 for (hour, minute, want) in [(3, 0, Sky.night), (6, 34, .night), (6, 36, .dawn), (8, 19, .dawn), (8, 21, .day), (12, 0, .day), (16, 1, .dusk), (17, 44, .dusk), (17, 46, .night)] {
-    check(sky(at: at(29, hour, minute), sunrise: rise, sunset: set) == want, "sky at \(hour):\(minute)")
+    check(sky(at: at(29, hour, minute), sunrise: sunrise, sunset: sunset) == want, "sky at \(hour):\(minute)")
 }
 check(rain(63) == (true, false) && rain(95) == (true, true) && rain(73) == (false, false) && rain(3) == (false, false), "rain codes")
 let full = moonPhase(Date(timeIntervalSince1970: 1_798_075_680)), new = moonPhase(Date(timeIntervalSince1970: 1_799_353_440)) // 24 December 2026 and 7 January 2027
