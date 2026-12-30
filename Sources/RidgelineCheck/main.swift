@@ -98,4 +98,10 @@ check(order == [.night, .dawn], "chosen order")
 check(clockText(494) == "8:14" && clockText(0.2) == "0:01" && clockText(-3) == "0:00" && clockText(3661) == "1:01:01", "countdown")
 let image = try! PropertyListSerialization.data(fromPropertyList: ["system-entities": [["dev-entry": "/dev/disk4"], ["dev-entry": "/dev/disk4s1", "mount-point": "/Volumes/App"]]], format: .xml, options: 0)
 check(mountPoint(image) == "/Volumes/App" && mountPoint(Data()) == nil, "where a disk image went")
+
+check(conversions(["HEIC", "png"], media: true).first == "jpg" && !conversions(["jpeg"], media: true).contains("jpg"), "photos")
+check(conversions(["mp3", "png"], media: true) == ["zip"] && conversions(["xyz"], media: false) == ["zip"] && conversions(["zip"], media: true) == ["7z", "tgz"], "mixed files and archives")
+check(!conversions(["wav"], media: false).contains("mp3") && conversions([], media: true).isEmpty, "sound without the converter")
+let table = "a,\"b, c\"\r\n\"say \"\"hi\"\"\",\n"
+check(rows(csv: table) == [["a", "b, c"], ["say \"hi\"", ""]] && rows(csv: csv(rows(csv: table))) == rows(csv: table), "tables")
 print("All checks passed")

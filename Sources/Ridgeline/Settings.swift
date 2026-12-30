@@ -501,6 +501,10 @@ private struct ToolsPage: View {
             Switch("Install apps from DMGs", "installImages", "Opens a downloaded DMG, copies its app to Applications and ejects it. Apps macOS doesn't trust, and installers with extra steps, open normally instead.")
             if installs { Switch("Then put the DMG in the Trash", "installBins") }
         }
+        Card(title: "Microphone") {
+            Switch("Turn it off and on in any call", "micKey", "Control Option M. A red light in the notch means nobody can hear you.")
+            Switch("Show when an app is listening", "micLight")
+        }
         Card(title: "Cleaning mode") {
             Line(name: "Turn off the keyboard to wipe it", note: "Needs Accessibility permission. Your trackpad and the power key keep working.") { Button("Start") { NSApp.sendAction(Selector(("cleanKeys")), to: nil, from: nil) } }
             MinutesLine()

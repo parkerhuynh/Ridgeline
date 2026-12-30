@@ -6,6 +6,7 @@ struct NotchView: View {
     @ObservedObject var notch: Notch
     @ObservedObject var model: Model
     @ObservedObject var media: Media
+    @ObservedObject var mic: Mic
     @AppStorage("notchColor") private var color = "#ffe3b8"
     @AppStorage("notchFill") private var fill = "#000000"
     @AppStorage("notchCorner") private var corner = 28.0
@@ -63,7 +64,12 @@ struct NotchView: View {
             HStack {
                 side("notchLeft", sides[0])
                 Spacer()
-                side("notchRight", sides[1])
+                if notch.micSays {
+                    Button { notch.flipMic() } label: {
+                        Image(systemName: mic.muted ? "mic.slash.fill" : "mic.fill").font(.system(size: 13)).foregroundStyle(Color(nsColor: NSColor(hex: mic.muted ? "#ff6e5c" : "#5bd98a"))).frame(width: 30, height: 24).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(mic.muted ? "Microphone off. Turn it on" : "Microphone on. Turn it off")
+                } else { side("notchRight", sides[1]) }
             }
             .font(.system(size: 12, weight: .medium)).monospacedDigit().padding(.horizontal, 14)
         }
@@ -461,34 +467,43 @@ private struct AppsPanel: View {
 
 private struct FilesPanel: View {
     @ObservedObject var notch: Notch
+    @State private var picked: Set<URL> = []
+    /// The ones you picked, or all of them.
+    private var chosenFiles: [URL] { picked.isDisjoint(with: notch.files) ? notch.files : notch.files.filter(picked.contains) }
+
     var body: some View {
         VStack(spacing: 14) {
             if notch.files.isEmpty {
-                Text("Drop files here to hold on to them").foregroundStyle(quiet).frame(maxWidth: .infinity).frame(height: 126).background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.07)))
+                Text("Drop files here to hold on to them, or to turn them into something else").foregroundStyle(quiet).frame(maxWidth: .infinity).frame(height: 126).background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.07)))
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 6) {
                         ForEach(notch.files, id: \.self) { file in
-                            VStack(spacing: 8) {
+                            VStack(spacing: 6) {
                                 Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 76, height: 76)
-                                Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle).frame(width: 104)
+                                Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle).frame(width: 100)
                             }
-                            .frame(height: 126).contentShape(Rectangle())
-                            .onTapGesture { NSWorkspace.shared.open(file) }
+                            .frame(width: 112, height: 126).background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(picked.contains(file) ? 0.14 : 0))).contentShape(Rectangle())
+                            .onTapGesture(count: 2) { NSWorkspace.shared.open(file) }
+                            .onTapGesture { if picked.remove(file) == nil { picked.insert(file) } }
                             .onDrag { NSItemProvider(object: file as NSURL) }
                             .contextMenu {
+                                Button("Open") { NSWorkspace.shared.open(file) }
                                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
                                 Button("Let Go") { notch.drop(file) }
                             }
-                            .accessibilityAddTraits(.isButton)
+                            .accessibilityElement(children: .combine).accessibilityAddTraits(picked.contains(file) ? [.isButton, .isSelected] : .isButton)
                         }
                     }
                 }
             }
             HStack(spacing: 10) {
-                Text(notch.files.isEmpty ? "" : "Files stay where they are. This only remembers them.").foregroundStyle(quiet)
+                Menu(notch.converting ? "Converting…" : "Convert") {
+                    ForEach(Converter.choices(chosenFiles), id: \.self) { ext in Button("To \(ext.uppercased())") { notch.convert(chosenFiles, to: ext) } }
+                }
+                .menuStyle(.button).buttonStyle(Pill()).menuIndicator(.hidden).fixedSize().disabled(notch.converting)
                 Spacer()
-                Button("AirDrop") { NSSharingService(named: .sendViaAirDrop)?.perform(withItems: notch.files) }.buttonStyle(Pill())
+                Button("AirDrop") { NSSharingService(named: .sendViaAirDrop)?.perform(withItems: chosenFiles) }.buttonStyle(Pill())
                 Button("Clear") { notch.drop(nil) }.buttonStyle(Pill())
             }
             .disabled(notch.files.isEmpty).opacity(notch.files.isEmpty ? 0.4 : 1)

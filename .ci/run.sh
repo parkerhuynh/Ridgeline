@@ -42,6 +42,13 @@ for panel in Now Notes Apps Files Timer Day; do start --show $panel; [ $panel = 
 grep -o "Print two copies" "$support/Ridgeline/notes.json" >> "$log" || echo "the note WAS NOT SAVED" >> "$log"
 start --show clean; osascript -e 'tell application "System Events" to keystroke "asdf"' 2>> "$log"; shot clean; stop clean
 start --show settings --page Notch; shot settings-Notch; stop settings; start --show settings --page Tools; shot settings-Tools; stop settings
+# a file of each kind, turned into others
+mkdir -p /tmp/files; f=/tmp/files; cp Resources/mountain.jpg $f/photo.jpg; say -o $f/voice.aiff "Hello from Ridgeline"; printf 'name,score\nSam,2\n"Lee, Jo",3\n' > $f/scores.csv; echo "<h1>Round one</h1><p>Some <b>words</b>.</p>" | textutil -stdin -format html -convert docx -output $f/notes.docx
+build/Ridgeline.app/Contents/Helpers/ffmpeg -v error -f lavfi -i testsrc=d=2:s=320x240 -c:v h264_videotoolbox $f/clip.mp4 2>> "$log"
+turn() { "$app" --test --show convert "$1" "$2" >> "$log" 2>&1 & pid=$!; sleep ${3:-6}; kill $pid; wait $pid 2>/dev/null; }
+for t in webp heic pdf; do turn $t $f/photo.jpg; done; for t in mp3 m4a ogg; do turn $t $f/voice.aiff; done; for t in gif webm mov; do turn $t $f/clip.mp4; done; turn pdf $f/notes.docx; turn txt $f/notes.docx; turn json $f/scores.csv; turn zip $f/scores.csv; turn docx $f/notes.pdf; turn png $f/notes.pdf
+file $f/* >> "$log"
+start; osascript -e 'tell application "System Events" to key code 46 using {control down, option down}' 2>> "$log"; sleep 2; shot muted; stop muted
 # one image with an app macOS trusts, and one with an app it can't check
 start; mkdir -p /tmp/good /tmp/bad; ditto /System/Applications/Chess.app /tmp/good/Chess.app; ditto build/Ridgeline.app /tmp/bad/Unknown.app
 hdiutil create -quiet -volname Good -srcfolder /tmp/good /tmp/Good.dmg; hdiutil create -quiet -volname Bad -srcfolder /tmp/bad /tmp/Bad.dmg

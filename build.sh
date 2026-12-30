@@ -10,6 +10,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Ridgeline "$app/Contents/MacOS/"
 cp Resources/* "$app/Contents/Resources/"
+if [ -x tools/ffmpeg ]; then # made by .ci/ffmpeg.sh; without it the converter leaves out MP3, WebP and most video
+    mkdir "$app/Contents/Helpers" && cp tools/ffmpeg "$app/Contents/Helpers/" && cp tools/ffmpeg-license.txt "$app/Contents/Resources/"
+fi
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,9 +33,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 # The same certificate every time lets macOS keep your permissions between builds. Vantage already uses this one.
-if security find-identity -p codesigning | grep -q "NeonMouse Signing"; then
-    codesign --force --sign "NeonMouse Signing" "$app"
-else
-    codesign --force --sign - "$app"
-fi
+if security find-identity -p codesigning | grep -q "NeonMouse Signing"; then who="NeonMouse Signing"; else who=-; fi
+[ -d "$app/Contents/Helpers" ] && codesign --force --sign "$who" "$app/Contents/Helpers/ffmpeg"
+codesign --force --sign "$who" "$app"
 echo "Built $app $version"

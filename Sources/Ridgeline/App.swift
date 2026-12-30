@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
     private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper(), clean = Clean()
     private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
-    private var dockLook: [Bool] = [], notchKeyOn = false
+    private var dockLook: [Bool] = [], keysOn: Set<UInt32> = []
     private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
     private var slowRead = Date.distantPast, dayRead = Date.distantPast, city = "", photoVersion = 0
     private let testing = CommandLine.arguments.contains("--test") // for the build's own check: always moves, never asks for the calendar
@@ -56,6 +56,7 @@ import UniformTypeIdentifiers
             case "settings": openSettings()
             case "launcher": openLauncher()
             case "clean": cleanKeys()
+            case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
             case let name: if let panel = Notch.Panel(rawValue: name) { notch.show(panel) }
             }
         }
@@ -63,6 +64,7 @@ import UniformTypeIdentifiers
 
     func applicationWillTerminate(_: Notification) {
         updater.install()
+        if notch.mic.muted { notch.mic.set(false) }
         AppleDock.restore(forget: false)
         LockPicture.restore()
         AppleDesktop.allCases.forEach { $0.set(false) }
@@ -130,11 +132,8 @@ import UniformTypeIdentifiers
         AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue)) }
         snapper.match()
         installer.match(folder: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
-        let notchKey = Prefs.on("notch") && Prefs.on("notchKey")
-        if notchKey != notchKeyOn {
-            notchKeyOn = notchKey
-            if notchKey { HotKeys.set(2, kVK_ANSI_N, controlKey | optionKey) { [weak self] in self?.notch.toggle() } } else { HotKeys.clear(2) }
-        }
+        key(2, kVK_ANSI_N, Prefs.on("notch") && Prefs.on("notchKey")) { [weak self] in self?.notch.toggle() }
+        key(3, kVK_ANSI_M, Prefs.on("micKey")) { [weak self] in self?.notch.flipMic() }
         let desktop = scenery(locked: false), still = isStill, line = ridge
         for wall in walls {
             wall.setFade(Prefs.on("fade"))
@@ -165,6 +164,12 @@ import UniformTypeIdentifiers
             plain.storm = false
             LockPicture.match(plain)
         } else { LockPicture.restore() }
+    }
+
+    /// A Control Option shortcut that follows its setting.
+    private func key(_ id: UInt32, _ code: Int, _ on: Bool, _ action: @escaping () -> Void) {
+        guard on != keysOn.contains(id) else { return }
+        if on { keysOn.insert(id); HotKeys.set(id, code, controlKey | optionKey, action) } else { keysOn.remove(id); HotKeys.clear(id) }
     }
 
     private func show(_ name: String, _ on: Bool) {

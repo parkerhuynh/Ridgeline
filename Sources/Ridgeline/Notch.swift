@@ -21,7 +21,8 @@ import SwiftUI
     @Published private(set) var files: [URL] = []
     @Published private(set) var cutout = CGSize(width: 185, height: 32)
     @Published private var changes = 0
-    let model: Model, media: Media
+    @Published private(set) var converting = false
+    let model: Model, media: Media, mic = Mic()
     private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 
     init(model: Model, media: Media) {
@@ -38,7 +39,7 @@ import SwiftUI
         panel.hidesOnDeactivate = false
         panel.canHide = false
         panel.becomesKeyOnlyIfNeeded = true
-        panel.contentView = ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media).font(.system(size: 13)).foregroundStyle(bright)
+        panel.contentView = ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic).font(.system(size: 13)).foregroundStyle(bright)
             .buttonStyle(.plain).environment(\.colorScheme, .dark))
     }
 
@@ -63,7 +64,7 @@ import SwiftUI
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
         if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
-        let wings: CGFloat = sides.contains { !$0.isEmpty } ? 78 : 0
+        let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? 78 : 0
         return CGSize(width: cutout.width + wings * 2, height: cutout.height)
     }
 
@@ -138,6 +139,7 @@ import SwiftUI
 
     private var shape: [String] = [], song = ""
     func tick() {
+        mic.tick()
         let saved = (try? FileManager.default.attributesOfItem(atPath: ClaudeLine.answer.path))?[.modificationDate] as? Date
         if saved != limitsRead {
             limitsRead = saved
@@ -153,7 +155,7 @@ import SwiftUI
             if Prefs.on("notchSongs"), !song.isEmpty, open == nil { say("\(track.title), \(track.artist)") }
             song = track.title
         }
-        let look = sides + ["\(size)", "\(Prefs.on("notch"))"]
+        let look = sides + ["\(mic.muted)\(mic.inUse)", "\(size)", "\(Prefs.on("notch"))"]
         if look != shape { shape = look; changes += 1; fit() }
     }
 
@@ -179,7 +181,34 @@ import SwiftUI
     func runTimer() { if let ends { paused = max(ends.timeIntervalSinceNow, 0); self.ends = nil } else { ends = Date().addingTimeInterval(paused) } }
     func setTimer(_ seconds: Double) { if ends != nil { ends = Date().addingTimeInterval(seconds) } else { paused = seconds } }
 
+    // MARK: Microphone
+
+    /// While an app is listening, or you've turned the microphone off.
+    var micSays: Bool { mic.muted || (mic.inUse && Prefs.on("micLight")) }
+
+    func flipMic() {
+        let all = mic.set(!mic.muted)
+        say(!all ? "One microphone has no off switch, so check your call" : mic.muted ? "Microphone off, in every app" : "Microphone on")
+        changes += 1
+    }
+
     // MARK: Files
+
+    func convert(_ files: [URL], to ext: String) {
+        converting = true
+        Task {
+            var made: [URL] = [], problem: String?
+            for file in files {
+                do { made += try await Task.detached { try await Converter.convert(file, to: ext) }.value } catch { problem = (error as? Converter.Problem)?.words ?? error.localizedDescription }
+            }
+            converting = false
+            hold(made)
+            NSLog("Converted \(made.map(\.lastPathComponent))\(problem.map { ", but: \($0)" } ?? "")")
+            guard open == nil || problem != nil else { return }
+            close()
+            if let problem { say(problem) } else { say(made.count == 1 ? "\(made[0].lastPathComponent) is ready" : "\(made.count) files are ready", "Show") { NSWorkspace.shared.activateFileViewerSelecting(made) } }
+        }
+    }
 
     func hold(_ more: [URL]) {
         for file in more where file.isFileURL && !files.contains(file) { files.append(file) }
