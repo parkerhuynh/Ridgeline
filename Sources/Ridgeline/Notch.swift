@@ -22,10 +22,11 @@ import SwiftUI
     @Published private(set) var cutout = CGSize(width: 185, height: 32)
     @Published private var changes = 0
     @Published private(set) var converting = false
-    let model: Model, media: Media, mic = Mic()
+    let model: Model, media: Media, voice: Voice, mic = Mic()
     private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 
-    init(model: Model, media: Media) {
+    init(model: Model, media: Media, voice: Voice) {
+        self.voice = voice
         self.model = model
         self.media = media
         files = (Prefs.store.stringArray(forKey: "shelf") ?? []).map(URL.init(fileURLWithPath:))
@@ -39,7 +40,7 @@ import SwiftUI
         panel.hidesOnDeactivate = false
         panel.canHide = false
         panel.becomesKeyOnlyIfNeeded = true
-        panel.contentView = ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic).font(.system(size: 13)).foregroundStyle(bright)
+        panel.contentView = ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic, voice: voice).font(.system(size: 13)).foregroundStyle(bright)
             .buttonStyle(.plain).environment(\.colorScheme, .dark))
     }
 
@@ -63,6 +64,7 @@ import SwiftUI
             let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
+        if voice.isActive { return CGSize(width: max(cutout.width + 250, 460), height: cutout.height + (voice.words.count > 120 ? 104 : voice.words.count > 55 ? 76 : 58)) }
         if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
         let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? 78 : 0
         return CGSize(width: cutout.width + wings * 2, height: cutout.height)
@@ -135,6 +137,17 @@ import SwiftUI
         fit()
     }
 
+    /// The assistant began, said more or finished.
+    func heard() {
+        if voice.isActive, open != nil { close() }
+        let next = size
+        guard next != talked else { return }
+        talked = next
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { changes += 1 }
+        fit()
+    }
+    private var talked = CGSize.zero
+
     // MARK: Every second
 
     private var shape: [String] = [], song = ""
@@ -179,6 +192,8 @@ import SwiftUI
 
     var left: Double { ends?.timeIntervalSinceNow ?? paused }
     func runTimer() { if let ends { paused = max(ends.timeIntervalSinceNow, 0); self.ends = nil } else { ends = Date().addingTimeInterval(paused) } }
+    func startTimer(_ seconds: Double) { ends = Date().addingTimeInterval(seconds) }
+    func pauseTimer() { if ends != nil { runTimer() } }
     func setTimer(_ seconds: Double) { if ends != nil { ends = Date().addingTimeInterval(seconds) } else { paused = seconds } }
 
     // MARK: Microphone

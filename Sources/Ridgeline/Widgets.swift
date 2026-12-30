@@ -115,6 +115,7 @@ struct ClosetWidget: View {
 /// Vantage's quiet wave, which turns into a player while something is on.
 struct WaveWidget: View {
     @ObservedObject var media: Media
+    @ObservedObject var voice: Voice
     @AppStorage("vantage") private var vantage = true
     @AppStorage("media") private var showMedia = true
 
@@ -132,15 +133,14 @@ struct WaveWidget: View {
                 }
                 Button { media.open() } label: { Text("\(Text(track.title).fontWeight(.semibold))  \(Text(track.artist).foregroundStyle(quiet))").lineLimit(1) }
             } else if vantage {
-                let state = Vantage.state
-                Button { openApp("Vantage") } label: {
+                Button { voice.assistant.wake() } label: {
                     VStack(spacing: 6) {
-                        Wave(motion: state.listening ? .quiet : .still, progress: nil, seed: "Vantage") { _ in }.frame(width: 260, height: 40).allowsHitTesting(false)
-                        Text(state.words).foregroundStyle(quiet)
+                        Wave(motion: voice.isActive ? .playing : voice.assistantOn ? .quiet : .still, progress: nil, seed: "Vantage") { _ in }.frame(width: 260, height: 40).allowsHitTesting(false)
+                        Text(!voice.assistantOn ? "Voice is off" : voice.wakeWord ? "“Hey Vantage”" : "⌃⌥A to talk").foregroundStyle(quiet)
                     }
                     .contentShape(Rectangle())
                 }
-                .help("Open Vantage")
+                .disabled(!voice.assistantOn)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -148,17 +148,6 @@ struct WaveWidget: View {
 
     private func control(_ icon: String, _ name: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon).font(.system(size: size)).frame(width: 28, height: 28).contentShape(Rectangle()) }.accessibilityLabel(name)
-    }
-}
-
-/// Read from Vantage's own settings.
-enum Vantage {
-    static let id = "io.github.parkerhuynh.neonmouse"
-    static var state: (listening: Bool, words: String) {
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else { return (false, "Open Vantage") }
-        let settings = UserDefaults(suiteName: id)
-        guard settings?.bool(forKey: "assistantOn") == true else { return (false, "Vantage, voice off") }
-        return (true, settings?.bool(forKey: "wakeWord") == true ? "“Hey Vantage”" : "Clap or ⌃⌥V to talk")
     }
 }
 

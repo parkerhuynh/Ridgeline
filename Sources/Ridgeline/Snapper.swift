@@ -5,32 +5,34 @@ import SwiftUI
 
 /// Shortcuts that work in every app. macOS needs no permission for these.
 @MainActor enum HotKeys {
-    private static var actions: [UInt32: () -> Void] = [:], refs: [UInt32: EventHotKeyRef] = [:], listening = false
+    private static var actions: [UInt32: () -> Void] = [:], releases: [UInt32: () -> Void] = [:], refs: [UInt32: EventHotKeyRef] = [:], listening = false
 
     /// Returns false when macOS won't give the shortcut out.
-    @discardableResult static func set(_ id: UInt32, _ key: Int, _ modifiers: Int, _ action: @escaping () -> Void) -> Bool {
+    @discardableResult static func set(_ id: UInt32, _ key: Int, _ modifiers: Int, released: (() -> Void)? = nil, _ action: @escaping () -> Void) -> Bool {
         if !listening {
             listening = true
-            var kind = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            let kinds = [kEventHotKeyPressed, kEventHotKeyReleased].map { EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0)) }
             InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
                 var pressed = EventHotKeyID()
                 GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &pressed)
-                let id = pressed.id
-                MainActor.assumeIsolated { HotKeys.actions[id]?() }
+                let id = pressed.id, up = GetEventKind(event) == UInt32(kEventHotKeyReleased)
+                MainActor.assumeIsolated { up ? HotKeys.releases[id]?() : HotKeys.actions[id]?() }
                 return noErr
-            }, 1, &kind, nil, nil)
+            }, kinds.count, kinds, nil, nil)
         }
         clear(id)
         var ref: EventHotKeyRef?
         guard RegisterEventHotKey(UInt32(key), UInt32(modifiers), EventHotKeyID(signature: 0x5249_4447, id: id), GetApplicationEventTarget(), 0, &ref) == noErr else { return false }
         refs[id] = ref
         actions[id] = action
+        releases[id] = released
         return true
     }
 
     static func clear(_ id: UInt32) {
         if let ref = refs.removeValue(forKey: id) { UnregisterEventHotKey(ref) }
         actions[id] = nil
+        releases[id] = nil
     }
 }
 

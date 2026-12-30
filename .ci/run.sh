@@ -41,7 +41,7 @@ printf '{"rate_limits":{"five_hour":{"used_percentage":38,"resets_at":%s},"seven
 for panel in Now Notes Apps Files Timer Day; do start --show $panel; [ $panel = Notes ] && osascript -e 'tell application "System Events" to keystroke "Print two copies"' 2>> "$log" && sleep 1; shot "notch-$panel"; stop "notch $panel"; done
 grep -o "Print two copies" "$support/Ridgeline/notes.json" >> "$log" || echo "the note WAS NOT SAVED" >> "$log"
 start --show clean; osascript -e 'tell application "System Events" to keystroke "asdf"' 2>> "$log"; shot clean; stop clean
-start --show settings --page Notch; shot settings-Notch; stop settings; start --show settings --page Tools; shot settings-Tools; stop settings
+start --show settings --page Notch; shot settings-Notch; stop settings; start --show settings --page Voice; shot settings-Voice; stop settings; start --show settings --page Tools; shot settings-Tools; stop settings
 # a file of each kind, turned into others
 mkdir -p /tmp/files; f=/tmp/files; cp Resources/mountain.jpg $f/photo.jpg; say -o $f/voice.aiff "Hello from Ridgeline"; printf 'name,score\nSam,2\n"Lee, Jo",3\n' > $f/scores.csv; echo "<h1>Round one</h1><p>Some <b>words</b>.</p>" | textutil -stdin -format html -convert docx -output $f/notes.docx
 build/Ridgeline.app/Contents/Helpers/ffmpeg -v error -f lavfi -i testsrc=d=2:s=320x240 -c:v h264_videotoolbox $f/clip.mp4 2>> "$log"

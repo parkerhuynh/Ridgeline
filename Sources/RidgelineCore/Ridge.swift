@@ -26,3 +26,17 @@ public func dayProgress(_ date: Date, from startHour: Int, to endHour: Int, cale
     guard endHour > startHour, hour >= Double(startHour), hour <= Double(endHour) else { return nil }
     return (hour - Double(startHour)) / Double(endHour - startHour)
 }
+
+/// How long the climber takes to reach the tent.
+public enum Pace: String, CaseIterable { case day = "A day", week = "A week", month = "A month" }
+
+/// How far the climber is, 0 to 1: through the hours you're up, today or in every day of the week (from Monday) or month.
+public func climbed(_ date: Date, pace: Pace, from startHour: Int, to endHour: Int, calendar: Calendar = .current) -> Double {
+    let early = calendar.component(.hour, from: date) < startHour
+    let today = dayProgress(date, from: startHour, to: endHour, calendar: calendar) ?? (early ? 0 : 1)
+    switch pace {
+    case .day: return today
+    case .week: return (Double((calendar.component(.weekday, from: date) + 5) % 7) + today) / 7
+    case .month: return (Double(calendar.component(.day, from: date) - 1) + today) / Double(calendar.range(of: .day, in: .month, for: date)?.count ?? 30)
+    }
+}

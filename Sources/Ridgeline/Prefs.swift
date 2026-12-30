@@ -1,4 +1,5 @@
 import AppKit
+import RidgelineCore
 
 /// Every setting, with its starting value. The Settings window and the rest of the app share these names.
 enum Prefs {
@@ -7,7 +8,7 @@ enum Prefs {
     static let start: [String: Any] = [
         "wall": Wall.mountain.rawValue, "sky": followSun, "snow": "When it snows", "rain": "When it rains", "moonPhase": true, "snowAmount": 0.5,
         "aurora": "On the lock screen at night", "stars": true, "moon": true, "mist": true, "city": "",
-        "ridge": true, "ridgeStart": 7, "ridgeEnd": 23, "ridgeEvents": true, "ridgeColor": "#fff1dc", "climber": true, "flag": true,
+        "ridge": true, "ridgeStart": 7, "ridgeEnd": 23, "ridgeEvents": true, "ridgeColor": "#fff1dc", "climber": true, "climbPace": Pace.day.rawValue, "tentFiles": true, "flag": true,
         "clockDesktop": false, "clockBehind": true, "clockSeconds": false, "clock24": false, "clockDate": true,
         "clockFont": "Clean", "clockWeight": "Medium", "clockSize": 290.0, "clockHeight": 207.0, "clockOpacity": 0.86, "clockColor": "#e9eff7",
         "podium": true, "closet": true, "vantage": true, "media": true,
@@ -15,7 +16,8 @@ enum Prefs {
         "dock": true, "dockGrey": false, "dockClear": true, "dockExtras": true, "dockAway": false, "fade": true, "autoUpdate": true, "hideWidgets": true, "keepWindows": false,
         "notch": true, "notchPanels": "Now,Mirror,Notes,Apps,Files", "notchCardA": "Music", "notchCardB": "Claude limits", "notchLeft": "Song", "notchRight": "Claude session",
         "notchOpens": "When I click it", "notchKey": true, "notchWidth": 680.0, "notchColor": "#ffe3b8", "notchFill": "#000000", "notchCorner": 28.0, "notchSongs": false, "notchLyrics": false,
-        "micKey": true, "micLight": true, "installImages": true, "installBins": false, "cleanMinutes": 2.0,
+        "micKey": true, "micLight": true, "installImages": true, "installBins": false, "cleanMinutes": 2.0, "prepMinutes": 8.0,
+        "voice": true, "voiceName": false, "voiceMemo": true, "voiceGoOn": true, "voiceInterrupt": true, "voiceSmart": true, "voiceGeorge": true, "voiceOnly": true, "voiceGmail": true, "voicePlayer": "Spotify",
         "snapKeys": true, "snapDrag": true,
         "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true,
     ]

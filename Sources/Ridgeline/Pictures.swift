@@ -56,6 +56,22 @@ enum Pictures {
         return lit[key]
     }
 
+    private static var sprites: [String: CGImage] = [:]
+
+    /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky.
+    static func sprite(_ name: String, _ sky: Sky, keep: Bool = true) -> CGImage? {
+        let key = "\(name) \(sky)"
+        if let done = sprites[key] { return done }
+        guard let picture = load(name + ".webp") else { return nil }
+        let (gain, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
+        let bright = CIImage(cgImage: picture).applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: gain * r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: gain * b, w: 0),
+        ])
+        guard let made = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent) else { return picture }
+        if keep { sprites[key] = made }
+        return made
+    }
+
     /// Curtains of light, small on purpose: stretching the picture is what makes them soft.
     static let aurora: CGImage? = {
         let (width, height) = (240, 100)

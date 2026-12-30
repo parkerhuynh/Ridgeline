@@ -12,6 +12,7 @@ import SwiftUI
         var length = 0.0
         var playing = true
     }
+    private(set) var id: String?, changed = Date.distantPast // Spotify's name for the song, and when it last said something
     @Published private(set) var track: Track?
     @Published private(set) var art: NSImage?
     @Published private(set) var lyrics: [(at: Double, words: String)] = []
@@ -45,6 +46,7 @@ import SwiftUI
         let carried = track?.title == title ? played() : 0
         position = place ?? carried
         since = Date()
+        (id, changed) = (note.userInfo?["Track ID"] as? String, since)
         track = next
     }
 

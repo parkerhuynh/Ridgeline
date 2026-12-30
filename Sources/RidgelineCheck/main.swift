@@ -27,6 +27,11 @@ check(ridgeHeights.count == 181 && ridgeY(4) == (ridgeHeights[0] + ridgeHeights[
 check(dayProgress(at(29, 15), from: 7, to: 23, calendar: calendar) == 0.5, "middle of the day")
 check(dayProgress(at(29, 6), from: 7, to: 23, calendar: calendar) == nil, "before the day starts")
 
+func climb(_ day: Int, _ hour: Int, _ pace: Pace) -> Double { climbed(at(day, hour), pace: pace, from: 7, to: 23, calendar: calendar) }
+check(climb(29, 15, .day) == 0.5 && climb(29, 5, .day) == 0 && climb(29, 23, .day) == 1, "climbing in a day")
+check(climb(28, 7, .week) == 0 && climb(29, 15, .week) == 1.5 / 7 && climb(27, 23, .week) == 1, "climbing in a week, from Monday") // the 28th is a Monday
+check(climb(1, 6, .month) == 0 && climb(31, 23, .month) == 1, "climbing in a month")
+
 let area = CGRect(x: 100, y: 25, width: 1500, height: 900), loose = CGRect(x: 300, y: 200, width: 600, height: 400) // a screen beside another, under a menu bar
 func snapped(_ snap: Snap, _ step: Int = 0) -> [CGFloat] { snap.frame(for: loose, in: area, step: step).map { [$0.minX, $0.minY, $0.width, $0.height] } ?? [] }
 check(snapped(.leftHalf) == [100, 25, 750, 900] && snapped(.leftHalf, 1) == [100, 25, 1000, 900] && snapped(.leftHalf, 2) == [100, 25, 500, 900] && snapped(.leftHalf, 3) == snapped(.leftHalf), "left half, and repeats")

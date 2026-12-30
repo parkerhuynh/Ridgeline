@@ -5,9 +5,10 @@ import RidgelineCore
 import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
+import VantageCore
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper(), clean = Clean()
+    private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
     private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
     private var dockLook: [Bool] = [], keysOn: Set<UInt32> = []
@@ -20,11 +21,15 @@ import UniformTypeIdentifiers
         Prefs.store.register(defaults: Prefs.start)
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
         panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
-                  "wave": desktopPanel(WaveWidget(media: media)), "focus": desktopPanel(FocusWidget(model: model))]
+                  "wave": desktopPanel(WaveWidget(media: media, voice: voice)), "focus": desktopPanel(FocusWidget(model: model))]
         panels["focus"]?.ignoresMouseEvents = true
         dock = Dock()
         launcher = Launcher()
-        notch = Notch(model: model, media: media)
+        notch = Notch(model: model, media: media, voice: voice)
+        addVoice()
+        campsite.files = { [weak self] in self?.notch.files ?? [] }
+        campsite.hold = { [weak self] in self?.notch.hold($0); self?.notch.say($0.count == 1 ? "\($0[0].lastPathComponent) is in the tent" : "\($0.count) files are in the tent") }
+        campsite.open = { [weak self] in self?.notch.show(.files) }
         installer = Installer { [weak self] in self?.notch.say($0, $1, $2) }
         addStatusItem()
         addEditMenu()
@@ -56,6 +61,7 @@ import UniformTypeIdentifiers
             case "settings": openSettings()
             case "launcher": openLauncher()
             case "clean": cleanKeys()
+            case "zoom": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
             case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
             case let name: if let panel = Notch.Panel(rawValue: name) { notch.show(panel) }
             }
@@ -117,10 +123,10 @@ import UniformTypeIdentifiers
         }
         guard Prefs.on("ridge") else { return nil }
         let from = Int(Prefs.number("ridgeStart")), to = Int(Prefs.number("ridgeEnd"))
-        let early = Calendar.current.component(.hour, from: Date()) < from
         var goal: String?
         if Prefs.on("flag"), let p = model.podium, p.goal > 0, p.hours >= p.goal { goal = "\(p.goal.formatted()) hours" }
-        return RidgeLine(done: dayProgress(Date(), from: from, to: to) ?? (early ? 0 : 1), marks: model.events, color: Prefs.text("ridgeColor"),
+        let pace = Prefs.on("climber") ? Pace(rawValue: Prefs.text("climbPace")) ?? .day : .day
+        return RidgeLine(done: climbed(Date(), pace: pace, from: from, to: to), marks: pace == .day ? model.events : [], color: Prefs.text("ridgeColor"), // events belong to today's hours
                          climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, flag: goal)
     }
 
@@ -134,6 +140,9 @@ import UniformTypeIdentifiers
         installer.match(folder: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
         key(2, kVK_ANSI_N, Prefs.on("notch") && Prefs.on("notchKey")) { [weak self] in self?.notch.toggle() }
         key(3, kVK_ANSI_M, Prefs.on("micKey")) { [weak self] in self?.notch.flipMic() }
+        key(4, kVK_ANSI_A, Prefs.on("voice")) { [weak self] in self?.voice.assistant.wake() }
+        key(5, kVK_ANSI_R, Prefs.on("voiceMemo"), released: { [weak self] in self?.voice.releaseMemo() }) { [weak self] in self?.voice.holdMemo() }
+        voice.match(quietly: testing)
         let desktop = scenery(locked: false), still = isStill, line = ridge
         for wall in walls {
             wall.setFade(Prefs.on("fade"))
@@ -142,6 +151,7 @@ import UniformTypeIdentifiers
             wall.stage.setRidge(line)
             wall.stage.setPaused(still || !wall.occlusionState.contains(.visible))
         }
+        campsite.match(walls.first, on: desktop.wall == .mountain && line?.climber == true)
         if away.isShown {
             let locked = scenery(locked: true)
             for stage in away.stages {
@@ -167,9 +177,55 @@ import UniformTypeIdentifiers
     }
 
     /// A Control Option shortcut that follows its setting.
-    private func key(_ id: UInt32, _ code: Int, _ on: Bool, _ action: @escaping () -> Void) {
+    private func key(_ id: UInt32, _ code: Int, _ on: Bool, released: (() -> Void)? = nil, _ action: @escaping () -> Void) {
         guard on != keysOn.contains(id) else { return }
-        if on { keysOn.insert(id); HotKeys.set(id, code, controlKey | optionKey, action) } else { keysOn.remove(id); HotKeys.clear(id) }
+        if on { keysOn.insert(id); HotKeys.set(id, code, controlKey | optionKey, released: released, action) } else { keysOn.remove(id); HotKeys.clear(id) }
+    }
+
+    // MARK: Voice
+
+    /// What the assistant asks Ridgeline to do, or to tell it.
+    private func addVoice() {
+        voice.changed = { [weak self] in MainActor.assumeIsolated { self?.notch.heard() } }
+        voice.remind = { [weak self] note in MainActor.assumeIsolated { self?.notch.say(note.title, note.actionName, note.action) } }
+        voice.trouble = { [weak self] words in MainActor.assumeIsolated { self?.notch.say(words) } }
+        voice.playing = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let media = self?.media, let track = media.track, track.player != nil else { return nil }
+                return Voice.Playing(title: track.title, artist: track.artist, id: media.id, playing: track.playing, changed: media.changed)
+            }
+        }
+        voice.house = { [weak self] order in MainActor.assumeIsolated { self?.answer(order) ?? .no } }
+    }
+
+    private func answer(_ order: Order) -> Voice.Answer {
+        func power() -> String { Battery.now.map { "Battery is at \($0.percent) percent\($0.charging ? " and charging" : $0.plugged ? " and plugged in" : "")." } ?? "This Mac doesn't have a battery." }
+        switch order {
+        case .launcher: openLauncher(); return .done("Type an app's name")
+        case .battery: return .say(power())
+        case .cpu:
+            let memory = MacLoad.memory
+            return .say("The processor is at \(Int(MacLoad.processor * 100)) percent and memory at \(Int(memory.used / memory.all * 100)). \(power())")
+        case .nextEvent:
+            guard let next = model.coming.first else { return .say("Nothing else today.") }
+            return .say("\(next.title), at \(next.date.formatted(date: .omitted, time: .shortened)).")
+        case .weather:
+            guard let weather = model.weather, let low = weather.lows.first, let high = weather.highs.first else { return .say("I don't know where you are yet. Set your city in Ridgeline's Sky settings.") }
+            let shown = [low, high].map { Int((model.celsius ? ($0 - 32) / 1.8 : $0).rounded()) }
+            let sky = isSnow(weather.code) ? "Snow" : rain(weather.code).thunder ? "Thunderstorms" : rain(weather.code).falling ? "Rain" : weather.code == 0 ? "Clear skies" : "Some cloud"
+            return .say("\(sky). It feels like \(shown[0]) to \(shown[1]) degrees today.")
+        case .nowPlaying:
+            guard let track = media.track else { return .say("Nothing is playing.") }
+            return .say(track.artist.isEmpty ? track.title : "\(track.title), by \(track.artist).")
+        case .debate(let on): on ? notch.show(.timer) : notch.close(); return .done(nil)
+        case .speech(let seconds):
+            notch.startTimer(Double(seconds))
+            return .done("Clock running")
+        case .pauseClock: notch.pauseTimer(); return .done("Clock stopped")
+        case .prep: notch.startTimer(Prefs.number("prepMinutes") * 60); return .done("Prep running")
+        case .clearNotices: notch.hush(); return .done(nil)
+        default: return .no
+        }
     }
 
     private func show(_ name: String, _ on: Bool) {
@@ -291,7 +347,7 @@ import UniformTypeIdentifiers
     @objc private func openSettings() {
         if settings == nil {
             let named = CommandLine.arguments.firstIndex(of: "--page").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
-            let view = SettingsView(page: named.flatMap(SettingsPage.init) ?? .sky, updater: updater, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
+            let view = SettingsView(page: named.flatMap(SettingsPage.init) ?? .sky, updater: updater, voice: voice, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
                                     restart: { [weak self] in self?.restartToUpdate() },
                                     choosePhoto: { [weak self] in self?.choosePhoto() }, showLock: { [weak self] in self?.showAway() })
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))

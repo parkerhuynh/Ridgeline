@@ -2,7 +2,7 @@ import RidgelineCore
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable {
-    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", notch = "Notch", windows = "Windows", tools = "Tools", updates = "Updates"
+    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", notch = "Notch", voice = "Voice", windows = "Windows", tools = "Tools", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -14,6 +14,7 @@ enum SettingsPage: String, CaseIterable {
         case .focus: "timer"
         case .dock: "dock.rectangle"
         case .notch: "rectangle.topthird.inset.filled"
+        case .voice: "waveform"
         case .windows: "macwindow"
         case .tools: "wrench.and.screwdriver"
         case .updates: "arrow.down.circle"
@@ -29,18 +30,19 @@ enum SettingsPage: String, CaseIterable {
         case .focus: "What happens while Podium's timer runs"
         case .dock: "The bottom and top of the screen"
         case .windows: "Put windows side by side, with the same shortcuts as Rectangle"
+        case .voice: "Vantage's voice and assistant, without opening Vantage"
         case .notch: "What it holds, what it shows and how it looks"
         case .tools: "Small jobs Ridgeline does for you"
         case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { ![.widgets, .dock, .notch, .windows, .tools, .updates].contains(self) }
+    var hasPicture: Bool { ![.widgets, .dock, .notch, .voice, .windows, .tools, .updates].contains(self) }
 }
 
 struct SettingsView: View {
     static let size = NSSize(width: 880, height: 640)
     @State var page: SettingsPage
-    let updater: Updater
+    let updater: Updater, voice: Voice
     let look: (SettingsPage) -> (Scenery, RidgeLine?)
     let restart: () -> Void, choosePhoto: () -> Void, showLock: () -> Void
     @State private var changes = 0
@@ -69,6 +71,7 @@ struct SettingsView: View {
                     case .focus: FocusPage()
                     case .dock: DockPage()
                     case .notch: NotchPage()
+                    case .voice: VoicePage(voice: voice, assistant: voice.assistant, natural: voice.assistant.natural, id: voice.assistant.voiceID)
                     case .windows: WindowsPage()
                     case .tools: ToolsPage()
                     case .updates: UpdatesPage(updater: updater, restart: restart)
@@ -312,7 +315,9 @@ private struct RidgePage: View {
         Card {
             Switch("Show the day on the ridge", "ridge")
             Switch("Show events", "ridgeEvents", "From the Mac's Calendar app and Podium's timed tasks.")
-            Switch("A climber instead of a dot", "climber", "With a headlamp after dark, and a tent where the day ends.")
+            Switch("A climber instead of a dot", "climber", "With a headlamp after dark, and a tent where the day ends. Click the climber for a closer look.")
+            Choice("Reaches the tent in", "climbPace", Pace.allCases.map(\.rawValue))
+            Switch("Drop files on the tent", "tentFiles", "It holds on to them. Click the tent to get them back, or find them in the notch.")
             Switch("Flag on the summit", "flag", "Goes up when you reach Podium's weekly debate hours.")
             Shade("Color", "ridgeColor", ["#fff1dc", "#cfe3ff", "#ffc9c2", "#b9f0d6"])
         }
@@ -364,8 +369,8 @@ private struct WidgetsPage: View {
         Card(title: "Ridgeline's") {
             Switch("Podium", "podium", "Days to your next tournament, debate hours and today's tasks")
             Switch("Closet", "closet", "An outfit for the weather")
-            Switch("Vantage", "vantage", "Whether it's listening")
-            Switch("Now playing", "media", "Takes the place of Vantage's wave while something is on")
+            Switch("Voice", "vantage", "Whether it's listening. Click it to talk.")
+            Switch("Now playing", "media", "Takes the place of the voice's wave while something is on")
         }
         Card(title: "Apple's") {
             Switch("Hide Apple's desktop widgets", "hideWidgets", "They aren't deleted, and come back when you turn this off or quit.")
@@ -402,6 +407,72 @@ private struct DockPage: View {
         }
         Card(title: "Top bar") {
             Switch("Darken the sky behind the menu bar", "fade")
+        }
+    }
+}
+
+private struct VoicePage: View {
+    @ObservedObject var voice: Voice
+    @ObservedObject var assistant: Assistant
+    @ObservedObject var natural: NaturalVoice
+    @ObservedObject var id: VoiceID
+    @ObservedObject private var online = Online.shared
+    @AppStorage("voice") private var on = true
+    @AppStorage("voiceName") private var byName = false
+
+    var body: some View {
+        Card {
+            if Voice.vantageIsOpen { Line(name: "Vantage is open too", note: "Quit it, so only one of them answers. Ridgeline waits for “Hey Vantage” once it's closed.") { EmptyView() } }
+            Switch("Ask and command", "voice", "Control Option A, then talk. The answer shows in the notch.")
+            if on {
+                Switch("“Hey Vantage”", "voiceName", "Keeps the microphone on to hear its name. Nothing is kept, and it never leaves this Mac.")
+                Switch("Let me interrupt answers", "voiceInterrupt")
+                Switch("Keep listening after an answer", "voiceGoOn")
+                Line(name: "Try it") { Button(assistant.state == .listening ? "Listening" : "Talk") { assistant.wake() } }
+            }
+            Switch("Hold a key to write a note", "voiceMemo", "Control Option R. Hold it, talk, let go. The words land in the notch's notes.")
+        }
+        if on {
+            Card(title: "Its voice") {
+                Line(name: "George", note: natural.problem ?? (natural.installed ? "A natural British voice" : "A natural British voice. Downloads once, 112 MB, then works offline.")) {
+                    if natural.installed { Toggle("George", isOn: Binding { Prefs.on("voiceGeorge") } set: { Prefs.store.set($0, forKey: "voiceGeorge"); voice.objectWillChange.send() }).toggleStyle(.switch).labelsHidden() }
+                    else if let part = natural.progress { ProgressView(value: part).frame(width: 120) } else { Button("Download") { Task { await natural.install() } } }
+                }
+            }
+            Card(title: "Your voice") {
+                if let at = id.reading {
+                    Line(name: "Read this aloud", note: VoiceID.sentences[at]) { Button(id.checking ? "Checking" : "Done Reading") { id.next() }.disabled(id.checking); Button("Cancel") { id.cancel() } }
+                } else {
+                    Line(name: "Only listen to me", note: id.problem ?? (voice.voicePrint == nil ? "Read three sentences so it ignores other people and the TV. Downloads \(VoiceID.installed ? "nothing" : VoiceID.size)." : "It knows your voice. A similar voice can still get through.")) {
+                        if let part = id.progress { ProgressView(value: part).frame(width: 120) } else {
+                            Button(voice.voicePrint == nil ? "Teach It" : "Teach Again") { Task { await id.learn() } }
+                            if voice.voicePrint != nil { Button("Forget") { voice.voicePrint = nil } }
+                        }
+                    }
+                }
+                if voice.voicePrint != nil { Switch("Use it", "voiceOnly") }
+            }
+            Card(title: "Thinking") {
+                Switch("Apple's model on this Mac", "voiceSmart", "For anything beyond simple commands. Needs macOS 26 and Apple Intelligence.")
+                Line(name: "Bigger model for hard questions", note: online.status ?? "Your own OpenRouter key. Only hard questions and the talk around them are sent.") {
+                    if online.ready() {
+                        Toggle("Bigger model", isOn: $online.on).toggleStyle(.switch).labelsHidden()
+                        Button("Remove Key") { online.remove() }
+                    } else {
+                        SecureField("Key", text: $online.typed, prompt: Text("Key")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 150)
+                        Button("Save") { Task { await online.save() } }
+                    }
+                }
+            }
+            Card(title: "Songs and email") {
+                Choice("Play songs in", "voicePlayer", ["Spotify", "Music"])
+                Switch("Open Gmail for email", "voiceGmail", "Off, it opens your Mac's mail app.")
+            }
+            Card(title: "What it remembers") {
+                Line(name: voice.notebook.isEmpty ? "Nothing yet" : voice.notebook.facts.suffix(6).joined(separator: "\n"), note: "Say “remember that…”, or “when I say movie time, open Netflix and volume 40”.") {
+                    if !voice.notebook.isEmpty { Button("Forget Everything") { _ = voice.notebook.forget("everything") } }
+                }
+            }
         }
     }
 }

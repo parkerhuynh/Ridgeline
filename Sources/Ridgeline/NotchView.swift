@@ -7,6 +7,7 @@ struct NotchView: View {
     @ObservedObject var model: Model
     @ObservedObject var media: Media
     @ObservedObject var mic: Mic
+    @ObservedObject var voice: Voice
     @AppStorage("notchColor") private var color = "#ffe3b8"
     @AppStorage("notchFill") private var fill = "#000000"
     @AppStorage("notchCorner") private var corner = 28.0
@@ -15,12 +16,19 @@ struct NotchView: View {
     private var tint: Color { Color(nsColor: NSColor(hex: color)) }
 
     var body: some View {
-        let size = notch.size, round = notch.open == nil ? min(notch.notice == nil ? 11 : 20, corner) : corner
+        let size = notch.size, round = notch.open == nil ? min(voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
         VStack(spacing: 0) {
             Color.clear.frame(height: notch.cutout.height).overlay { top }
             if let open = notch.open {
                 panel(open).padding(EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .transition(.opacity.combined(with: .offset(y: -8)))
+            } else if voice.isActive {
+                HStack(spacing: 16) {
+                    Beat(color: voice.isHearing ? tint : quiet).id(voice.isHearing).accessibilityLabel(voice.isHearing ? "Listening" : "Answering")
+                    Text(voice.words).font(.system(size: 14, weight: .medium)).lineSpacing(3).lineLimit(4).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading)
+                    Button { voice.stop() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(quiet).frame(width: 30, height: 30).contentShape(Rectangle()) }.accessibilityLabel("Stop")
+                }
+                .padding(.leading, 24).padding(.trailing, 14).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
             } else if let notice = notch.notice {
                 HStack(spacing: 14) {
                     Text(notice.words).fontWeight(.medium).lineLimit(1)
@@ -38,7 +46,7 @@ struct NotchView: View {
         .clipShape(Rectangle().inset(by: notch.open == nil ? 0 : -40))
         .overlay { if targeted { UnevenRoundedRectangle(bottomLeadingRadius: round, bottomTrailingRadius: round, style: .continuous).strokeBorder(tint, lineWidth: 2) } }
         .contentShape(Rectangle())
-        .onTapGesture { if notch.open == nil { notch.toggle() } }
+        .onTapGesture { if notch.open == nil, !voice.isActive { notch.toggle() } }
         .dropDestination(for: URL.self) { urls, _ in notch.hold(urls); notch.show(.files); return true } isTargeted: { targeted = $0 }
         .whileHovered { over = $0; notch.hovered($0) }
         .onExitCommand { notch.close() }
@@ -371,6 +379,18 @@ enum Notes {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         return (try? JSONEncoder().encode(pages).write(to: file, options: .atomic)) != nil
     }
+    static let written = Notification.Name("RidgelineNoteWritten")
+    private static func change(_ edit: (inout String) -> Void) {
+        var pages = read()
+        guard !pages.isEmpty else { return }
+        edit(&pages[0].text)
+        if save(pages) { NotificationCenter.default.post(name: written, object: nil) }
+    }
+    /// Adds to the end of the first page.
+    static func add(_ words: String) { change { $0 += words } }
+    static func takeBack() { change { if !$0.isEmpty { $0.removeLast() } } }
+    /// Starts a spoken note on a line of its own.
+    static var opener: String? { read().first.flatMap { $0.text.isEmpty || $0.text.hasSuffix("\n") ? nil : "\n" } }
 }
 
 private struct NotesPanel: View {
@@ -408,6 +428,7 @@ private struct NotesPanel: View {
             .disabled(pages[at].text.isEmpty && pages.count == 1)
         }
         .onAppear { typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: Notes.written)) { _ in pages = Notes.read() }
     }
 
     private func save() { said = Notes.save(pages) ? "Saved" : "Couldn't save" }
@@ -444,7 +465,7 @@ private struct AppsPanel: View {
             row("Closet", model.outfit?.pieces.map(\.name).joined(separator: ", ") ?? "Add clothes for an outfit") {
                 if model.outfit != nil { Button("Another") { model.anotherOutfit() }.buttonStyle(Pill()) }
             }
-            row("Vantage", Vantage.state.words) { EmptyView() }
+            row("Vantage", notch.voice.wakeWord ? "Say “Hey Vantage”, or press ⌃⌥A" : "Press ⌃⌥A and ask") { Button("Talk") { notch.voice.assistant.wake() }.buttonStyle(Pill()) }
             row("Claude", notch.limits?.session.map { "\(Int($0.used(at: Date()).rounded()))% of this session used" } ?? "Ask about anything") { EmptyView() }
         }
     }
