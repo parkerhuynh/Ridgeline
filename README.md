@@ -19,7 +19,11 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **The mountain:** the Southern Alps, Fuji, the Matterhorn or Half Dome. Now and then an eagle glides past or a goat crosses the ridge.
 - **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
 - **Your tasks:** a shooting star follows each one you finish in Podium.
-- **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and fireworks over the peak on New Year's Eve.
+- **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and the mountain dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween.
+- **More in the notch:** updates for your other apps, translation, scores, a Wi-Fi doctor, sending things to your phone, answering messages, and one line before it rains. Drag a file up to keep, convert or AirDrop it.
+- **Emoji and symbols:** Control Command Space, in place of Apple's.
+- **Folders at the edge:** rest the pointer at the middle of the left edge.
+- **Apps:** what opens with your Mac, smart sleep for ones you aren't using, and an uninstaller that finds what's left behind.
 - **Files on the tent:** drop files there and they wait, on the tent and in the notch, until you want them.
 - **Podium:** days to your next tournament, debate hours this week and today's tasks. While Podium's timer runs, the sky takes on its focus colors, the widgets step aside and the ridge fills as you work.
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
@@ -55,6 +59,8 @@ Hold Control and Option, then press:
 | P | Control panel |
 | H | Mac health |
 | B | Notifications |
+| T | Translate what's selected |
+| C | Quick capture, onto your calendar or into notes |
 | M | Mute the microphone |
 | Arrows, letters | Windows, listed in Settings > Windows |
 | Nothing else, for a moment | Tool wheel. Point and let go. |

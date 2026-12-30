@@ -238,8 +238,10 @@ final class Campfire {
 final class CloseUp {
     let layer = CALayer()
 
-    init(sky: Sky, wet: Bool, lit: Bool, home: Bool, still: Bool) {
+    init(sky: Sky, wet: Bool, lit: Bool, home: Bool, flag: Bool, still: Bool) {
         self.sky = sky
+        // A flag once the goal is reached, and a look up at a shooting star after dark.
+        turns = [.wave, .drink, .rest] + (flag ? [.flag, .rest] : []) + (lit ? [.star, .rest] : [])
         layer.masksToBounds = true
         layer.isGeometryFlipped = true
         layer.backgroundColor = .black
@@ -263,12 +265,24 @@ final class CloseUp {
         fire.layer.position = CGPoint(x: 740, y: 744)
         fire.burn(!still)
         layer.addSublayer(fire.layer)
-        guard !home else { return }
+        guard !home || !still else { return }
 
         // In from the left, then a wave, a drink and a rest on a rock, over and over.
         let area = Camp.Clip.area, body = add(nil, CGRect(x: 0, y: 0, width: area.width * Self.meter, height: area.height * Self.meter))
         body.anchorPoint = CGPoint(x: -area.minX / area.width, y: area.maxY / area.height)
         body.position = Self.stop
+        if home { // the day is over: down on hands and knees, and into the tent
+            play(.crawl, .infinity, on: body)
+            let go = CABasicAnimation(keyPath: "position"), fade = CABasicAnimation(keyPath: "opacity"), both = CAAnimationGroup()
+            (go.fromValue, go.toValue, go.duration) = (CGPoint(x: 800, y: 752), CGPoint(x: 925, y: 738), 4.2)
+            (fade.fromValue, fade.toValue, fade.beginTime, fade.duration) = (1, 0, 3, 1.2)
+            both.animations = [go, fade]
+            both.duration = 4.2
+            body.opacity = 0
+            body.add(both, forKey: "in")
+            then(4.2) { [weak body] in body?.removeFromSuperlayer() }
+            return
+        }
         self.body = body
         guard !still else {
             let last: Camp.Clip = wet ? .storm : .rest
@@ -288,26 +302,33 @@ final class CloseUp {
     private static let meter = 160.0, stop = CGPoint(x: 470, y: 744)
     /// Where the climber stands, for clicking.
     static let climber = CGRect(x: stop.x - 130, y: stop.y - 330, width: 260, height: 350)
-    private let sky: Sky
+    private let sky: Sky, turns: [Camp.Clip]
+    private var turn = 0
     private var body: CALayer?, now: Camp.Clip?, move = 0
 
     /// Answers a click. False when there's nobody to wave.
     func greet() -> Bool {
         guard let now else { return body != nil } // still walking in, or keeping still
-        live(now == .wave ? .drink : .wave)
+        turn = now == .wave ? 1 : 0
+        live(turns[turn])
         return true
     }
 
     private func live(_ clip: Camp.Clip) {
-        let times = [.wave: 3, .rest: 3][clip] ?? 1
+        let times = [.wave: 3, .rest: 3, .flag: 2][clip] ?? 1
         now = clip
         move += 1
         let mine = move
         play(clip, Float(times))
-        then(clip.seconds * Double(times)) { [weak self] in if self?.move == mine { self?.live(clip == .wave ? .drink : clip == .drink ? .rest : .wave) } }
+        then(clip.seconds * Double(times)) { [weak self] in if self?.move == mine { self?.next() } }
+    }
+    private func next() {
+        turn = (turn + 1) % turns.count
+        live(turns[turn])
     }
     private func film(_ clip: Camp.Clip) -> CGImage? { Pictures.sprite("close-\(clip)", sky, keep: false) }
-    private func play(_ clip: Camp.Clip, _ times: Float) {
+    private func play(_ clip: Camp.Clip, _ times: Float, on part: CALayer? = nil) {
+        let body = part ?? body
         let shots = (0..<clip.frames).map { NSValue(rect: clip.shot($0, close: true)) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)

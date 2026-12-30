@@ -1,30 +1,29 @@
-Everything you noticed in 0.4.0, fixed.
+The picks that got left behind, and the new ones.
 
-**The dock**
-- Fast again. It used to redraw every icon while you pointed at it, and it stopped to make new ones each time an app opened.
-- See-through icons: your real apps, as clear glass instead of colored tiles. Settings > Dock has the full color ones.
-- Drag an icon to move it. The dock remembers.
+**New in the notch**
+- **Updates** for your other apps, and one line when some are out. Most go in with one press.
+- **Translate**, on this Mac. Control Option T with something selected.
+- **Scores** for the teams you type in Settings > Notch.
+- **Wi-Fi doctor** checks the signal, router, internet and names, says what's wrong and offers the fix.
+- **Phone** sends the page you're on, what you copied, a note or files over AirDrop.
+- Drag a file up and choose: keep or convert it, or AirDrop it.
+- Answer a message without leaving what you're doing.
+- **Quick capture**, Control Option C. "Essay outline Friday 4pm" goes on your calendar, anything else into your notes.
+- Send one line of a note to Claude, or copy it and open Podium.
+- Beside the camera: weather, a live score, processor, memory or network speed.
+- One line before it rains.
 
-**The notch**
-- The notch itself grows when you click it.
-- Volume and brightness are one upright bar inside it, only while you press the keys.
-- No mark for the microphone.
+**New on the Mac**
+- Emoji and symbols on Control Command Space, in place of Apple's, with search and favorites.
+- Your folders slide in from the left edge.
+- What opens with your Mac, with a switch for each.
+- Smart sleep slows apps you haven't used for a while. Nothing is closed, so unsaved work is safe.
+- Uninstall an app with what it left behind, all to the Trash.
+- Snippets, sums and units in search, a sound output picker, saved menu bar setups, and in Settings > Tools: empty the clipboard, flip the mouse wheel, quit an app with its last window.
+- PowerPoint, Keynote, Pages, Numbers, Excel, ebooks and fonts convert too. Some need Apple's free apps.
 
 **The mountain**
-- A campfire burns in front of the tent, on the ridge and up close.
-- The climber moves and answers when you click, on battery and with Reduce Motion too. Zoomed in, the widgets, folders and dock step aside.
-- Morning fog lasts for the first 15 minutes you use the Mac each day.
-- Fireworks over the peak on New Year's Eve.
+- Dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween. Each has a switch in Settings > Sky.
+- The climber's jacket, trousers and flag are now real cloth, simulated as it moves, and it plants the flag, looks up at shooting stars and shelters up close too.
 
-**The menu bar**
-- The time is at the far right. Click it for Ridgeline's notifications, with the calendar in the same panel.
-
-**Permissions**
-- Ridgeline opens each settings page for you and shows what to switch on, when you install it and whenever a new one is needed.
-- This download is signed with Ridgeline's own certificate. macOS asks once more now, then remembers your answers for later updates.
-- Weather and sunset follow where your Mac is, if you allow it.
-
-**Vantage**
-- Answers only your voice, once you've taught it in Settings > Voice.
-
-Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.
+Ridgeline 0.4.1 updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.

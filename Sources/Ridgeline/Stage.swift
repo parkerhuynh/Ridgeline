@@ -758,7 +758,7 @@ final class Stage {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if on {
-            let next = CloseUp(sky: shown.focus ? .night : shown.sky, wet: shown.rain > 0 || shown.snow > 0, lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, still: !moving)
+            let next = CloseUp(sky: shown.focus ? .night : shown.sky, wet: shown.rain > 0 || shown.snow > 0, lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, flag: line?.flag != nil, still: !moving)
             near = next
             next.layer.add(fade, forKey: "fade")
             world.superlayer?.insertSublayer(next.layer, above: world)
