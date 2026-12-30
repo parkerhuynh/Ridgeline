@@ -66,7 +66,7 @@ func icon(_ tile: [UInt8]) -> [UInt8] {
 var dark = icon([48, 50, 54, 255]), blue = icon([20, 90, 230, 255]), whole = [UInt8](repeating: 255, count: 64 * 64 * 4)
 for i in 0..<64 * 64 where blue[i * 4] == 20 { blue[i * 4 + 1] = UInt8(60 + i / 64) } // a tile that gets lighter toward the bottom
 makeGlass(&dark, side: 64); makeGlass(&blue, side: 64); makeGlass(&whole, side: 64)
-for one in [dark, blue] { check(one[(32 * 64 + 32) * 4 + 3] > 240 && one[(32 * 64 + 50) * 4 + 3] == 0 && one[(50 * 64 + 32) * 4 + 3] == 0 && one[3] == 0, "only the picture is left") }
+for one in [dark, blue] { check(one[(32 * 64 + 32) * 4 + 3] > 100 && one[(32 * 64 + 32) * 4 + 3] < 200 && one[(32 * 64 + 23) * 4 + 3] > 200 && one[(32 * 64 + 50) * 4 + 3] == 0 && one[(50 * 64 + 32) * 4 + 3] == 0 && one[3] == 0, "only the picture is left") }
 check(whole[(32 * 64 + 32) * 4 + 3] > 40, "an icon that is all picture stays")
 let small = iconFit(dark, side: 64)!, big = iconFit(whole, side: 64)!
 check(abs(small.box.width * small.scale - big.box.width * big.scale) < 1.5, "icons look the same size")

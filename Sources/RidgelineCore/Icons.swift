@@ -14,6 +14,23 @@ public func makeGlass(_ pixels: inout [UInt8], side: Int) {
         pixels[i * 4 + 3] = UInt8(255 * alpha)
     }
 
+    /// Glass you can see through, with a bright line where a shape ends.
+    func glaze(_ shape: [Double], _ depth: [Double]) {
+        let r = max(side / 29, 1), size = Double((2 * r + 1) * (2 * r + 1))
+        var sums = [Double](repeating: 0, count: (side + 1) * (side + 1))
+        for y in 0..<side { for x in 0..<side {
+            let above = y * (side + 1) + x, here = above + side + 1
+            sums[here + 1] = shape[y * side + x] + sums[above + 1] + sums[here] - sums[above]
+        } }
+        for y in 0..<side { for x in 0..<side {
+            let i = y * side + x, a = max(x - r, 0), b = min(x + r + 1, side), top = max(y - r, 0), end = min(y + r + 1, side)
+            let first = top * (side + 1), last = end * (side + 1)
+            let near = (sums[last + b] - sums[first + b] - sums[last + a] + sums[first + a]) / size
+            let line = shape[i] > 0.25 ? min(max((shape[i] - near) * 2.2, 0), 1) : 0, light = 168 + 87 * depth[i]
+            paint(i, light + (255 - light) * line, min(shape[i] * (0.35 + 0.25 * depth[i]) + line * 0.5, 1))
+        } }
+    }
+
     // Just inside the tile's edge there is almost never any picture, so that's where its color is read. It can fade from one side to the other.
     let rim = (0..<count).filter { 0.66...0.75 ~= out($0) }, solid = rim.filter { pixels[$0 * 4 + 3] > 200 }
     var tile = [[Double]](repeating: [0, 0, 0], count: 3), plain = solid
@@ -33,11 +50,14 @@ public func makeGlass(_ pixels: inout [UInt8], side: Int) {
     let inside = (0..<count).filter { out($0) < 0.77 }, reach = inside.map(far).sorted(), strong = max(reach[reach.count * 97 / 100], 30)
     if plain.count * 2 > rim.count, reach.filter({ $0 > strong * 0.4 }).count * 60 > inside.count {
         // A picture that runs off the tile's edge, like a page or a face, needs a hint of the tile to make sense.
-        let page = solid.filter { far($0) > strong * 0.4 }.count * 12 > solid.count ? 0.2 : 0
+        let page = solid.filter { far($0) > strong * 0.4 }.count * 12 > solid.count ? 0.3 : 0
+        var shape = [Double](repeating: 0, count: count), depth = shape
         for i in 0..<count {
-            let d = far(i), edge = min(max((0.785 - out(i)) / 0.025, 0), 1) * pow(Double(pixels[i * 4 + 3]) / 255, 4), alpha = edge == 0 ? 0 : (page + (1 - page) * smooth((d - 9) / (strong * 0.42))) * edge
-            paint(i, 168 + 87 * min(d / strong, 1), alpha)
+            let d = far(i), edge = min(max((0.785 - out(i)) / 0.025, 0), 1) * pow(Double(pixels[i * 4 + 3]) / 255, 4)
+            shape[i] = edge == 0 ? 0 : (page + (1 - page) * smooth((d - 9) / (strong * 0.42))) * edge
+            depth[i] = min(d / strong, 1)
         }
+        glaze(shape, depth)
         return
     }
     // No tile to take away: the whole icon becomes glass, clearer where it's dark.
@@ -45,10 +65,13 @@ public func makeGlass(_ pixels: inout [UInt8], side: Int) {
     let seen = (0..<count).filter { pixels[$0 * 4 + 3] > 128 }.map(light).sorted()
     guard !seen.isEmpty else { return }
     let low = seen[seen.count / 50], high = max(seen[seen.count * 49 / 50], low + 40)
+    var shape = [Double](repeating: 0, count: count), depth = shape
     for i in 0..<count where pixels[i * 4 + 3] > 0 {
         let t = min(max((light(i) - low) / (high - low), 0), 1)
-        paint(i, 130 + 125 * t, (0.34 + 0.62 * t) * Double(pixels[i * 4 + 3]) / 255)
+        shape[i] = (0.5 + 0.5 * t) * Double(pixels[i * 4 + 3]) / 255
+        depth[i] = t
     }
+    glaze(shape, depth)
 }
 
 /// The flat slope closest to these values: its height in the middle, then how much it rises across and down.
@@ -71,7 +94,7 @@ private func fit(_ points: [(x: Double, y: Double, value: Double)]) -> [Double] 
 /// The part of the picture that can be seen, and how much to scale it so that every icon in a row looks the same size.
 public func iconFit(_ pixels: [UInt8], side: Int) -> (box: CGRect, scale: Double)? {
     var left = side, right = -1, top = side, bottom = -1
-    for y in 0..<side { for x in 0..<side where pixels[(y * side + x) * 4 + 3] > 70 { left = min(left, x); right = max(right, x); top = min(top, y); bottom = max(bottom, y) } }
+    for y in 0..<side { for x in 0..<side where pixels[(y * side + x) * 4 + 3] > 24 { left = min(left, x); right = max(right, x); top = min(top, y); bottom = max(bottom, y) } }
     guard right >= left else { return nil }
     let w = Double(right - left + 1), h = Double(bottom - top + 1), n = Double(side)
     return (CGRect(x: Double(left), y: Double(top), width: w, height: h), min(0.72 * n / (w * h).squareRoot(), 0.875 * n / max(w, h)))
