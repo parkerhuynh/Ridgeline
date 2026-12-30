@@ -6,7 +6,7 @@ import Foundation
 public func makeGlass(_ pixels: inout [UInt8], side: Int) {
     let middle = Double(side - 1) / 2, count = side * side
     /// 0 in the middle, 1 at the picture's edge, with rounded corners like Apple's tile, which ends at 0.8.
-    func out(_ i: Int) -> Double { pow(pow(abs(Double(i % side) - middle), 5) + pow(abs(Double(i / side) - middle), 5), 0.2) / middle }
+    func out(_ i: Int) -> Double { pow(pow(abs(Double(i % side) - middle), 4) + pow(abs(Double(i / side) - middle), 4), 0.25) / middle }
     func color(_ i: Int) -> [Double] { (0..<3).map { Double(pixels[i * 4 + $0]) } }
     func smooth(_ x: Double) -> Double { let t = min(max(x, 0), 1); return t * t * (3 - 2 * t) }
     func paint(_ i: Int, _ light: Double, _ alpha: Double) {

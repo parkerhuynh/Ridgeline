@@ -92,7 +92,7 @@ Every download is signed with the same certificate of Ridgeline's own, so macOS 
 
 ## Updates
 
-Ridgeline looks for a new version when it opens and every half hour, downloads it, checks it and puts it in when you quit. **Restart to Update** in the menu does it right away. While this repo is private, GitHub only shows it to someone signed in, so Settings > Updates takes a read-only token.
+Ridgeline looks for a new version when it opens and every half hour, downloads it, checks it and puts it in when you quit. **Restart to Update** in the menu does it right away. If this repo is ever private again, Settings > Updates takes a read-only token.
 
 ## Privacy
 

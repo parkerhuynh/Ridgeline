@@ -476,40 +476,63 @@ final class Stage {
 
     /// Shells climb from behind the peak, open, and fall slowly as they burn out.
     private func fireworks() {
-        let sky = CAEmitterLayer()
+        let sky = CALayer()
         sky.frame = world.bounds
-        sky.emitterShape = .line
-        sky.emitterPosition = CGPoint(x: 720, y: 640)
-        sky.emitterSize = CGSize(width: 900, height: 1)
-        sky.renderMode = .additive
-        sky.beginTime = CACurrentMediaTime() - 12 // already going
-        sky.emitterCells = ["#ffd38a", "#ff8f7a", "#9cc8ff", "#c9f2d0"].enumerated().map { at, color in
-            func cell(_ size: Double, _ life: Double, _ speed: Double, _ rate: Double) -> CAEmitterCell {
-                let one = CAEmitterCell()
-                (one.contents, one.color, one.scale, one.lifetime, one.velocity, one.birthRate) = (Pictures.flake, cgColor(color), size, Float(life), speed, Float(rate))
-                return one
-            }
-            let shell = cell(0.1, 1.9, 330, 0.3), trail = cell(0.05, 0.5, 8, 60), burst = cell(0.11, 2.2, 120, 5200), glitter = cell(0.045, 0.55, 0, 14)
-            shell.emissionLongitude = -.pi / 2 // up
-            shell.emissionRange = 0.3
-            shell.velocityRange = 70
-            shell.yAcceleration = 95
-            shell.beginTime = Double(at) * 1.1
-            trail.alphaSpeed = -1.8
-            burst.beginTime = 1.82 // when the shell runs out
-            burst.duration = 0.045
-            burst.emissionRange = 2 * .pi
-            burst.velocityRange = 26
-            burst.yAcceleration = 42
-            burst.alphaSpeed = -0.42
-            burst.scaleSpeed = -0.03
-            burst.lifetimeRange = 0.7
-            glitter.alphaSpeed = -1.7
-            burst.emitterCells = [glitter]
-            shell.emitterCells = [trail, burst]
-            return shell
-        }
         scene.addSublayer(sky)
+        launch(in: sky)
+    }
+    /// One after another, for as long as this sky is up.
+    private func launch(in sky: CALayer) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: 0.6...1.9)) { [weak self, weak sky] in
+            guard let self, let sky else { return }
+            if !self.paused { self.firework(in: sky) }
+            self.launch(in: sky)
+        }
+    }
+    private func firework(in sky: CALayer) {
+        let color = cgColor(["#ffd38a", "#ff8f7a", "#9cc8ff", "#c9f2d0", "#ffe9c4"].randomElement()!), climb = 1.1, life = Double.random(in: 1.9...2.5)
+        let top = CGPoint(x: .random(in: 260...1180), y: .random(in: 70...230)), size = CGFloat.random(in: 260...400)
+        let whole = CALayer(), start = whole.convertTime(CACurrentMediaTime(), from: nil)
+        sky.addSublayer(whole)
+        func run(_ layer: CALayer, _ begin: Double, _ seconds: Double, _ moves: [(key: String, values: [Any])]) {
+            let all = CAAnimationGroup()
+            all.animations = moves.map { let move = CAKeyframeAnimation(keyPath: $0.key); move.values = $0.values; return move }
+            all.duration = seconds
+            all.beginTime = begin
+            layer.opacity = 0
+            whole.addSublayer(layer)
+            layer.add(all, forKey: "fly")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { whole.removeFromSuperlayer() }
+        func spark(_ long: CGFloat, _ thick: CGFloat) -> CALayer {
+            let one = CALayer()
+            one.bounds = CGRect(x: 0, y: 0, width: long, height: thick)
+            one.cornerRadius = thick / 2
+            one.backgroundColor = color
+            return one
+        }
+        let shell = spark(3, 12), side = CGFloat.random(in: -50...50)
+        run(shell, start, climb, [("position", (0...12).map { let left = 1 - CGFloat($0) / 12; return NSValue(point: CGPoint(x: top.x + side * left, y: top.y + 460 * left * left)) }), ("opacity", [0.8, 0.9, 0.2])])
+        let light = CAGradientLayer()
+        light.type = .radial
+        light.colors = [color, color.copy(alpha: 0)!]
+        (light.startPoint, light.endPoint) = (CGPoint(x: 0.5, y: 0.5), CGPoint(x: 1, y: 1))
+        light.frame = CGRect(x: top.x - 260, y: top.y - 260, width: 520, height: 520)
+        run(light, start + climb, 0.9, [("opacity", [0.55, 0.2, 0.05, 0])])
+        for _ in 0..<90 {
+            // Thrown every way in the round, slowed by the air and pulled down.
+            let turn = CGFloat.random(in: 0...(2 * .pi)), away = size * sqrt(1 - pow(.random(in: 0...1), 2)) * .random(in: 0.92...1.04)
+            let one = spark(8, 2.2)
+            one.transform = CATransform3DMakeRotation(turn, 0, 0, 1)
+            let path = (0...14).map { step -> NSValue in
+                let t = life * Double(step) / 14, out = away * (1 - exp(-1.9 * t)) / 1.9
+                return NSValue(point: CGPoint(x: top.x + cos(turn) * out, y: top.y + sin(turn) * out + 16 * t * t))
+            }
+            run(one, start + climb, life * .random(in: 0.8...1), [("position", path), ("opacity", [1, 1, 0.9, 0.65, .random(in: 0.2...0.7), 0]), ("transform.scale", [1, 0.9, 0.5])])
+        }
+        CATransaction.commit()
     }
 
     private func snow(_ amount: Double) {

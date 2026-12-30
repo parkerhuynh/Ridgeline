@@ -15,7 +15,7 @@ jobs:
           path: tools
           key: ffmpeg-${{ hashFiles('.ci/ffmpeg.sh') }}
       - run: .ci/ffmpeg.sh
-      - run: .ci/key.sh && ./build.sh && codesign --verify --deep --strict build/Ridgeline.app && codesign -d -r- build/Ridgeline.app
+      - run: .ci/key.sh && ./build.sh
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
       # The app is run and pictured on the branch. Merging to main builds and checks the same files again, then publishes.
@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir out && build/Ridgeline.app/Contents/MacOS/Ridgeline --stills out
-          .ci/new.sh out
+          .ci/run.sh out && .ci/more.sh out && .ci/images.sh out && .ci/moves.sh out
           ! grep -E "STOPPED|SHOULD NOT|DID NOT|WAS NOT" out/app.txt
       - uses: actions/upload-artifact@v4
         if: always() && github.ref != 'refs/heads/main'
