@@ -67,7 +67,7 @@ final class VoiceID: ObservableObject {
         return made > 0 ? Array(out.prefix(Int(made))) : nil
     }
 
-    /// Whether this person spoke in these samples. Answers on the main thread. True when there is no way to tell, so a broken file never locks the user out.
+    /// Whether this person spoke in these samples. Answers on the main thread. No when there is no way to tell; a switch in Settings turns the whole check off.
     func isOwner(_ print: VoicePrint, _ samples: [Float], rate: Double, _ answer: @escaping (Bool) -> Void) {
         queue.async {
             let ok = self.judge(print, samples, rate)
@@ -78,7 +78,7 @@ final class VoiceID: ObservableObject {
     private func judge(_ print: VoicePrint, _ samples: [Float], _ rate: Double) -> Bool {
         let voice = talking(samples, rate: rate)
         func fits(_ part: ArraySlice<Float>) -> Bool? { numbers(part, rate).map { print.likeness($0) >= VoicePrint.enough(Double(part.count) / rate) } }
-        guard let whole = fits(voice.suffix(Int(3 * rate))) else { return true }
+        guard let whole = fits(voice.suffix(Int(3 * rate))) else { return false }
         if whole { return true }
         // Somebody else may have talked before or after: look for the user in shorter stretches, newest first.
         let size = Int(0.9 * rate)
@@ -98,7 +98,7 @@ final class VoiceID: ObservableObject {
                 try await fetch(list, shares: Self.hasGeorge ? [0...1] : [0...0.25, 0.25...1], into: Self.folder) { [weak self] now in if self?.progress != nil { self?.progress = now } }
             } catch { problem = "The voice matcher could not be downloaded. Check your connection and try again."; return }
         }
-        guard await AVCaptureDevice.requestAccess(for: .audio) else { problem = "Allow the microphone in System Settings, under Privacy & Security."; return }
+        guard await AVCaptureDevice.requestAccess(for: .audio) else { problem = "Turn on Ridgeline under Microphone, then try again."; Permissions.open(.microphone); return }
         warm()
         onChange(true)
         let mic = AVAudioEngine(), format = mic.inputNode.outputFormat(forBus: 0), recent = Recent(seconds: 20)

@@ -17,11 +17,13 @@ struct NotchView: View {
 
     var body: some View {
         let size = notch.size, round = notch.open == nil ? min(voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
+        let shape = NotchShape(round: round, flare: notch.open == nil ? 6 : 14)
         VStack(spacing: 0) {
             Color.clear.frame(height: notch.cutout.height).overlay { top }
             if let open = notch.open {
-                panel(open).padding(EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .transition(.opacity.combined(with: .offset(y: -8)))
+                // Laid out at full size from the start, so the growing shape uncovers it.
+                panel(open).padding(EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(width: notch.width).frame(maxHeight: .infinity, alignment: .top)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.86, anchor: .top)), removal: .opacity.animation(.easeOut(duration: 0.12))))
             } else if voice.isActive {
                 HStack(spacing: 16) {
                     Beat(color: voice.isHearing ? tint : quiet).id(voice.isHearing).accessibilityLabel(voice.isHearing ? "Listening" : "Answering")
@@ -41,10 +43,9 @@ struct NotchView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .background(UnevenRoundedRectangle(bottomLeadingRadius: round, bottomTrailingRadius: round, style: .continuous).fill(Color(nsColor: NSColor(hex: fill)))
-            .shadow(color: .black.opacity(notch.open == nil ? 0 : 0.5), radius: 18, y: 6))
-        .clipShape(Rectangle().inset(by: notch.open == nil ? 0 : -40))
-        .overlay { if targeted { UnevenRoundedRectangle(bottomLeadingRadius: round, bottomTrailingRadius: round, style: .continuous).strokeBorder(tint, lineWidth: 2) } }
+        .clipShape(shape)
+        .background(shape.fill(Color(nsColor: NSColor(hex: fill))).shadow(color: .black.opacity(notch.open == nil ? 0 : 0.5), radius: 18, y: 6))
+        .overlay { if targeted { shape.stroke(tint, lineWidth: 2) } }
         .contentShape(Rectangle())
         .onTapGesture { if notch.open == nil, !voice.isActive { notch.toggle() } }
         .dropDestination(for: URL.self) { urls, _ in notch.hold(urls); notch.show(.files); return true } isTargeted: { targeted = $0 }
@@ -66,7 +67,7 @@ struct NotchView: View {
                 Color.clear.frame(width: notch.cutout.width)
                 HStack(spacing: 0) { Spacer(minLength: 0); ForEach(all.dropFirst(half), id: \.self) { tab($0, open) } }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 16).frame(width: notch.width).transition(.opacity)
         } else {
             let sides = notch.sides
             HStack {
@@ -133,6 +134,22 @@ struct NotchView: View {
         case .closet: ClosetCard(model: model)
         case .day: DayCard(model: model, rows: 4)
         case .timer: TimerCard(notch: notch, tint: tint)
+        }
+    }
+}
+
+/// Round at the bottom, and curving out into the screen's edge at the top like the real one.
+private struct NotchShape: Shape {
+    var round: CGFloat, flare: CGFloat
+    var animatableData: AnimatablePair<CGFloat, CGFloat> { get { .init(round, flare) } set { (round, flare) = (newValue.first, newValue.second) } }
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.minX - flare, y: r.minY))
+            p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX, y: r.maxY), radius: flare)
+            p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.midX, y: r.maxY), radius: round)
+            p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX, y: r.minY), radius: round)
+            p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX + flare, y: r.minY), radius: flare)
+            p.closeSubpath()
         }
     }
 }
@@ -335,7 +352,7 @@ private struct Mirror: View {
                     Text(allowed == .notDetermined ? "Check how you look before a call" : "Ridgeline needs the camera for this").foregroundStyle(quiet)
                     Button("Turn On the Camera") {
                         if allowed == .notDetermined { AVCaptureDevice.requestAccess(for: .video) { _ in DispatchQueue.main.async { allowed = AVCaptureDevice.authorizationStatus(for: .video) } } }
-                        else { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!) }
+                        else { Permissions.open(.camera) }
                     }
                     .buttonStyle(Pill(fill: tint, ink: ink))
                 }

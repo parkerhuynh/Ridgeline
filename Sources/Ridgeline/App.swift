@@ -32,6 +32,7 @@ import VantageCore
         addVoice()
         campsite.files = { [weak self] in self?.notch.files ?? [] }
         campsite.hold = { [weak self] in self?.notch.hold($0); self?.notch.say($0.count == 1 ? "\($0[0].lastPathComponent) is in the tent" : "\($0.count) files are in the tent") }
+        campsite.moved = { [weak self] in self?.somethingChanged() }
         campsite.open = { [weak self] in self?.notch.show(.files) }
         installer = Installer { [weak self] in self?.notch.say($0, $1, $2) }
         addStatusItem()
@@ -79,6 +80,7 @@ import VantageCore
         let wild = Timer.scheduledTimer(withTimeInterval: 1200, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.wildlife() } }
         wild.tolerance = 600 // so it's a surprise
         tick()
+        remindOfPermissions()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
             switch CommandLine.arguments[at + 1] {
@@ -144,7 +146,7 @@ import VantageCore
 
     /// Settings, power and window notices can arrive on any thread.
     @objc nonisolated private func somethingChanged() { Task { @MainActor in apply() } }
-    @objc private func appsChanged() { if !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
+    @objc private func appsChanged() { if !campsite.isNear, !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
 
     /// Eagles keep to clear daylight. Goats don't mind.
     private func wildlife() {
@@ -184,10 +186,32 @@ import VantageCore
                          climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, flag: goal)
     }
 
-    /// Mornings start in fog, until the first task of the day is done.
+    /// Fog for the first 15 minutes after the Mac is first used in the morning.
     private var foggy: Bool {
-        guard Prefs.on("fog"), !focusing, let p = model.podium, p.finishedToday == 0, !p.tasks.isEmpty else { return false }
-        return testing ? CommandLine.arguments.contains("fog") : (5..<12).contains(Calendar.current.component(.hour, from: Date()))
+        guard Prefs.on("fog"), !focusing else { return false }
+        if testing { return CommandLine.arguments.contains("fog") && Date().timeIntervalSince(opened) < 11 }
+        let now = Date(), start = Date(timeIntervalSinceReferenceDate: Prefs.number("fogStart"))
+        if Calendar.current.isDate(start, inSameDayAs: now) { return now.timeIntervalSince(start) < 900 }
+        guard (5..<12).contains(Calendar.current.component(.hour, from: now)), Away.idleSeconds < 60 else { return false }
+        Prefs.store.set(now.timeIntervalSinceReferenceDate, forKey: "fogStart")
+        return true
+    }
+    private let opened = Date()
+
+    /// What Ridgeline can't do yet, said once each time it opens.
+    private func remindOfPermissions() {
+        guard !testing else { return }
+        func later(_ seconds: Double, _ what: @escaping @MainActor () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated(what) } }
+        // A new version asks for what's missing by itself. After that it's one line in the notch each time Ridgeline opens.
+        let new = Prefs.text("askedFor") != Updater.current, needed: [Permissions.Page] = [.accessibility, .screen, .sound, .files].filter { !Permissions.isOn($0) }
+        Prefs.store.set(Updater.current, forKey: "askedFor")
+        let ask = { [weak self] in Permissions.askForAll(needed) { self?.notch.say($0) } }
+        if new { later(3, ask) } else if needed.contains(.accessibility) || (needed.contains(.files) && Prefs.on("notices")) {
+            later(4) { [weak self] in self?.notch.say("Ridgeline is missing a permission", "Allow", ask) }
+        }
+        if voice.assistantOn, voice.assistant.isUnsure {
+            later(16) { [weak self] in self?.notch.say("Vantage doesn't know your voice yet", "Teach it") { self?.showSettings(.voice) } }
+        }
     }
 
     /// Everything the wheel, the launcher and the shortcuts can do.
@@ -271,11 +295,11 @@ import VantageCore
                 stage.setClock(hours, today)
             }
         }
-        let hide = focusing && Prefs.on("focusHides")
+        let near = campsite.isNear, hide = near || (focusing && Prefs.on("focusHides"))
         show("podium", Prefs.on("podium") && !hide)
         show("closet", Prefs.on("closet") && !hide)
-        show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing)
-        show("focus", focusing)
+        show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing && !near)
+        show("focus", focusing && !near)
         let look = ["dockExtras", "dockAway", "dockClear"].map(Prefs.on)
         if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
         dockLook = look
@@ -340,9 +364,13 @@ import VantageCore
         }
     }
 
+    private var onShow: Set<String> = []
     private func show(_ name: String, _ on: Bool) {
-        guard let panel = panels[name], panel.isVisible != on else { return }
-        if on { panel.orderFront(nil) } else { panel.orderOut(nil) }
+        guard let panel = panels[name], onShow.contains(name) != on else { return }
+        if on { onShow.insert(name); panel.alphaValue = 0; panel.orderFront(nil) } else { onShow.remove(name) }
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; panel.animator().alphaValue = on ? 1 : 0 }) { [weak self] in
+            MainActor.assumeIsolated { if self?.onShow.contains(name) == false { panel.orderOut(nil) } }
+        }
     }
 
     /// Still when the battery matters or the person has asked macOS for less motion.

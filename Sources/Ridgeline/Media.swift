@@ -64,7 +64,7 @@ import SwiftUI
         guard let track else { return }
         if let player = track.player { return tell(player, press.rawValue) }
         // A browser has no controls to call, so this presses the keyboard's own media key, which macOS only allows with permission.
-        guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) else { return }
+        guard Snapper.allowed else { return Snapper.ask() }
         let key = [Press.playPause: 16, .next: 17, .previous: 18][press]!
         for state in [0xA, 0xB] { // down, then up
             NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: .init(rawValue: UInt(state << 8)), timestamp: 0, windowNumber: 0,

@@ -22,7 +22,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir out && build/Ridgeline.app/Contents/MacOS/Ridgeline --stills out
-          .ci/run.sh out && .ci/more.sh out && .ci/images.sh out
+          .ci/new.sh out
           ! grep -E "STOPPED|SHOULD NOT|DID NOT|WAS NOT" out/app.txt
       - uses: actions/upload-artifact@v4
         if: always() && github.ref != 'refs/heads/main'

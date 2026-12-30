@@ -149,7 +149,7 @@ struct AppWindow: Hashable {
     private lazy var ghost = makeGhost()
 
     static var allowed: Bool { AXIsProcessTrusted() }
-    static func ask() { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) }
+    static func ask() { Task { @MainActor in Permissions.ask(.accessibility) } }
     /// Two apps answering the same shortcut would fight over the window.
     static var rectangleIsOpen: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: "com.knollsoft.Rectangle").isEmpty }
 

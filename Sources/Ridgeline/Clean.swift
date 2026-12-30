@@ -11,7 +11,7 @@ import SwiftUI
 
     func start() {
         guard !isOn else { return }
-        guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) else { return }
+        guard Snapper.allowed else { return Snapper.ask() }
         // 14 is the volume, brightness and other function keys.
         let kinds = [CGEventType.keyDown.rawValue, CGEventType.keyUp.rawValue, CGEventType.flagsChanged.rawValue, 14].reduce(CGEventMask(0)) { $0 | 1 << CGEventMask($1) }
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: kinds, callback: { _, type, event, me in

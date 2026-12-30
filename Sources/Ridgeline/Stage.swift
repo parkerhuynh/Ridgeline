@@ -658,8 +658,11 @@ final class Stage {
     private var near: CloseUp?
     var isNear: Bool { near != nil }
 
+    /// A click on the climber up close.
+    func greet() -> Bool { near?.greet() ?? false }
+
     /// Flies in to the tent, or back out.
-    func zoom(_ on: Bool) {
+    func zoom(_ on: Bool, moving: Bool = false) {
         guard on != isNear, shown?.wall == .mountain, let shown else { return }
         let spot = CGPoint(x: Self.tent + 30, y: ridgeY(Self.tent + 16) - 7)
         // The spot stays under the pointer while everything around it grows.
@@ -678,7 +681,7 @@ final class Stage {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if on {
-            let next = CloseUp(sky: shown.focus ? .night : shown.sky, wet: shown.rain > 0 || shown.snow > 0, lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, still: paused)
+            let next = CloseUp(sky: shown.focus ? .night : shown.sky, wet: shown.rain > 0 || shown.snow > 0, lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, still: !moving)
             near = next
             next.layer.add(fade, forKey: "fade")
             world.superlayer?.insertSublayer(next.layer, above: world)
@@ -690,7 +693,7 @@ final class Stage {
             CATransaction.setCompletionBlock { last.layer.removeFromSuperlayer() }
             last.layer.add(fade, forKey: "fade")
         }
-        if !paused { world.add(fly, forKey: "fly") }
+        if moving { world.add(fly, forKey: "fly") }
         CATransaction.commit()
     }
 

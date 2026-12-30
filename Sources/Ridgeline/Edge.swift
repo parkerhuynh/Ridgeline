@@ -129,11 +129,19 @@ enum Brightness {
 /// Answers the volume and brightness keys, so Ridgeline's line shows instead of Apple's box. Any key it can't handle goes to macOS as usual.
 @MainActor final class LevelKeys {
     private let edge: Edge
-    private var tap: CFMachPort?, source: CFRunLoopSource?
+    private var tap: CFMachPort?, source: CFRunLoopSource?, watch: Any?
     init(edge: Edge) { self.edge = edge }
 
     func match() {
-        let on = Prefs.on("levels") && Snapper.allowed
+        let on = Prefs.on("levels") && Snapper.allowed, watches = Prefs.on("levels") && !on
+        if watches, watch == nil {
+            // Without the permission macOS still answers the keys and shows its own box, and the line follows along where macOS says the key was pressed.
+            watch = NSEvent.addGlobalMonitorForEvents(matching: .systemDefined) { [weak self] event in
+                guard event.subtype.rawValue == 8, event.data1 >> 8 & 0xFF == 0xA else { return }
+                let code = event.data1 >> 16 & 0xFFFF
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { MainActor.assumeIsolated { self?.follow(code) } }
+            }
+        } else if !watches, let old = watch { NSEvent.removeMonitor(old); watch = nil }
         guard on != (tap != nil) else { return }
         if !on {
             if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
@@ -152,6 +160,14 @@ enum Brightness {
         tap = made
         source = CFMachPortCreateRunLoopSource(nil, made, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+    }
+
+    private func follow(_ code: Int) {
+        switch code {
+        case 0, 1, 7: if let now = SystemVolume.get() { let off = SystemVolume.muted == true || now <= 0.001; edge.show(.init(bright: false, part: Double(now), off: off)) }
+        case 2, 3: if let now = Brightness.now { edge.show(.init(bright: true, part: now, off: false)) }
+        default: break
+        }
     }
 
     private func pressed(_ event: CGEvent) -> Bool {

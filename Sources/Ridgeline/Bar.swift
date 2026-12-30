@@ -1,30 +1,58 @@
 import RidgelineCore
 import SwiftUI
 
-/// The time in the top bar, with nothing under it. Clicking it opens the month and the rest of your day.
-@MainActor final class DayBar: NSObject {
-    private var item: NSStatusItem?
+/// Apple's own clock at the far right is the time. A clear window over it opens the month and the rest of your day in place of Apple's notifications.
+@MainActor final class DayBar {
+    private var covers: [NSPanel] = []
     private let clicked: () -> Void
     init(clicked: @escaping () -> Void) { self.clicked = clicked }
 
-    func match() {
-        guard Prefs.on("plainTime") else { if let item { NSStatusBar.system.removeStatusItem(item) }; item = nil; return }
-        if item == nil {
-            let made = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-            made.autosaveName = "time"
-            made.button?.target = self
-            made.button?.action = #selector(click)
-            made.button?.setAccessibilityHelp("Opens the calendar")
-            item = made
-        }
-        let now = Date(), hours = now.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(.autoupdatingCurrent))
-        let short = Prefs.on("clock24") ? { let f = DateFormatter(); f.dateFormat = "H:mm"; return f.string(from: now) }() : hours.trimmingCharacters(in: .letters.union(.whitespaces).union(CharacterSet(charactersIn: "\u{202F}")))
-        let words = Prefs.on("plainDate") ? "\(now.formatted(.dateTime.weekday(.abbreviated).day()))  \(short)" : short
-        guard item?.button?.title != words else { return }
-        item?.button?.attributedTitle = NSAttributedString(string: words, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)])
-        item?.button?.toolTip = now.formatted(date: .complete, time: .omitted)
+    private final class Cover: NSView {
+        var clicked: () -> Void = {}
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { clicked() }
+        override func draw(_ rect: NSRect) { NSColor(white: 0, alpha: 0.01).setFill(); rect.fill() } // fully clear parts let clicks through
+        override func isAccessibilityElement() -> Bool { true }
+        override func accessibilityRole() -> NSAccessibility.Role? { .button }
+        override func accessibilityLabel() -> String? { "Calendar" }
+        override func accessibilityPerformPress() -> Bool { clicked(); return true }
     }
-    @objc private func click() { clicked() }
+
+    /// The clock moves as its words change, so this is called every second.
+    func match() {
+        let clocks = Prefs.on("plainTime") ? Self.clocks : []
+        while covers.count < clocks.count {
+            let made = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false), view = Cover()
+            made.isReleasedWhenClosed = false
+            made.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
+            made.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+            made.backgroundColor = .clear
+            made.isOpaque = false
+            made.hasShadow = false
+            made.hidesOnDeactivate = false
+            made.canHide = false
+            view.clicked = clicked
+            made.contentView = view
+            covers.append(made)
+        }
+        for (at, cover) in covers.enumerated() {
+            guard at < clocks.count else { cover.orderOut(nil); continue }
+            if cover.frame != clocks[at] { cover.setFrame(clocks[at], display: true) }
+            if !cover.isVisible { cover.orderFrontRegardless() }
+        }
+    }
+
+    /// The menu bar item furthest right on each screen, which is always the clock.
+    private static var clocks: [NSRect] {
+        guard let top = NSScreen.screens.first?.frame.maxY, let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        let items = all.compactMap { one -> NSRect? in
+            guard one[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)), let bounds = one[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return NSRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
+        }
+        return NSScreen.screens.compactMap { screen in
+            items.filter { abs($0.maxY - screen.frame.maxY) < 8 && $0.maxX <= screen.frame.maxX + 1 && $0.maxX > screen.frame.maxX - 40 && $0.width < 320 }.max { $0.maxX < $1.maxX }
+        }
+    }
 }
 
 struct DayView: View {

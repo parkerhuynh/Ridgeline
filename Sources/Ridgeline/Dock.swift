@@ -305,7 +305,7 @@ extension DockIcon {
 
     /// Presses each window's own red button, so apps can still ask about unsaved work. macOS only allows it with Accessibility permission.
     private func closeWindows(of running: NSRunningApplication) {
-        guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) else { return }
+        guard Snapper.allowed else { return Snapper.ask() }
         let element = AXUIElementCreateApplication(running.processIdentifier)
         AXUIElementSetMessagingTimeout(element, 1)
         var windows: CFTypeRef?
@@ -369,7 +369,7 @@ enum AppleDesktop: String, CaseIterable {
         case .hideWidgets: ["StandardHideWidgets": true, "StageManagerHideWidgets": true]
         case .keepWindows: ["EnableStandardClickToShowDesktop": false]
         case .snapDrag: ["EnableTilingByEdgeDrag": false, "EnableTopTilingByEdgeDrag": false] // Apple's own version, which would move the window too
-        case .plainTime: ["IsAnalog": true] // the smallest Apple's clock gets
+        case .plainTime: ["IsAnalog": false, "ShowAMPM": false]
         }
     }
 

@@ -336,7 +336,7 @@ private struct RidgePage: View {
             Shade("Color", "ridgeColor", ["#fff1dc", "#cfe3ff", "#ffc9c2", "#b9f0d6"])
         }
         Card(title: "Your tasks") {
-            Switch("Morning fog", "fog", "Covers the mountain from 5 AM until you finish the first task of the day in Podium, or until noon.")
+            Switch("Morning fog", "fog", "For the first 15 minutes after you open your Mac in the morning.")
             Switch("A shooting star when you finish one", "star")
         }
         Card(title: "Hours") {
@@ -450,14 +450,12 @@ private struct DockPage: View {
 }
 
 private struct BarPage: View {
-    @AppStorage("plainTime") private var time = true
     @AppStorage("tidy") private var tidy = false
     @AppStorage("tidyArranged") private var arranged = true
     @AppStorage("tidySpace") private var space = ""
     var body: some View {
         Card(title: "The time") {
-            Switch("Plain time that opens your calendar", "plainTime", "Click it for the month and the rest of today. Apple's clock can't be removed, so it shrinks to a small clock face.")
-            if time { Switch("With the day", "plainDate") }
+            Switch("Plain time that opens your calendar", "plainTime", "Click the time at the far right for the month and the rest of today. Notifications are on Control Option B. The day and date are under Clock Options in System Settings > Menu Bar.")
         }
         Card { Choice("Behind the bar", "barLook", ["Clear", "Dark", "Solid"]) }
         Card(title: "Icons") {
@@ -584,7 +582,7 @@ private struct PowerPage: View {
             Switch("Glow when the charger goes in", "glowCharge")
             Switch("Glow when the battery is low", "glowLow", "At 10 percent, and again at 5.")
         }
-        Card(title: "Volume and brightness") { Switch("Thin lines at the edges", "levels", "In place of Apple's boxes, and only while you press the keys. Needs Accessibility permission.") }
+        Card(title: "Volume and brightness") { NeedsAccess(); Switch("Thin lines at the edges", "levels", "In place of Apple's boxes, and only while you press the keys. Needs Accessibility permission.") }
         Card(title: "Night warmth") {
             Switch("Warm the screen after sunset", "night")
             if night {
@@ -634,7 +632,7 @@ private struct VoicePage: View {
                         }
                     }
                 }
-                if voice.voicePrint != nil { Switch("Use it", "voiceOnly") }
+                Switch("Answer nobody else", "voiceOnly", voice.voicePrint == nil ? "Until you teach it, “Hey Vantage” stays off, so nobody else can call it. Control Option A still works." : "")
             }
             Card(title: "Thinking") {
                 Switch("Apple's model on this Mac", "voiceSmart", "For anything beyond simple commands. Needs macOS 26 and Apple Intelligence.")
@@ -661,28 +659,38 @@ private struct VoicePage: View {
     }
 }
 
-private struct WindowsPage: View {
+/// Shown until Ridgeline has the Accessibility permission.
+private struct NeedsAccess: View {
     @State private var allowed = Snapper.allowed
+    var body: some View {
+        Group {
+            if !allowed {
+                Line(name: "Needs your permission", note: "macOS only lets Ridgeline answer keys and move windows once it's on in System Settings > Privacy & Security > Accessibility. Allow takes you there.") {
+                    Button("Allow") { Snapper.ask() }
+                }
+            }
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed }
+    }
+}
+
+private struct WindowsPage: View {
     @State private var pictures = Windows.canPicture
     @State private var rectangle = Snapper.rectangleIsOpen
     var body: some View {
         Card {
             if rectangle { Line(name: "Rectangle is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { EmptyView() } }
-            if !allowed {
-                Line(name: "Needs your permission", note: "macOS only lets Ridgeline move windows once it's on in System Settings > Privacy & Security > Accessibility.") {
-                    Button("Allow") { Snapper.ask() }
-                }
-            }
+            NeedsAccess()
             if !pictures {
                 Line(name: "Pictures of windows", note: "For Command Tab and the dock. Turn on Ridgeline under Screen Recording in System Settings, then open Ridgeline again.") {
-                    Button("Allow") { if !CGRequestScreenCaptureAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) } }
+                    Button("Allow") { Permissions.ask(.screen) }
                 }
             }
             Switch("Shortcuts", "snapKeys", "Press a half or a corner again for two thirds, then one third.")
             Switch("Command Tab with window pictures", "switcher", "Hold Command and press Tab. Pictures need Screen Recording permission. Apple's comes back when you turn this off or quit.")
             Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
         }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed; pictures = Windows.canPicture; rectangle = Snapper.rectangleIsOpen }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rectangle = Snapper.rectangleIsOpen }
         Card(title: "Shortcuts") {
             ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }

@@ -191,6 +191,7 @@ final class CloseUp {
     let layer = CALayer()
 
     init(sky: Sky, wet: Bool, lit: Bool, home: Bool, still: Bool) {
+        self.sky = sky
         layer.masksToBounds = true
         layer.isGeometryFlipped = true
         layer.backgroundColor = .black
@@ -219,53 +220,72 @@ final class CloseUp {
         }
         guard !home else { return }
 
-        // In from the left, a wave, then a rest on a rock.
-        let meter = 160.0, area = Camp.Clip.area, stop = CGPoint(x: 470, y: 744)
-        let body = add(nil, CGRect(x: 0, y: 0, width: area.width * meter, height: area.height * meter))
+        // In from the left, then a wave, a drink and a rest on a rock, over and over.
+        let area = Camp.Clip.area, body = add(nil, CGRect(x: 0, y: 0, width: area.width * Self.meter, height: area.height * Self.meter))
         body.anchorPoint = CGPoint(x: -area.minX / area.width, y: area.maxY / area.height)
-        body.position = stop
-        func film(_ clip: Camp.Clip) -> CGImage? { Pictures.sprite("close-\(clip)", sky, keep: false) }
-        func shots(_ clip: Camp.Clip) -> [NSValue] { (0..<clip.frames).map { NSValue(rect: clip.shot($0, close: true)) } }
-        func play(_ clip: Camp.Clip, _ times: Float) {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            body.contents = film(clip)
-            body.contentsRect = shots(clip)[clip.still].rectValue
-            let move = CAKeyframeAnimation(keyPath: "contentsRect")
-            move.values = shots(clip)
-            move.calculationMode = .discrete
-            move.duration = clip == .walk || clip == .storm ? 2.3 * Double(clip.frames) / 60 : clip.seconds
-            move.repeatCount = times
-            body.add(move, forKey: "film")
-            CATransaction.commit()
-        }
-        let last: Camp.Clip = wet ? .storm : .rest
+        body.position = Self.stop
+        self.body = body
         guard !still else {
+            let last: Camp.Clip = wet ? .storm : .rest
             body.contents = film(last)
-            body.contentsRect = shots(last)[last.still].rectValue
+            body.contentsRect = last.shot(last.still, close: true)
             return
         }
         play(wet ? .storm : .walk, .infinity)
-        let come = CABasicAnimation(keyPath: "position"), steps = 8.2
-        come.fromValue = CGPoint(x: -120, y: 712)
-        come.toValue = stop
+        let come = CABasicAnimation(keyPath: "position"), steps = 2.6
+        come.fromValue = CGPoint(x: Self.stop.x - 187, y: Self.stop.y - 10)
+        come.toValue = Self.stop
         come.duration = steps
         body.add(come, forKey: "come")
-        // Each step only happens if the close-up is still open by then.
-        func then(_ seconds: Double, _ what: @escaping () -> Void) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak layer] in if layer?.superlayer != nil { what() } }
-        }
-        if wet { then(steps) { body.removeAnimation(forKey: "film") } } else {
-            then(steps) { play(.wave, .infinity) }
-            then(steps + 4.4) { play(.drink, 1) }
-            then(steps + 8.9) { play(.rest, .infinity) }
-        }
+        then(steps) { [weak self] in self?.live(.wave) }
+    }
+
+    private static let meter = 160.0, stop = CGPoint(x: 470, y: 744)
+    /// Where the climber stands, for clicking.
+    static let climber = CGRect(x: stop.x - 130, y: stop.y - 330, width: 260, height: 350)
+    private let sky: Sky
+    private var body: CALayer?, now: Camp.Clip?, move = 0
+
+    /// Answers a click. False when there's nobody to wave.
+    func greet() -> Bool {
+        guard let now else { return body != nil } // still walking in, or keeping still
+        live(now == .wave ? .drink : .wave)
+        return true
+    }
+
+    private func live(_ clip: Camp.Clip) {
+        let times = [.wave: 3, .rest: 3][clip] ?? 1
+        now = clip
+        move += 1
+        let mine = move
+        play(clip, Float(times))
+        then(clip.seconds * Double(times)) { [weak self] in if self?.move == mine { self?.live(clip == .wave ? .drink : clip == .drink ? .rest : .wave) } }
+    }
+    private func film(_ clip: Camp.Clip) -> CGImage? { Pictures.sprite("close-\(clip)", sky, keep: false) }
+    private func play(_ clip: Camp.Clip, _ times: Float) {
+        let shots = (0..<clip.frames).map { NSValue(rect: clip.shot($0, close: true)) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        body?.contents = film(clip)
+        body?.contentsRect = shots[clip.still].rectValue
+        let move = CAKeyframeAnimation(keyPath: "contentsRect")
+        move.values = shots
+        move.calculationMode = .discrete
+        move.duration = clip == .walk || clip == .storm ? 2.3 * Double(clip.frames) / 60 : clip.seconds
+        move.repeatCount = times
+        body?.add(move, forKey: "film")
+        CATransaction.commit()
+    }
+    /// Only happens if the close-up is still open by then.
+    private func then(_ seconds: Double, _ what: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak layer] in if layer?.superlayer != nil { what() } }
     }
 }
 
 /// The parts of the wallpaper you can click: the climber, the tent, and everything while it's close.
 @MainActor final class Campsite {
-    var files: () -> [URL] = { [] }, hold: ([URL]) -> Void = { _ in }, open: () -> Void = {}
+    var files: () -> [URL] = { [] }, hold: ([URL]) -> Void = { _ in }, open: () -> Void = {}, moved: () -> Void = {}
+    var isNear: Bool { sheet != nil }
     private var spots: [NSPanel] = [], sheet: NSPanel?, wall: WallpaperWindow?
 
     private final class Spot: NSView {
@@ -331,9 +351,23 @@ final class CloseUp {
 
     func zoom(_ on: Bool) {
         guard let wall, on != (sheet != nil) else { return }
-        wall.stage.zoom(on)
-        guard on, wall.stage.isNear else { sheet?.orderOut(nil); sheet = nil; return }
-        let next = panel(Sheet.self, "Step back") { [weak self] in self?.zoom(false) } as! Sheet
+        defer { moved() }
+        // You asked to see this, so it moves on battery too.
+        wall.stage.zoom(on, moving: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        guard on, wall.stage.isNear else {
+            sheet?.orderOut(nil)
+            sheet = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in if self?.sheet == nil { wall.level = .init(rawValue: Int(CGWindowLevelForKey(.desktopWindow))) } } // once it has flown back
+            return
+        }
+        wall.level = desktopLevel // over the folders on your desktop
+        wall.orderFront(nil)
+        let next = panel(Sheet.self, "Step back") { [weak self] in
+            guard let self, let wall = self.wall else { return }
+            let at = NSEvent.mouseLocation, spot = wall.stage.place(CloseUp.climber).offsetBy(dx: wall.frame.minX, dy: wall.frame.minY)
+            if NSApp.currentEvent?.type == .leftMouseDown, spot.contains(at), wall.stage.greet() { return }
+            self.zoom(false)
+        } as! Sheet
         next.leave = { [weak self] in self?.zoom(false) }
         next.setFrame(wall.frame, display: true)
         next.orderFront(nil)

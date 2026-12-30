@@ -1,0 +1,38 @@
+#!/bin/bash
+. .ci/setup.sh
+cat > /tmp/frames.swift <<'C'
+import AVFoundation
+import AppKit
+let a = CommandLine.arguments, film = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: a[1]))), from = Double(a[3])!, step = Double(a[4])!, n = Int(a[5])!, part = a[6].split(separator: ",").map { Double($0)! }
+film.requestedTimeToleranceBefore = .zero; film.requestedTimeToleranceAfter = .zero
+var shots: [CGImage] = []
+for i in 0..<n { if let shot = try? film.copyCGImage(at: CMTime(seconds: from + step * Double(i), preferredTimescale: 600), actualTime: nil) {
+    let w = Double(shot.width), h = Double(shot.height); shots.append(shot.cropping(to: CGRect(x: part[0] * w, y: part[1] * h, width: part[2] * w, height: part[3] * h))!) } }
+guard let one = shots.first else { print("no frames"); exit(1) }
+let across = 4, W = 480, H = W * one.height / one.width, down = (shots.count + across - 1) / across
+let page = CGContext(data: nil, width: W * across, height: H * down, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+page.interpolationQuality = .high
+for (i, s) in shots.enumerated() { page.draw(s, in: CGRect(x: i % across * W, y: (down - 1 - i / across) * H, width: W, height: H)) }
+try! NSBitmapImageRep(cgImage: page.makeImage()!).representation(using: .jpeg, properties: [.compressionFactor: 0.7])!.write(to: URL(fileURLWithPath: a[2]))
+C
+swiftc /tmp/frames.swift -o /tmp/frames 2>&1 | grep error
+press() { osascript -e "tell application \"System Events\" to key code $1 using {control down, option down}" 2>> "$log"; }
+defaults write $id sky Night; defaults write $id snow Never; defaults write $id rain Never; mkdir -p ~/Desktop/Briefs
+start; shot top; (sleep 1.5; press 45; sleep 2; press 45) & screencapture -x -v -V 6 /tmp/open.mov 2>> "$log"; wait %2 2>/dev/null
+/tmp/frames /tmp/open.mov "$out/run-open.jpg" 1.4 0.07 28 0.2,0,0.6,0.45 >> "$log"; /tmp/frames /tmp/open.mov "$out/run-shut.jpg" 3.4 0.07 24 0.2,0,0.6,0.45 >> "$log"
+eval $(osascript -e 'tell application "Finder" to get bounds of window of desktop' | awk -F', ' '{print "w="$3" h="$4}'); echo "screen $w $h" >> "$log"
+/tmp/click left $((w / 2 - 70)) $((14 - h)); sleep 1.5; shot clock; /tmp/click left $((w / 2 - 70)) $((14 - h)); sleep 1; shot clock2
+swift - >> "$log" 2>&1 <<'C'
+import CoreGraphics
+for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]] where (w["kCGWindowLayer"] as! Int) > 20 { print("bar", w["kCGWindowOwnerName"] ?? "", w["kCGWindowLayer"]!, w["kCGWindowBounds"]!) }
+C
+stop bar
+start --show zoom & sleep 10.5; screencapture -x -v -V 14 /tmp/zoom.mov 2>> "$log"; pid=$(pgrep -n Ridgeline); /tmp/frames /tmp/zoom.mov "$out/run-zoom.jpg" 0 0.6 24 0,0,1,1 >> "$log"; shot zoomed; /tmp/click left $((470 * w / 1440 - w / 2)) $((620 * h / 900 - h)); sleep 0.8; shot greet
+/tmp/click left 200 -$((h * 3 / 4)); sleep 3; shot back; stop zoom
+start fog; shot fog; sleep 9; shot fogless; stop fog
+"$app" --test >> "$log" 2>&1 & pid=$!; sleep 8
+osascript -l JavaScript -e 'ObjC.import("AppKit"); for (const s of [0xA00, 0xB00]) { const e = $.NSEvent.otherEventWithTypeLocationModifierFlagsTimestampWindowNumberContextSubtypeData1Data2(14, $.NSMakePoint(0,0), s, 0, 0, $(), 8, (0 << 16) | s, -1); $.CGEventPost(0, e.CGEvent) }' >> "$log" 2>&1; sleep 0.5; shot volume; stop volume
+for page in "Menu Bar" "Light and Power" Voice; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
+ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i ridgeline | while read f; do head -c 9000 "$HOME/Library/Logs/DiagnosticReports/$f" >> "$out/crash.txt"; done; cat "$out/crash.txt" 2>/dev/null
+for f in "$out"/run-*.png; do sips -Z 1100 -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" >/dev/null; rm "$f"; done
+sed 's/^/APP /' "$log"; for f in "$out"/run-*.jpg; do echo "PIC $(basename "$f" .jpg) $(base64 -i "$f" | tr -d '\n')"; done; true
