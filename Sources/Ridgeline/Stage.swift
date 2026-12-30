@@ -496,7 +496,11 @@ final class Stage {
         sky.addSublayer(whole)
         func run(_ layer: CALayer, _ begin: Double, _ seconds: Double, _ moves: [(key: String, values: [Any])]) {
             let all = CAAnimationGroup()
-            all.animations = moves.map { let move = CAKeyframeAnimation(keyPath: $0.key); move.values = $0.values; return move }
+            all.animations = moves.map { key, values -> CAAnimation in
+                let move = CAKeyframeAnimation(keyPath: key)
+                move.values = values
+                return move
+            }
             all.duration = seconds
             all.beginTime = begin
             layer.opacity = 0
@@ -514,7 +518,11 @@ final class Stage {
             return one
         }
         let shell = spark(3, 12), side = CGFloat.random(in: -50...50)
-        run(shell, start, climb, [("position", (0...12).map { let left = 1 - CGFloat($0) / 12; return NSValue(point: CGPoint(x: top.x + side * left, y: top.y + 460 * left * left)) }), ("opacity", [0.8, 0.9, 0.2])])
+        let rise = (0...12).map { step -> NSValue in
+            let left = 1 - CGFloat(step) / 12
+            return NSValue(point: CGPoint(x: top.x + side * left, y: top.y + 460 * left * left))
+        }
+        run(shell, start, climb, [("position", rise), ("opacity", [0.8, 0.9, 0.2])])
         let light = CAGradientLayer()
         light.type = .radial
         light.colors = [color, color.copy(alpha: 0)!]
