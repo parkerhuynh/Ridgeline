@@ -119,7 +119,6 @@ import VantageCore
 
     @objc private func tick() {
         let now = Date()
-        defer { if testing { NSLog("tick %.1f ms", Date().timeIntervalSince(now) * 1000) } } // TEMPORARY
         model.readPodium()
         if now.timeIntervalSince(slowRead) > 1800 {
             slowRead = now

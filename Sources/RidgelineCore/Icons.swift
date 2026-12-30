@@ -5,8 +5,8 @@ import Foundation
 /// `pixels` are red, green, blue, alpha, multiplied by alpha, `side` to a row.
 public func makeGlass(_ pixels: inout [UInt8], side: Int) {
     let middle = Double(side - 1) / 2, count = side * side
-    /// 0 in the middle, 1 at the picture's edge. Apple's tile ends at 0.8.
-    func out(_ i: Int) -> Double { max(abs(Double(i % side) - middle), abs(Double(i / side) - middle)) / middle }
+    /// 0 in the middle, 1 at the picture's edge, with rounded corners like Apple's tile, which ends at 0.8.
+    func out(_ i: Int) -> Double { pow(pow(abs(Double(i % side) - middle), 5) + pow(abs(Double(i / side) - middle), 5), 0.2) / middle }
     func color(_ i: Int) -> [Double] { (0..<3).map { Double(pixels[i * 4 + $0]) } }
     func smooth(_ x: Double) -> Double { let t = min(max(x, 0), 1); return t * t * (3 - 2 * t) }
     func paint(_ i: Int, _ light: Double, _ alpha: Double) {
@@ -32,8 +32,10 @@ public func makeGlass(_ pixels: inout [UInt8], side: Int) {
     } else { plain = [] }
     let inside = (0..<count).filter { out($0) < 0.77 }, reach = inside.map(far).sorted(), strong = max(reach[reach.count * 97 / 100], 30)
     if plain.count * 2 > rim.count, reach.filter({ $0 > strong * 0.4 }).count * 60 > inside.count {
+        // A picture that runs off the tile's edge, like a page or a face, needs a hint of the tile to make sense.
+        let page = solid.filter { far($0) > strong * 0.4 }.count * 12 > solid.count ? 0.2 : 0
         for i in 0..<count {
-            let d = far(i), alpha = out(i) > 0.8 ? 0 : smooth((d - 9) / (strong * 0.42)) * min(max((0.795 - out(i)) / 0.025, 0), 1) * Double(pixels[i * 4 + 3]) / 255
+            let d = far(i), edge = min(max((0.785 - out(i)) / 0.025, 0), 1) * pow(Double(pixels[i * 4 + 3]) / 255, 4), alpha = edge == 0 ? 0 : (page + (1 - page) * smooth((d - 9) / (strong * 0.42))) * edge
             paint(i, 168 + 87 * min(d / strong, 1), alpha)
         }
         return

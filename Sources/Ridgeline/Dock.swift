@@ -151,7 +151,7 @@ private final class DockRow: NSView {
     private unowned let dock: Dock
     private let back = CALayer(), name = CATextLayer()
     private var icons: [String: Icon] = [:], pointer: CGFloat?, held: (id: String, start: CGFloat, moving: Bool)?, overTrash = false
-    private static var pictures: [String: CGImage] = [:] // one per icon and look, because making one takes a while
+    private static var making: Set<String> = [], pictures: [String: CGImage] = [:] // one per icon and look, because making one takes a while
 
     init(dock: Dock) {
         self.dock = dock
@@ -200,7 +200,7 @@ private final class DockRow: NSView {
             icon.dot.isHidden = !item.running
             let changed = (try? item.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             let key = "\(item.id) \(clear) \(item.kind == .app ? "\(changed)" : "\(lamps)")"
-            if let done = Self.pictures[key] { icon.picture.contents = done } else {
+            if let done = Self.pictures[key] { icon.picture.contents = done } else if Self.making.insert(key).inserted {
                 missing.append((item.id, key, item.kind == .downloads && lamps ? Folders.picture(lit: true) : item.kind == .trash ? NSImage(named: NSImage.trashEmptyName) ?? NSImage() : NSWorkspace.shared.icon(forFile: item.url.path)))
             }
         }
@@ -210,7 +210,7 @@ private final class DockRow: NSView {
         let began = Date()
         Task {
             let made = await Task.detached { missing.map { ($0.id, $0.key, dockPicture($0.icon, clear: clear)) } }.value
-            for (id, key, picture) in made { Self.pictures[key] = picture; icons[id]?.picture.contents = picture }
+            for (id, key, picture) in made { Self.pictures[key] = picture; Self.making.remove(key); icons[id]?.picture.contents = picture }
             NSLog("Made \(made.count) dock pictures in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
         }
     }

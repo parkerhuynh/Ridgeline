@@ -397,8 +397,8 @@ final class CloseUp {
     func zoom(_ on: Bool) {
         guard let wall, on != (sheet != nil) else { return }
         defer { moved() }
-        // You asked to see this, so it moves on battery too.
-        wall.stage.zoom(on, moving: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        // You asked to see this, so the climber moves on battery and with Reduce Motion too. Only the flight there is left out.
+        wall.stage.zoom(on, moving: true, flying: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         guard on, wall.stage.isNear else {
             sheet?.orderOut(nil)
             sheet = nil

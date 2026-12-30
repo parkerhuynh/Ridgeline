@@ -15,7 +15,9 @@ jobs:
           path: tools
           key: ffmpeg-${{ hashFiles('.ci/ffmpeg.sh') }}
       - run: .ci/ffmpeg.sh
-      - run: export SIGNING_KEY=$(cat .ci/throwaway.txt); .ci/key.sh && ./build.sh && codesign --verify --deep --strict build/Ridgeline.app && codesign -d -r- build/Ridgeline.app
+      - run: .ci/key.sh && ./build.sh && codesign --verify --deep --strict build/Ridgeline.app && codesign -d -r- build/Ridgeline.app
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
       # The app is run and pictured on the branch. Merging to main builds and checks the same files again, then publishes.
       - if: github.ref != 'refs/heads/main'
         env:

@@ -482,13 +482,14 @@ final class Stage {
         sky.emitterPosition = CGPoint(x: 720, y: 640)
         sky.emitterSize = CGSize(width: 900, height: 1)
         sky.renderMode = .additive
+        sky.beginTime = CACurrentMediaTime() - 12 // already going
         sky.emitterCells = ["#ffd38a", "#ff8f7a", "#9cc8ff", "#c9f2d0"].enumerated().map { at, color in
             func cell(_ size: Double, _ life: Double, _ speed: Double, _ rate: Double) -> CAEmitterCell {
                 let one = CAEmitterCell()
                 (one.contents, one.color, one.scale, one.lifetime, one.velocity, one.birthRate) = (Pictures.flake, cgColor(color), size, Float(life), speed, Float(rate))
                 return one
             }
-            let shell = cell(0.07, 1.9, 330, 0.16), trail = cell(0.035, 0.5, 8, 60), burst = cell(0.085, 2.2, 120, 5200), glitter = cell(0.03, 0.55, 0, 14)
+            let shell = cell(0.1, 1.9, 330, 0.3), trail = cell(0.05, 0.5, 8, 60), burst = cell(0.11, 2.2, 120, 5200), glitter = cell(0.045, 0.55, 0, 14)
             shell.emissionLongitude = -.pi / 2 // up
             shell.emissionRange = 0.3
             shell.velocityRange = 70
@@ -700,7 +701,7 @@ final class Stage {
     func greet() -> Bool { near?.greet() ?? false }
 
     /// Flies in to the tent, or back out.
-    func zoom(_ on: Bool, moving: Bool = false) {
+    func zoom(_ on: Bool, moving: Bool = false, flying: Bool = false) {
         guard on != isNear, shown?.wall == .mountain, let shown else { return }
         let spot = CGPoint(x: Self.tent + 30, y: ridgeY(Self.tent + 16) - 7)
         // The spot stays under the pointer while everything around it grows.
@@ -731,7 +732,7 @@ final class Stage {
             CATransaction.setCompletionBlock { last.layer.removeFromSuperlayer() }
             last.layer.add(fade, forKey: "fade")
         }
-        if moving { world.add(fly, forKey: "fly") }
+        if flying { world.add(fly, forKey: "fly") }
         CATransaction.commit()
     }
 
