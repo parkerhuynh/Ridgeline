@@ -4,14 +4,16 @@ import SwiftUI
 
 struct Hit: Identifiable {
     let name: String, url: URL
-    var id: URL { url }
+    var kind = "", detail = "", icon: NSImage?, run: (() -> Void)?
+    var id: String { kind + name + detail + url.absoluteString }
 }
 
 @MainActor final class Launcher: ObservableObject {
     @Published var query = "" { didSet { search() } }
     @Published var hits: [Hit] = []
     @Published var selected = 0
-    private var items: [Hit] = []
+    var act: (Act) -> Void = { _ in }, events: () -> [Model.Item] = { [] }
+    private var items: [Hit] = [], finding: Task<Void, Never>?, messages: Task<[Library.Message], Never>?
     private var panel: LauncherPanel!
 
     init() {
@@ -30,19 +32,24 @@ struct Hit: Identifiable {
         if panel.isVisible { return close() }
         items = installedApps()
         query = ""
+        if Prefs.on("searchAll") { messages = Task.detached { Library.readMessages(limit: 6000) } }
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else { return }
-        let size = NSSize(width: 560, height: 280)
-        panel.setFrame(NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - screen.frame.height * 0.21 - size.height,
+        let size = NSSize(width: 640, height: 520)
+        panel.setFrame(NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - screen.frame.height * 0.17 - size.height,
                               width: size.width, height: size.height), display: true)
         panel.makeKeyAndOrderFront(nil)
     }
 
-    func close() { panel.orderOut(nil) }
+    func close() {
+        panel.orderOut(nil)
+        finding?.cancel()
+        messages = nil // nothing read for a search outlives it
+    }
 
     func open(_ hit: Hit) {
         close()
-        NSWorkspace.shared.open(hit.url)
+        if let run = hit.run { run() } else { NSWorkspace.shared.open(hit.url) }
     }
 
     /// true when the key was for the list and not for the text.
@@ -57,9 +64,49 @@ struct Hit: Identifiable {
         return true
     }
 
+    /// Apps show at once. Everything else follows as it's found, without moving what's already there.
     private func search() {
-        hits = rank(query, in: items.map(\.name)).prefix(5).map { items[$0] }
+        finding?.cancel()
         selected = 0
+        let word = query.trimmingCharacters(in: .whitespaces)
+        let acts = Act.allCases
+        let mine = rank(word, in: acts.map(\.rawValue)).prefix(2).map { at in Hit(name: acts[at].rawValue, url: URL(fileURLWithPath: "/"), kind: "Ridgeline", icon: NSImage(systemSymbolName: acts[at].icon, accessibilityDescription: nil), run: { [act] in act(acts[at]) }) }
+        let apps = rank(word, in: items.map(\.name)).prefix(4).map { items[$0] }
+        hits = Array((apps + mine).prefix(5))
+        guard word.count > 1, Prefs.on("searchAll") else { return }
+        let days = events(), messages = messages
+        finding = Task {
+            try? await Task.sleep(for: .milliseconds(140)) // until you stop typing
+            guard !Task.isCancelled else { return }
+            let coming = days.filter { $0.title.localizedCaseInsensitiveContains(word) }.prefix(2).map { item in
+                Hit(name: item.title, url: URL(fileURLWithPath: "/"), kind: "Calendar", detail: item.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()), icon: appIcon("com.apple.iCal"), run: { openID("com.apple.iCal") })
+            }
+            hits += coming
+            let notes = await Task.detached { Library.readNotes(matching: word, limit: 3) }.value
+            let own = Notes.read().filter { ($0.name + $0.text).localizedCaseInsensitiveContains(word) }.prefix(1)
+            guard !Task.isCancelled else { return }
+            hits += notes.map { note in Hit(name: note.title, url: URL(fileURLWithPath: "/"), kind: "Notes", detail: note.words, icon: appIcon("com.apple.Notes"), run: { Library.open(note) }) }
+            hits += own.map { page in Hit(name: page.name, url: URL(fileURLWithPath: "/"), kind: "Notch notes", detail: String(page.text.prefix(80)), icon: NSImage(systemSymbolName: "pencil", accessibilityDescription: nil), run: { [act] in act(.notes) }) }
+            let texts = await messages?.value ?? []
+            guard !Task.isCancelled else { return }
+            hits += texts.lazy.filter { $0.words.localizedCaseInsensitiveContains(word) || $0.who.localizedCaseInsensitiveContains(word) }.prefix(3).map { text in
+                Hit(name: text.words, url: URL(fileURLWithPath: "/"), kind: "Messages", detail: (text.mine ? "You to " : "") + text.who + ", " + ago(text.date), icon: appIcon("com.apple.MobileSMS"), run: { Library.open(text) })
+            }
+            let files = await Task.detached { Self.files(word) }.value
+            guard !Task.isCancelled else { return }
+            hits += files.map { Hit(name: $0.lastPathComponent, url: $0, kind: "Files", detail: ($0.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath) }
+        }
+    }
+
+    /// Spotlight's own index, for file names in your home folder.
+    private nonisolated static func files(_ word: String) -> [URL] {
+        let plain = word.filter { !"\"'\\*".contains($0) }
+        guard !plain.isEmpty, let ask = MDQueryCreate(nil, "kMDItemFSName == \"*\(plain)*\"cd && kMDItemContentType != \"com.apple.application-bundle\"" as CFString, nil, [kMDItemLastUsedDate] as CFArray) else { return [] }
+        MDQuerySetSearchScope(ask, [FileManager.default.homeDirectoryForCurrentUser.path] as CFArray, 0)
+        MDQuerySetMaxCount(ask, 60)
+        guard MDQueryExecute(ask, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return [] }
+        let found = (0..<MDQueryGetResultCount(ask)).compactMap { at in MDQueryGetResultAtIndex(ask, at).flatMap { MDItemCopyAttribute(Unmanaged<MDItem>.fromOpaque($0).takeUnretainedValue(), kMDItemPath) as? String } }
+        return found.filter { !$0.contains("/Library/") && !$0.contains("/node_modules/") && !$0.contains("/.") }.sorted { $0.count < $1.count }.prefix(4).map { URL(fileURLWithPath: $0) }
     }
 
     private func installedApps() -> [Hit] {
@@ -108,24 +155,26 @@ private struct LauncherView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Open", text: $launcher.query)
+            TextField("Search everything", text: $launcher.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 22, weight: .light))
                 .foregroundStyle(.white)
                 .focused($typing)
                 .padding(.horizontal, 14)
                 .frame(height: 48)
-            ForEach(Array(launcher.hits.enumerated()), id: \.element.id) { index, hit in
+            ForEach(Array(launcher.hits.prefix(12).enumerated()), id: \.element.id) { index, hit in
                 Button { launcher.open(hit) } label: {
-                    HStack {
-                        Text(hit.name).foregroundStyle(bright)
-                        Spacer()
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: hit.url.path)).resizable().frame(width: 22, height: 22)
+                    HStack(spacing: 12) {
+                        Image(nsImage: hit.icon ?? NSWorkspace.shared.icon(forFile: hit.url.path)).resizable().scaledToFit().frame(width: 22, height: 22).foregroundStyle(bright)
+                        Text(hit.name.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(bright).layoutPriority(1)
+                        if !hit.detail.isEmpty { Text(hit.detail.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(quiet) }
+                        Spacer(minLength: 0)
+                        Text(hit.kind).foregroundStyle(quiet).fixedSize()
                     }
                     .lineLimit(1)
                     .font(.system(size: 13))
                     .padding(.horizontal, 14)
-                    .frame(height: 40)
+                    .frame(height: 36)
                     .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(index == launcher.selected ? 0.09 : 0)))
                     .contentShape(Rectangle())
                 }

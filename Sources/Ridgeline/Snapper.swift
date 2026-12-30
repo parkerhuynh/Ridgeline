@@ -177,7 +177,7 @@ struct AppWindow: Hashable {
 
     // MARK: Shortcuts
 
-    private func press(_ snap: Snap) {
+    func press(_ snap: Snap) {
         guard Self.allowed else { return Self.ask() }
         guard let window = AppWindow.front, !window.isFullScreen, let now = window.frame, let screen = screen(of: now) else { return NSSound.beep() }
         let known = past[window], untouched = known.map { same($0.placed, now) } ?? false

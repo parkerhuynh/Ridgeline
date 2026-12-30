@@ -20,7 +20,7 @@ struct Outfit: Equatable {
     @Published var closetNeeds: [String] = [] // such as ["shoes"], when an outfit can't be made
     @Published var weather: Weather?
     @Published var events: [RidgeLine.Mark] = []
-    struct Item: Equatable { let title: String, date: Date }
+    struct Item: Equatable { let title: String, date: Date; var link: URL?, place: String? }
     @Published private(set) var today: [Item] = [] // everything with a time, even outside the ridge's hours
     var coming: [Item] { today.filter { $0.date > Date() } }
     @Published var celsius = false
@@ -127,17 +127,34 @@ struct Outfit: Equatable {
         }
     }
 
+    private func item(_ event: EKEvent) -> Item {
+        let place = event.structuredLocation?.title ?? event.location
+        return Item(title: event.title ?? "", date: event.startDate, link: callLink([event.url?.absoluteString, place, event.notes].compactMap { $0 }.joined(separator: " ")), place: place)
+    }
+
+    /// The next two months, for searching.
+    func later() -> [Item] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return today }
+        return calendar.events(matching: calendar.predicateForEvents(withStart: Date(), end: Date().addingTimeInterval(60 * 86400), calendars: nil)).map(item)
+    }
+
+    /// Days of a month with something on them.
+    func days(in month: Date) -> Set<Int> {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let all = Calendar.current.dateInterval(of: .month, for: month) else { return [] }
+        return Set(calendar.events(matching: calendar.predicateForEvents(withStart: all.start, end: all.end, calendars: nil)).filter { $0.startDate >= all.start }.map { Calendar.current.component(.day, from: $0.startDate) })
+    }
+
     private func gatherDay() {
         guard Prefs.on("ridgeEvents") else { return }
-        var found: [(title: String, date: Date)] = (podium?.timed ?? []).map { ($0.title, $0.date) }
+        var found = (podium?.timed ?? []).map { Item(title: $0.title, date: $0.date) }
         if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
             let today = Calendar.current.startOfDay(for: Date()), end = Calendar.current.date(byAdding: .day, value: 1, to: today)!
             for event in calendar.events(matching: calendar.predicateForEvents(withStart: today, end: end, calendars: nil))
             where !event.isAllDay && event.startDate >= today && !found.contains(where: { $0.title == event.title }) { // Podium puts its tasks on the calendar too
-                found.append((event.title ?? "", event.startDate))
+                found.append(item(event))
             }
         }
-        let all = found.sorted { $0.date < $1.date }.map { Item(title: $0.title, date: $0.date) }
+        let all = found.sorted { $0.date < $1.date }
         if all != today { today = all }
         var marks: [RidgeLine.Mark] = []
         for item in found.sorted(by: { $0.date < $1.date }) {
