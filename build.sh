@@ -3,12 +3,13 @@
 set -e
 cd "$(dirname "$0")"
 swift run RidgelineCheck
-swift build -c release --product Ridgeline
+arch=${ARCH:-$(uname -m)}
+swift build -c release --arch "$arch" --product Ridgeline
 app=build/Ridgeline.app
 version=$(cat VERSION)
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp .build/release/Ridgeline "$app/Contents/MacOS/"
+cp "$(swift build -c release --arch "$arch" --show-bin-path)/Ridgeline" "$app/Contents/MacOS/"
 cp Resources/* "$app/Contents/Resources/"
 if [ -x tools/ffmpeg ]; then # made by .ci/ffmpeg.sh; without it the converter leaves out MP3, WebP and most video
     mkdir "$app/Contents/Helpers" && cp tools/ffmpeg "$app/Contents/Helpers/" && cp tools/ffmpeg-license.txt "$app/Contents/Resources/"
