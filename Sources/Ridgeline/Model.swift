@@ -80,9 +80,32 @@ struct Outfit: Equatable {
 
     // MARK: Weather
 
+    /// The weather this minute, and rain for each quarter hour after it.
+    struct Peek: Equatable {
+        var now = 0.0, code = 0, from = Date(), amounts: [Double] = [] // Fahrenheit, millimeters
+        func news() -> (words: String, starts: Bool, minutes: Int)? { rainNews(amounts, from: from, now: Date(), snow: isSnow(code) || now < 33) }
+    }
+    @Published private(set) var peek: Peek?
+    private var here: City?, peeked = Date.distantPast
+    func degrees(_ fahrenheit: Double) -> String { "\(Int((celsius ? (fahrenheit - 32) / 1.8 : fahrenheit).rounded()))°" }
+
+    func readPeek() async {
+        guard Date().timeIntervalSince(peeked) > 600, let here else { return }
+        peeked = Date()
+        struct Answer: Decodable {
+            struct Current: Decodable { let temperature_2m: Double, weather_code: Int }
+            struct Steps: Decodable { let time: [Double], precipitation: [Double?] }
+            let current: Current, minutely_15: Steps
+        }
+        guard let answer: Answer = await get("https://api.open-meteo.com/v1/forecast?latitude=\(here.lat)&longitude=\(here.lon)&current=temperature_2m,weather_code&minutely_15=precipitation&forecast_minutely_15=12&temperature_unit=fahrenheit&timeformat=unixtime&timezone=auto"),
+              let first = answer.minutely_15.time.first else { return }
+        peek = Peek(now: answer.current.temperature_2m, code: answer.current.weather_code, from: Date(timeIntervalSince1970: first), amounts: answer.minutely_15.precipitation.map { $0 ?? 0 })
+    }
+
     /// Uses where the Mac is, then the city typed in Settings, then the one Closet already knows.
     func readWeather() async {
-        guard let city = await place() else { return weather = nil }
+        guard let city = await place() else { (here, peek) = (nil, nil); return weather = nil }
+        if city.lat != here?.lat || city.lon != here?.lon { here = city; peeked = .distantPast }
         struct Answer: Decodable {
             struct Current: Decodable { let weather_code: Int }
             struct Daily: Decodable { let sunrise: [Double], sunset: [Double], apparent_temperature_min: [Double?], apparent_temperature_max: [Double?] }

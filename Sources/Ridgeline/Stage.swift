@@ -8,7 +8,7 @@ struct Scenery: Equatable {
     var wall = Wall.mountain, peak = Peak.first, sky = Sky.day, focus = false
     var stars = true, moon = true, mist = true, aurora = false
     var snow = 0.0, rain = 0.0 // how heavy, 0 for none
-    var storm = false, fireworks = false
+    var storm = false, season: Season?
     var phase = 0.5 // of the moon, see moonPhase
     var clock: ClockFace?
     var photoVersion = 0
@@ -279,20 +279,27 @@ final class Stage {
             case .dawn: gradient([(0, cgColor("#26375a")), (0.38, cgColor("#7d7b9c")), (0.66, cgColor("#efb392"))])
             case .day: if s.snow > 0 { gradient([(0, cgColor("#465466", 0.5)), (0.66, cgColor("#96a3b4", 0.6))]) }
             case .dusk: gradient([(0, cgColor("#10162e")), (0.36, cgColor("#46365f")), (0.68, cgColor("#c75f5c"))])
-            case .night: gradient(s.aurora ? [(0, cgColor("#03070d")), (0.5, cgColor("#071a20")), (0.7, cgColor("#0c2a2c"))]
+            case .night: gradient(s.aurora || s.season == .patrick ? [(0, cgColor("#03070d")), (0.5, cgColor("#071a20")), (0.7, cgColor("#0c2a2c"))]
                                            : [(0, cgColor("#03060d")), (0.45, cgColor("#0b1528")), (0.7, cgColor("#1d2c48"))])
             }
             if s.sky == .night {
                 if s.stars { _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
-                if s.aurora { aurora() } else if s.moon { moon(s.phase) }
+                if s.aurora || s.season == .patrick { aurora() } else if s.moon, s.season != .halloween { moon(s.phase) }
             }
         }
         if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
-        if s.fireworks { fireworks() }
+        if let day = s.season, !s.focus {
+            if [.newYear, .fourth, .diwali].contains(day), s.sky != .day { fireworks() }
+            if day == .halloween ? s.sky != .day : true, let layer = Festive.sky(day, world.bounds) { scene.addSublayer(layer) }
+        }
         if s.clock?.behind == true { addClock(s.clock) }
         picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, rain: s.rain > 0))
         if s.rain > 0, !s.focus { clouds([(CGRect(x: 150, y: 130, width: 760, height: 190), 0.6), (CGRect(x: 560, y: 170, width: 820, height: 170), 0.48)], dark: s.sky == .night) }
         if s.clock?.behind == false { addClock(s.clock) }
+        if let day = s.season, !s.focus {
+            if [.christmas, .diwali].contains(day) ? s.sky != .day : true, let layer = Festive.air(day, world.bounds) { scene.addSublayer(layer) }
+            if day == .christmas, s.snow == 0, s.rain == 0 { snow(0.3) }
+        }
     }
 
     private func picture(_ image: CGImage?) {

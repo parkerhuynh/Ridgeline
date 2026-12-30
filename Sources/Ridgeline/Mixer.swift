@@ -82,6 +82,20 @@ enum Sound {
     /// The chosen speaker's own name for itself.
     static var speaker: String? { read(system, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)).flatMap { text($0, kAudioDevicePropertyDeviceUID) } }
 
+    /// Everything sound can come out of. Ridgeline's own helpers for each app's volume are left out.
+    static var speakers: [(id: AudioObjectID, name: String, on: Bool)] {
+        let now = read(system, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0))
+        return list(kAudioHardwarePropertyDevices).compactMap { id in
+            var streams = at(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput), size: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &size) == noErr, size > 0, let name = text(id, kAudioObjectPropertyName), name != "Ridgeline", read(id, kAudioDevicePropertyIsHidden, UInt32(0)) != 1 else { return nil }
+            return (id, name, id == now)
+        }
+    }
+    static func use(_ speaker: AudioObjectID) {
+        var at = at(kAudioHardwarePropertyDefaultOutputDevice), id = speaker
+        AudioObjectSetPropertyData(system, &at, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &id)
+    }
+
     /// Headphones and speakers connected by Bluetooth, by name.
     static var bluetooth: Set<String> {
         Set(list(kAudioHardwarePropertyDevices).filter { [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(read($0, kAudioDevicePropertyTransportType, UInt32(0)) ?? 0) }.compactMap { text($0, kAudioObjectPropertyName) })

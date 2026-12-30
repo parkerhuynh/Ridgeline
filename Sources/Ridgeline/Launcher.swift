@@ -73,6 +73,7 @@ struct Hit: Identifiable {
         let mine = rank(word, in: acts.map(\.rawValue)).prefix(2).map { at in Hit(name: acts[at].rawValue, url: URL(fileURLWithPath: "/"), kind: "Ridgeline", icon: NSImage(systemSymbolName: acts[at].icon, accessibilityDescription: nil), run: { [act] in act(acts[at]) }) }
         let apps = rank(word, in: items.map(\.name)).prefix(4).map { items[$0] }
         hits = Array((apps + mine).prefix(5))
+        if let sum = answer(word) { hits.insert(Hit(name: sum, url: URL(fileURLWithPath: "/"), kind: "Return copies it", detail: word, icon: NSImage(systemSymbolName: "equal", accessibilityDescription: nil), run: { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(sum, forType: .string) }), at: 0) }
         guard word.count > 1, Prefs.on("searchAll") else { return }
         let days = events(), messages = messages
         finding = Task {

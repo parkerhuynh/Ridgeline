@@ -2,7 +2,7 @@ import Foundation
 
 /// What a file can be turned into, by its extension.
 public enum FileKind: CaseIterable {
-    case image, audio, video, document, pdf, table, archive
+    case image, audio, video, document, pdf, table, archive, slides, pages, sheet, book, font, webFont
 
     public init?(_ ext: String) {
         let ext = ext.lowercased()
@@ -19,6 +19,12 @@ public enum FileKind: CaseIterable {
         case .pdf: ["pdf"]
         case .table: ["csv", "tsv", "json", "plist"]
         case .archive: ["zip", "7z", "rar", "tar", "gz", "tgz", "xz", "bz2"]
+        case .slides: ["pptx", "ppt", "key"]
+        case .pages: ["pages"]
+        case .sheet: ["xlsx", "xls", "numbers"]
+        case .book: ["epub"]
+        case .font: ["ttf", "otf"]
+        case .webFont: ["woff"]
         }
     }
 
@@ -32,6 +38,12 @@ public enum FileKind: CaseIterable {
         case .pdf: ["png", "jpg", "txt", "docx"]
         case .table: ["csv", "json"]
         case .archive: ["zip", "7z", "tgz"]
+        case .slides: ["pdf", "pptx"]
+        case .pages: ["pdf", "docx", "epub", "txt"]
+        case .sheet: ["csv", "json", "xlsx", "pdf"]
+        case .book: ["pdf", "docx", "txt", "html"]
+        case .font: ["woff"]
+        case .webFont: ["ttf"]
         }
     }
 }

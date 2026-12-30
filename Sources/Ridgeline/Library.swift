@@ -60,25 +60,30 @@ enum Library {
 
     // MARK: Messages
 
-    struct Message: Equatable { let who: String, address: String, words: String, date: Date, mine: Bool, chat: String, unread: Bool }
+    struct Message: Equatable { let who: String, address: String, words: String, date: Date, mine: Bool, chat: String, unread: Bool, guid: String }
 
     static func readMessages(limit: Int) -> [Message] {
         let names = people()
         return Database.rows(messages, """
             SELECT m.text, m.attributedBody, m.date, m.is_from_me, h.id, m.is_read, (SELECT c.display_name FROM chat_message_join j JOIN chat c ON c.ROWID = j.chat_id WHERE j.message_id = m.ROWID LIMIT 1), \
-            (SELECT c.chat_identifier FROM chat_message_join j JOIN chat c ON c.ROWID = j.chat_id WHERE j.message_id = m.ROWID LIMIT 1) \
+            (SELECT c.chat_identifier FROM chat_message_join j JOIN chat c ON c.ROWID = j.chat_id WHERE j.message_id = m.ROWID LIMIT 1), \
+            (SELECT c.guid FROM chat_message_join j JOIN chat c ON c.ROWID = j.chat_id WHERE j.message_id = m.ROWID LIMIT 1) \
             FROM message m LEFT JOIN handle h ON h.ROWID = m.handle_id WHERE m.associated_message_type = 0 ORDER BY m.date DESC LIMIT \(limit)
             """).compactMap { row in
             guard let words = (row[0] as? String).flatMap({ $0.isEmpty ? nil : $0 }) ?? (row[1] as? Data).flatMap(messageWords) else { return nil }
             let chat = row[7] as? String ?? "", address = row[4] as? String ?? chat, mine = row[3] as? Double == 1, group = row[6] as? String ?? ""
             let who = !group.isEmpty ? group : names[key(mine ? chat : address)] ?? (mine ? chat : address)
-            return Message(who: who, address: chat.isEmpty ? address : chat, words: words.replacingOccurrences(of: "\u{FFFC}", with: "Photo"), date: Date(timeIntervalSinceReferenceDate: (row[2] as? Double ?? 0) / 1e9), mine: mine, chat: chat, unread: !mine && row[5] as? Double == 0)
+            return Message(who: who, address: chat.isEmpty ? address : chat, words: words.replacingOccurrences(of: "\u{FFFC}", with: "Photo"), date: Date(timeIntervalSinceReferenceDate: (row[2] as? Double ?? 0) / 1e9), mine: mine, chat: chat, unread: !mine && row[5] as? Double == 0, guid: row[8] as? String ?? "")
         }
     }
     /// One line for each conversation, newest first.
     static func chats(_ count: Int) -> [Message] {
         var seen = Set<String>()
         return Array(readMessages(limit: 200).filter { seen.insert($0.chat).inserted }.prefix(count))
+    }
+    /// Sends through Messages itself. true only when Messages took it.
+    static func reply(_ words: String, to chat: String) async -> Bool {
+        await Task.detached { script("on run argv\ntell application id \"com.apple.MobileSMS\" to send (item 2 of argv) to chat id (item 1 of argv)\nend run", [chat, words]).ok }.value
     }
     static func open(_ message: Message) {
         let link = message.address.contains("@") || message.address.hasPrefix("+") ? URL(string: "imessage://" + (message.address.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")) : nil

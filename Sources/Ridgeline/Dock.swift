@@ -74,6 +74,8 @@ struct DockItem: Identifiable, Equatable {
     }
 
     fileprivate func open(_ item: DockItem) {
+        // Clicking the app you're already in puts it away.
+        if Prefs.on("dockHides"), item.kind == .app, let front = NSWorkspace.shared.frontmostApplication, front.bundleURL?.standardizedFileURL.path == item.url.path, !front.isHidden { front.hide(); return lower() }
         if item.kind == .app { NSWorkspace.shared.openApplication(at: item.url, configuration: .init()) } else { NSWorkspace.shared.open(item.url) }
         lower()
     }

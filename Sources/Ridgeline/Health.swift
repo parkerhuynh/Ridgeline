@@ -35,7 +35,7 @@ import SwiftUI
         return [most.map { "Holds \($0) of a new battery's charge" }, cycles.map { "\($0) charge cycles" }].compactMap { $0 }.joined(separator: ", ")
     }
 
-    nonisolated private static func size(_ url: URL) -> Int64 {
+    nonisolated static func size(_ url: URL) -> Int64 {
         guard let all = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey]) else { return 0 }
         let own = (try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0
         return all.reduce(Int64(own)) { $0 + Int64((try? ($1 as? URL)?.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0) }
@@ -66,6 +66,7 @@ import SwiftUI
 
 struct HealthView: View {
     @ObservedObject var health: Health
+    var run: (Act) -> Void = { _ in }
     private var heat: String {
         switch ProcessInfo.processInfo.thermalState { case .nominal: "Cool"; case .fair: "Warm"; case .serious: "Hot, so it's slowing down"; default: "Too hot. Give it a rest" }
     }
@@ -111,6 +112,7 @@ struct HealthView: View {
                 }
             }
         }
+        .overlay(alignment: .bottomTrailing) { HStack(spacing: 10) { ForEach([Act.startup, .remover, .wifi], id: \.self) { act in Button(act.rawValue) { run(act) }.buttonStyle(Pill()) } }.offset(y: 62) }
         .onAppear { health.open() }.onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in health.look() }
     }
     private func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }

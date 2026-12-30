@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor final class Notices: ObservableObject {
     @Published private(set) var all: [Library.Notice] = []
     @Published private(set) var allowed = true
-    var say: (String, String?, (() -> Void)?) -> Void = { _, _, _ in }
+    var say: (String, String?, (() -> Void)?) -> Void = { _, _, _ in }, reply: (Library.Message) -> Void = { _ in }
     private var saved: Date?, last: Int?, reading = false
 
     /// Cheap: nothing is read until macOS writes a new one.
@@ -25,7 +25,9 @@ import SwiftUI
             guard !kept.isEmpty else { return }
             all = Array((kept + all).prefix(80))
             if !first, !focused, Prefs.on("noticeLine"), let new = kept.first {
-                say([new.title, new.words].filter { !$0.isEmpty }.joined(separator: "  "), "Open") { openID(new.app) }
+                let words = [new.title, new.words].filter { !$0.isEmpty }.joined(separator: "  ")
+                if new.app.lowercased() == "com.apple.mobilesms", let text = await Task.detached(operation: { Library.readMessages(limit: 8).first { !$0.mine && !$0.guid.isEmpty && new.words.contains($0.words.prefix(24)) } }).value { say(words, "Reply") { [weak self] in self?.reply(text) } }
+                else { say(words, "Open") { openID(new.app) } }
             }
         }
     }

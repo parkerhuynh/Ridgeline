@@ -16,7 +16,7 @@ struct NotchView: View {
     private var tint: Color { Color(nsColor: NSColor(hex: color)) }
 
     var body: some View {
-        let size = notch.size, round = notch.open == nil ? min(notch.level != nil ? 28 : voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
+        let size = notch.size, round = notch.open == nil ? min(notch.level != nil || notch.dragging != nil || notch.question != nil ? 28 : voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
         let shape = NotchShape(round: round, flare: notch.open == nil ? 6 : 14)
         VStack(spacing: 0) {
             Color.clear.frame(height: notch.cutout.height).overlay { top }
@@ -24,6 +24,10 @@ struct NotchView: View {
                 // Laid out at full size from the start, so the growing shape uncovers it.
                 panel(open).padding(EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(width: notch.width).frame(maxHeight: .infinity, alignment: .top)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.86, anchor: .top)), removal: .opacity.animation(.easeOut(duration: 0.12))))
+            } else if let half = notch.dragging {
+                DropHalves(air: half == .air, tint: tint).transition(.opacity)
+            } else if let question = notch.question {
+                AskLine(question: question, tint: tint, done: notch.answered).id(question.id).frame(maxHeight: .infinity).transition(.opacity)
             } else if let level = notch.level {
                 LevelBar(level: level, tint: tint).frame(maxHeight: .infinity).transition(.opacity.combined(with: .scale(scale: 0.7, anchor: .top)))
             } else if voice.isActive {
@@ -48,17 +52,15 @@ struct NotchView: View {
         .overlay(alignment: .bottomTrailing) { if notch.open != nil, let level = notch.level { LevelBar(level: level, tint: tint).padding(.bottom, 14).padding(.trailing, 10).transition(.opacity) } }
         .clipShape(shape)
         .background(shape.fill(Color(nsColor: NSColor(hex: fill))).shadow(color: .black.opacity(notch.open == nil ? 0 : 0.5), radius: 18, y: 6))
-        .overlay { if targeted { shape.stroke(tint, lineWidth: 2) } }
         .contentShape(Rectangle())
-        .onTapGesture { if notch.open == nil, !voice.isActive { notch.toggle() } }
-        .dropDestination(for: URL.self) { urls, _ in notch.hold(urls); notch.show(.files); return true } isTargeted: { targeted = $0 }
+        .onTapGesture { if notch.open == nil, notch.question == nil, !voice.isActive { notch.toggle() } }
+        .onDrop(of: [.fileURL], delegate: NotchDrop(notch: notch))
         .whileHovered { over = $0; notch.hovered($0) }
         .onExitCommand { notch.close() }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .tint(tint)
         .accessibilityElement(children: .contain).accessibilityLabel("Notch").accessibilityAction { notch.toggle() }
     }
-    @State private var targeted = false
 
     // MARK: Beside the camera
 
@@ -89,8 +91,15 @@ struct NotchView: View {
 
     private func tab(_ item: Notch.Panel, _ open: Notch.Panel) -> some View {
         Button { notch.show(item) } label: {
-            Text(item.rawValue).fontWeight(.medium).lineLimit(1).fixedSize().foregroundStyle(item == open ? tint : quiet).padding(.horizontal, 9).frame(maxHeight: .infinity).contentShape(Rectangle())
+            // Up to five are words. More than that become symbols, and only the open one says its name.
+            let many = notch.panels.count > 5
+            HStack(spacing: 6) {
+                if many { Image(systemName: item.icon).font(.system(size: 13)) }
+                if !many || item == open { Text(item.rawValue).fontWeight(.medium).lineLimit(1).fixedSize() }
+            }
+            .foregroundStyle(item == open ? tint : quiet).padding(.horizontal, many ? 6 : 9).frame(maxHeight: .infinity).contentShape(Rectangle())
         }
+        .help(item.rawValue).accessibilityLabel(item.rawValue)
         .accessibilityAddTraits(item == open ? .isSelected : [])
     }
 
@@ -103,6 +112,10 @@ struct NotchView: View {
                 case .song: Beat(color: tint)
                 case .session, .week: AppPicture(name: "Claude", size: 15); Text(words)
                 case .timer: Text(words).foregroundStyle(tint)
+                case .weather: Image(systemName: WeatherCard.icon(model.peek?.code ?? 0)).foregroundStyle(tint); Text(words)
+                case .processor: Image(systemName: "cpu").foregroundStyle(quiet); Text(words)
+                case .memory: Image(systemName: "memorychip").foregroundStyle(quiet); Text(words)
+                case .network: Image(systemName: "arrow.down").foregroundStyle(quiet); Text(words)
                 default: Text(words)
                 } }
             }
@@ -126,6 +139,11 @@ struct NotchView: View {
         case .files: FilesPanel(notch: notch)
         case .timer: TimerCard(notch: notch, tint: tint).frame(maxWidth: .infinity)
         case .day: DayCard(model: model, rows: 6)
+        case .updates: UpdatesPanel(updates: notch.updates, tint: tint)
+        case .translate: TranslatePanel(start: notch.toTranslate, tint: tint).id(notch.toTranslate)
+        case .scores: ScoresPanel(scores: notch.scores, tint: tint)
+        case .wifi: WifiPanel(doctor: notch.doctor, tint: tint)
+        case .phone: PhonePanel(notch: notch, tint: tint)
         }
     }
 
@@ -137,6 +155,7 @@ struct NotchView: View {
         case .closet: ClosetCard(model: model)
         case .day: DayCard(model: model, rows: 4)
         case .timer: TimerCard(notch: notch, tint: tint)
+        case .weather: WeatherCard(model: model, tint: tint)
         }
     }
 }
@@ -408,6 +427,8 @@ private struct Mirror: View {
 enum Notes {
     static let file = Model.support.appendingPathComponent("Ridgeline/notes.json")
     struct Page: Codable, Equatable { var name: String, text: String }
+    /// The page that's open in the notch.
+    static var current: String { let all = read(); return all.isEmpty ? "" : all[min(max(Prefs.store.integer(forKey: "notePage"), 0), all.count - 1)].text }
     static func read() -> [Page] { (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Page].self, from: $0) } ?? [Page(name: "Notes", text: ""), Page(name: "Ideas", text: "")] }
     static func save(_ pages: [Page]) -> Bool {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -457,7 +478,16 @@ private struct NotesPanel: View {
                 Spacer()
                 if pages.count > 1 { Button("Delete") { remove() }.buttonStyle(Pill(fill: .clear, ink: quiet)) }
                 Button("Copy") { copy(pages[at].text); said = "Copied" }.buttonStyle(Pill())
-                Button("Ask Claude") { ask(pages[at].text) }.buttonStyle(Pill())
+                Menu("Send") {
+                    Button("Whole Note to Claude") { ask(pages[at].text) }
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        Menu(line.count > 48 ? line.prefix(47) + "…" : line) {
+                            Button("Ask Claude") { ask(line) }
+                            Button("Copy and Open Podium") { copy(line); said = "Copied. Paste it where you want it in Podium"; openApp("Podium") }
+                        }
+                    }
+                }
+                .menuStyle(.button).buttonStyle(Pill()).menuIndicator(.hidden).fixedSize()
             }
             .disabled(pages[at].text.isEmpty && pages.count == 1)
         }
@@ -465,6 +495,7 @@ private struct NotesPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: Notes.written)) { _ in pages = Notes.read() }
     }
 
+    private var lines: [String] { pages[at].text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.suffix(20) }
     private func save() { said = Notes.save(pages) ? "Saved" : "Couldn't save" }
 
     private func remove() {
@@ -558,7 +589,7 @@ private struct FilesPanel: View {
                 }
                 .menuStyle(.button).buttonStyle(Pill()).menuIndicator(.hidden).fixedSize().disabled(notch.converting)
                 Spacer()
-                Button("AirDrop") { NSSharingService(named: .sendViaAirDrop)?.perform(withItems: chosenFiles) }.buttonStyle(Pill())
+                Button("AirDrop") { airDrop(chosenFiles) }.buttonStyle(Pill())
                 Button("Clear") { notch.drop(nil) }.buttonStyle(Pill())
             }
             .disabled(notch.files.isEmpty).opacity(notch.files.isEmpty ? 0.4 : 1)
