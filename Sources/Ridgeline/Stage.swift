@@ -8,7 +8,7 @@ struct Scenery: Equatable {
     var wall = Wall.mountain, peak = Peak.first, sky = Sky.day, focus = false
     var stars = true, moon = true, mist = true, aurora = false
     var snow = 0.0, rain = 0.0 // how heavy, 0 for none
-    var storm = false
+    var storm = false, fireworks = false
     var phase = 0.5 // of the moon, see moonPhase
     var clock: ClockFace?
     var photoVersion = 0
@@ -288,6 +288,7 @@ final class Stage {
             }
         }
         if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
+        if s.fireworks { fireworks() }
         if s.clock?.behind == true { addClock(s.clock) }
         picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, rain: s.rain > 0))
         if s.rain > 0, !s.focus { clouds([(CGRect(x: 150, y: 130, width: 760, height: 190), 0.6), (CGRect(x: 560, y: 170, width: 820, height: 170), 0.48)], dark: s.sky == .night) }
@@ -471,6 +472,75 @@ final class Stage {
         layer.contentsScale = sharpness
         scene.addSublayer(layer)
         return layer
+    }
+
+    /// Shells climb from behind the peak, open, and fall slowly as they burn out.
+    private func fireworks() {
+        let sky = CALayer()
+        sky.frame = world.bounds
+        scene.addSublayer(sky)
+        launch(in: sky)
+    }
+    /// One after another, for as long as this sky is up.
+    private func launch(in sky: CALayer) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: 0.6...1.9)) { [weak self, weak sky] in
+            guard let self, let sky else { return }
+            if !self.paused { self.firework(in: sky) }
+            self.launch(in: sky)
+        }
+    }
+    private func firework(in sky: CALayer) {
+        let color = cgColor(["#ffd38a", "#ff8f7a", "#9cc8ff", "#c9f2d0", "#ffe9c4"].randomElement()!), climb = 1.1, life = Double.random(in: 1.9...2.5)
+        let top = CGPoint(x: .random(in: 260...1180), y: .random(in: 70...230)), size = CGFloat.random(in: 260...400)
+        let whole = CALayer(), start = whole.convertTime(CACurrentMediaTime(), from: nil)
+        sky.addSublayer(whole)
+        func run(_ layer: CALayer, _ begin: Double, _ seconds: Double, _ moves: [(key: String, values: [Any])]) {
+            let all = CAAnimationGroup()
+            all.animations = moves.map { key, values -> CAAnimation in
+                let move = CAKeyframeAnimation(keyPath: key)
+                move.values = values
+                return move
+            }
+            all.duration = seconds
+            all.beginTime = begin
+            layer.opacity = 0
+            whole.addSublayer(layer)
+            layer.add(all, forKey: "fly")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { whole.removeFromSuperlayer() }
+        func spark(_ long: CGFloat, _ thick: CGFloat) -> CALayer {
+            let one = CALayer()
+            one.bounds = CGRect(x: 0, y: 0, width: long, height: thick)
+            one.cornerRadius = thick / 2
+            one.backgroundColor = color
+            return one
+        }
+        let shell = spark(3, 12), side = CGFloat.random(in: -50...50)
+        let rise = (0...12).map { step -> NSValue in
+            let left = 1 - CGFloat(step) / 12
+            return NSValue(point: CGPoint(x: top.x + side * left, y: top.y + 460 * left * left))
+        }
+        run(shell, start, climb, [("position", rise), ("opacity", [0.8, 0.9, 0.2])])
+        let light = CAGradientLayer()
+        light.type = .radial
+        light.colors = [color, color.copy(alpha: 0)!]
+        (light.startPoint, light.endPoint) = (CGPoint(x: 0.5, y: 0.5), CGPoint(x: 1, y: 1))
+        light.frame = CGRect(x: top.x - 260, y: top.y - 260, width: 520, height: 520)
+        run(light, start + climb, 0.9, [("opacity", [0.55, 0.2, 0.05, 0.0])])
+        for _ in 0..<90 {
+            // Thrown every way in the round, slowed by the air and pulled down.
+            let turn = CGFloat.random(in: 0...(2 * .pi)), away = size * sqrt(1 - pow(.random(in: 0...1), 2)) * .random(in: 0.92...1.04)
+            let one = spark(8, 2.2)
+            one.transform = CATransform3DMakeRotation(turn, 0, 0, 1)
+            let path = (0...14).map { step -> NSValue in
+                let t = life * Double(step) / 14, out = away * (1 - exp(-1.9 * t)) / 1.9
+                return NSValue(point: CGPoint(x: top.x + cos(turn) * out, y: top.y + sin(turn) * out + 16 * t * t))
+            }
+            run(one, start + climb, life * .random(in: 0.8...1), [("position", path), ("opacity", [1.0, 1.0, 0.9, 0.65, Double.random(in: 0.2...0.7), 0.0]), ("transform.scale", [1.0, 0.9, 0.5])])
+        }
+        CATransaction.commit()
     }
 
     private func snow(_ amount: Double) {
@@ -658,8 +728,11 @@ final class Stage {
     private var near: CloseUp?
     var isNear: Bool { near != nil }
 
+    /// A click on the climber up close.
+    func greet() -> Bool { near?.greet() ?? false }
+
     /// Flies in to the tent, or back out.
-    func zoom(_ on: Bool) {
+    func zoom(_ on: Bool, moving: Bool = false, flying: Bool = false) {
         guard on != isNear, shown?.wall == .mountain, let shown else { return }
         let spot = CGPoint(x: Self.tent + 30, y: ridgeY(Self.tent + 16) - 7)
         // The spot stays under the pointer while everything around it grows.
@@ -678,7 +751,7 @@ final class Stage {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if on {
-            let next = CloseUp(sky: shown.focus ? .night : shown.sky, wet: shown.rain > 0 || shown.snow > 0, lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, still: paused)
+            let next = CloseUp(sky: shown.focus ? .night : shown.sky, wet: shown.rain > 0 || shown.snow > 0, lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, still: !moving)
             near = next
             next.layer.add(fade, forKey: "fade")
             world.superlayer?.insertSublayer(next.layer, above: world)
@@ -690,7 +763,7 @@ final class Stage {
             CATransaction.setCompletionBlock { last.layer.removeFromSuperlayer() }
             last.layer.add(fade, forKey: "fade")
         }
-        if !paused { world.add(fly, forKey: "fly") }
+        if flying { world.add(fly, forKey: "fly") }
         CATransaction.commit()
     }
 

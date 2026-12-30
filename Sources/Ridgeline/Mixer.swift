@@ -47,8 +47,8 @@ import SwiftUI
             taps[id] = tap
         }
         let waiting = taps.values.contains { ($0 as? Tap)?.waitedTooLong == true }
-        let said = waiting ? "Turn on Ridgeline in System Settings > Privacy & Security > Screen & System Audio Recording, under System Audio" : nil
-        if said != problem { problem = said }
+        let said = waiting ? "Ridgeline needs your permission to change the sound of single apps" : nil
+        if said != problem { problem = said; if waiting { Permissions.ask(.sound) } }
     }
 
     func stop() {

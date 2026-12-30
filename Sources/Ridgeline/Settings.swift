@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum SettingsPage: String, CaseIterable {
-    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock", bar = "Menu Bar", notch = "Notch", voice = "Voice", windows = "Windows", panels = "Panels and Search", power = "Light and Power", tools = "Tools", updates = "Updates"
+    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock", bar = "Menu Bar", notch = "Notch", voice = "Voice", windows = "Windows", panels = "Panels and Search", power = "Light and Power", tools = "Tools", permissions = "Permissions", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -21,6 +21,7 @@ enum SettingsPage: String, CaseIterable {
         case .panels: "square.grid.3x3"
         case .power: "bolt"
         case .tools: "wrench.and.screwdriver"
+        case .permissions: "hand.raised"
         case .updates: "arrow.down.circle"
         }
     }
@@ -40,10 +41,11 @@ enum SettingsPage: String, CaseIterable {
         case .voice: "Vantage's voice and assistant, without opening Vantage"
         case .notch: "What it holds, what it shows and how it looks"
         case .tools: "Small jobs Ridgeline does for you"
+        case .permissions: "What macOS lets Ridgeline do"
         case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { ![.widgets, .dock, .bar, .notch, .voice, .windows, .panels, .power, .tools, .updates].contains(self) }
+    var hasPicture: Bool { ![.widgets, .dock, .bar, .notch, .voice, .windows, .panels, .power, .tools, .permissions, .updates].contains(self) }
 }
 
 struct SettingsView: View {
@@ -84,6 +86,7 @@ struct SettingsView: View {
                     case .voice: VoicePage(voice: voice, assistant: voice.assistant, natural: voice.assistant.natural, id: voice.assistant.voiceID)
                     case .windows: WindowsPage()
                     case .tools: ToolsPage()
+                    case .permissions: PermissionsPage()
                     case .updates: UpdatesPage(updater: updater, restart: restart)
                     }
                 }
@@ -307,13 +310,15 @@ private struct SkyPage: View {
                 Switch("Moon", "moon")
                 Switch("Tonight's real moon", "moonPhase", "Its shape follows the actual phase. Off is always full.")
                 Switch("Drifting mist", "mist")
+                Switch("New Year's fireworks", "newYear", "Over the peak, from the evening of December 31 until 3 AM.")
             }
         }
         Card(title: "Weather") {
             Choice("Snow", "snow", ["When it snows", "Always", "Never"])
             if snow != "Never" { Amount("How heavy", "snowAmount", 0.1...1.5) }
             Choice("Rain", "rain", ["When it rains", "Always", "Always, with lightning", "Never"], menu: true)
-            Line(name: "City", note: "For the weather and sunset, from Open-Meteo. Press Return to save.") {
+            Switch("Use my location", "findMe", "To about a kilometer. It goes to Open-Meteo for the weather and nowhere else.")
+            Line(name: "City", note: "When your location is off. Press Return to save.") {
                 TextField("City", text: $typed, prompt: Text("Same as Closet")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 200)
                     .onAppear { typed = city }.onSubmit { city = typed }
             }
@@ -336,7 +341,7 @@ private struct RidgePage: View {
             Shade("Color", "ridgeColor", ["#fff1dc", "#cfe3ff", "#ffc9c2", "#b9f0d6"])
         }
         Card(title: "Your tasks") {
-            Switch("Morning fog", "fog", "Covers the mountain from 5 AM until you finish the first task of the day in Podium, or until noon.")
+            Switch("Morning fog", "fog", "For the first 15 minutes after you open your Mac in the morning.")
             Switch("A shooting star when you finish one", "star")
         }
         Card(title: "Hours") {
@@ -434,10 +439,9 @@ private struct DockPage: View {
     @State private var hidden = AppleDock.hidden
     var body: some View {
         Card(title: "Dock") {
-            Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows.")
+            Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows. Drag icons to rearrange them.")
             Switch("Hide when the pointer is away", "dockAway", "Touch the bottom edge to bring it back.")
-            Switch("Take icons off their tiles", "dockClear", "Works with the dark icon style in System Settings > Appearance. Other icons stay whole.")
-            Switch("Grey icons", "dockGrey", "Color comes back when you point at one.")
+            Choice("Icons", "dockIcons", ["See-through", "Full color"])
             Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
             Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
@@ -450,14 +454,12 @@ private struct DockPage: View {
 }
 
 private struct BarPage: View {
-    @AppStorage("plainTime") private var time = true
     @AppStorage("tidy") private var tidy = false
     @AppStorage("tidyArranged") private var arranged = true
     @AppStorage("tidySpace") private var space = ""
     var body: some View {
         Card(title: "The time") {
-            Switch("Plain time that opens your calendar", "plainTime", "Click it for the month and the rest of today. Apple's clock can't be removed, so it shrinks to a small clock face.")
-            if time { Switch("With the day", "plainDate") }
+            Switch("Plain time that opens your calendar", "plainTime", "Click the time at the far right for the month and the rest of today. Notifications are on Control Option B. The day and date are under Clock Options in System Settings > Menu Bar.")
         }
         Card { Choice("Behind the bar", "barLook", ["Clear", "Dark", "Solid"]) }
         Card(title: "Icons") {
@@ -584,7 +586,7 @@ private struct PowerPage: View {
             Switch("Glow when the charger goes in", "glowCharge")
             Switch("Glow when the battery is low", "glowLow", "At 10 percent, and again at 5.")
         }
-        Card(title: "Volume and brightness") { Switch("Thin lines at the edges", "levels", "In place of Apple's boxes, and only while you press the keys. Needs Accessibility permission.") }
+        Card(title: "Volume and brightness") { NeedsAccess(); Switch("Show the level in the notch", "levels", "In place of Apple's boxes, and only while you press the keys.") }
         Card(title: "Night warmth") {
             Switch("Warm the screen after sunset", "night")
             if night {
@@ -634,7 +636,7 @@ private struct VoicePage: View {
                         }
                     }
                 }
-                if voice.voicePrint != nil { Switch("Use it", "voiceOnly") }
+                Switch("Answer nobody else", "voiceOnly", voice.voicePrint == nil ? "Until you teach it, “Hey Vantage” stays off, so nobody else can call it. Control Option A still works." : "")
             }
             Card(title: "Thinking") {
                 Switch("Apple's model on this Mac", "voiceSmart", "For anything beyond simple commands. Needs macOS 26 and Apple Intelligence.")
@@ -661,28 +663,52 @@ private struct VoicePage: View {
     }
 }
 
-private struct WindowsPage: View {
+private struct PermissionsPage: View {
+    @State private var on = Permissions.allCases.filter { $0.state == .on }
+    var body: some View {
+        Card {
+            ForEach(Permissions.allCases, id: \.self) { one in
+                Line(name: one.name, note: one.why) {
+                    if on.contains(one) { Text("On").foregroundStyle(.secondary) } else { Button("Allow") { Permissions.ask(one) } }
+                }
+            }
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in on = Permissions.allCases.filter { $0.state == .on } }
+    }
+}
+
+/// Shown until Ridgeline has the Accessibility permission.
+private struct NeedsAccess: View {
     @State private var allowed = Snapper.allowed
+    var body: some View {
+        Group {
+            if !allowed {
+                Line(name: "Needs your permission", note: "macOS only lets Ridgeline answer keys and move windows once it's on under \(Permissions.accessibility.name). Allow takes you there.") {
+                    Button("Allow") { Snapper.ask() }
+                }
+            }
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed }
+    }
+}
+
+private struct WindowsPage: View {
     @State private var pictures = Windows.canPicture
     @State private var rectangle = Snapper.rectangleIsOpen
     var body: some View {
         Card {
             if rectangle { Line(name: "Rectangle is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { EmptyView() } }
-            if !allowed {
-                Line(name: "Needs your permission", note: "macOS only lets Ridgeline move windows once it's on in System Settings > Privacy & Security > Accessibility.") {
-                    Button("Allow") { Snapper.ask() }
-                }
-            }
+            NeedsAccess()
             if !pictures {
-                Line(name: "Pictures of windows", note: "For Command Tab and the dock. Turn on Ridgeline under Screen Recording in System Settings, then open Ridgeline again.") {
-                    Button("Allow") { if !CGRequestScreenCaptureAccess() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) } }
+                Line(name: "Pictures of windows", note: "For Command Tab and the dock. Allow takes you to the page.") {
+                    Button("Allow") { Permissions.ask(.screen) }
                 }
             }
             Switch("Shortcuts", "snapKeys", "Press a half or a corner again for two thirds, then one third.")
             Switch("Command Tab with window pictures", "switcher", "Hold Command and press Tab. Pictures need Screen Recording permission. Apple's comes back when you turn this off or quit.")
             Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
         }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed; pictures = Windows.canPicture; rectangle = Snapper.rectangleIsOpen }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rectangle = Snapper.rectangleIsOpen }
         Card(title: "Shortcuts") {
             ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }

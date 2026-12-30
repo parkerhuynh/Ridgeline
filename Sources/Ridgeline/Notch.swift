@@ -13,7 +13,10 @@ import SwiftUI
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     }
 
+    struct Level: Equatable { let bright: Bool, part: Double, off: Bool }
+
     @Published private(set) var open: Panel?
+    @Published private(set) var level: Level? // while you press the volume or brightness keys
     @Published private(set) var notice: Notice?
     @Published private(set) var limits: ClaudeLimits?
     @Published private(set) var ends: Date?     // the countdown while it runs
@@ -66,6 +69,7 @@ import SwiftUI
             let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
+        if level != nil { return CGSize(width: cutout.width, height: cutout.height + 158) }
         if voice.isActive { return CGSize(width: max(cutout.width + 250, 460), height: cutout.height + (voice.words.count > 120 ? 104 : voice.words.count > 55 ? 76 : 58)) }
         if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
         let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? 78 : 0
@@ -88,7 +92,7 @@ import SwiftUI
                 self.panel.setFrame(frame(self.size), display: true)
             }
             closing = shrink
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: shrink)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: shrink)
         } else { panel.setFrame(next, display: true) }
         panel.orderFrontRegardless()
     }
@@ -97,9 +101,21 @@ import SwiftUI
 
     func toggle() { open == nil ? show(panels.first ?? .now) : close() }
 
+    /// The window takes its new room first and the shape grows inside it a moment later. Changing both at once makes the shape slide in from the side.
+    private func grow(_ change: @escaping () -> Void) {
+        guard Prefs.on("notch"), let screen = NSScreen.screens.first else { return change() }
+        closing?.cancel()
+        let room = CGSize(width: max(width, 520) + 40, height: cutout.height + 342)
+        panel.setFrame(NSRect(x: screen.frame.midX - room.width / 2, y: screen.frame.maxY - room.height, width: room.width, height: room.height), display: true)
+        panel.orderFrontRegardless()
+        DispatchQueue.main.async { [weak self] in
+            withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.44, dampingFraction: 0.8)) { change() }
+            self?.fit()
+        }
+    }
+
     func show(_ next: Panel) {
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { open = next; notice = nil }
-        fit()
+        grow { [weak self] in self?.open = next; self?.notice = nil }
         if next == .notes { panel.makeKey() } // so you can type right away
         if next == .now || next == .timer { model.objectWillChange.send() }
         if monitor == nil {
@@ -129,11 +145,23 @@ import SwiftUI
     func say(_ words: String, _ button: String? = nil, _ action: (() -> Void)? = nil) {
         guard Prefs.on("notch") else { return }
         let next = Notice(words: words, button: button, action: action)
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { notice = next }
-        fit()
+        grow { [weak self] in self?.notice = next }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         DispatchQueue.main.asyncAfter(deadline: .now() + (button == nil ? 4 : 8)) { [weak self] in if self?.notice == next { self?.hush() } }
     }
+
+    /// The notch grows down around an upright level, and goes back a moment after the last press.
+    func show(_ next: Level) {
+        if level == nil, open == nil { grow { [weak self] in self?.level = next } } else { withAnimation(.easeOut(duration: 0.12)) { level = next } }
+        levelEnds?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { self?.level = nil }
+            self?.fit()
+        }
+        levelEnds = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+    private var levelEnds: DispatchWorkItem?
 
     func hush() {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { notice = nil }
@@ -146,8 +174,7 @@ import SwiftUI
         let next = size
         guard next != talked else { return }
         talked = next
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { changes += 1 }
-        fit()
+        grow { [weak self] in self?.changes += 1 }
     }
     private var talked = CGSize.zero
 

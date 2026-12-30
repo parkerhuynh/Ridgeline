@@ -34,7 +34,7 @@ final class Dictation: ObservableObject {
         SFSpeechRecognizer.requestAuthorization { speech in
             AVCaptureDevice.requestAccess(for: .audio) { microphone in
                 DispatchQueue.main.async {
-                    guard speech == .authorized, microphone else { self.problem = "Allow the microphone and speech recognition in System Settings."; return }
+                    guard speech == .authorized, microphone else { self.problem = "Turn on Ridgeline here, then try again"; MainActor.assumeIsolated { Permissions.ask(microphone ? .speech : .microphone) }; return }
                     self.open(first)
                 }
             }

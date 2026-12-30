@@ -7,13 +7,13 @@ enum Prefs {
 
     static let start: [String: Any] = [
         "wall": Wall.mountain.rawValue, "peak": Peak.first.rawValue, "wildlife": true, "sky": followSun, "snow": "When it snows", "rain": "When it rains", "moonPhase": true, "snowAmount": 0.5,
-        "aurora": "On the lock screen at night", "stars": true, "moon": true, "mist": true, "city": "",
+        "aurora": "On the lock screen at night", "stars": true, "moon": true, "mist": true, "newYear": true, "findMe": true, "city": "",
         "ridge": true, "ridgeStart": 7, "ridgeEnd": 23, "ridgeEvents": true, "ridgeColor": "#fff1dc", "climber": true, "climbPace": Pace.day.rawValue, "tentFiles": true, "flag": true,
         "clockDesktop": false, "clockBehind": true, "clockSeconds": false, "clock24": false, "clockDate": true,
         "clockFont": "Clean", "clockWeight": "Medium", "clockSize": 290.0, "clockHeight": 207.0, "clockOpacity": 0.86, "clockColor": "#e9eff7",
         "podium": true, "closet": true, "vantage": true, "media": true,
         "focus": true, "focusMinutes": 60.0, "focusSky": true, "focusHides": true,
-        "dock": true, "dockGrey": false, "dockClear": true, "dockExtras": true, "dockAway": false, "dockPeek": true, "barLook": "Dark", "plainTime": true, "plainDate": true, "tidy": false, "tidyArranged": true, "tidyShows": "When I click the dot", "tidyHides": "After 10 seconds", "tidyMark": "Dot", "tidySpace": "Apple's",
+        "dock": true, "dockIcons": "See-through", "dockExtras": true, "dockAway": false, "dockPeek": true, "barLook": "Dark", "plainTime": true, "tidy": false, "tidyArranged": true, "tidyShows": "When I click the dot", "tidyHides": "After 10 seconds", "tidyMark": "Dot", "tidySpace": "Apple's",
         "lamps": true, "fog": true, "star": true, "autoUpdate": true, "hideWidgets": true, "keepWindows": false,
         "notch": true, "notchPanels": "Now,Mirror,Notes,Apps,Files", "notchCardA": "Music", "notchCardB": "Claude limits", "notchLeft": "Song", "notchRight": "Claude session",
         "notchOpens": "When I click it", "notchKey": true, "notchWidth": 680.0, "notchColor": "#ffe3b8", "notchFill": "#000000", "notchCorner": 28.0, "notchSongs": false, "notchLyrics": false,

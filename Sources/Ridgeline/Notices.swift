@@ -77,10 +77,8 @@ struct NoticesView: View {
                             .contextMenu { Button("Clear") { notices.clear(item) } }
                         }
                     }
+                    DayView(model: model).padding(.top, groups.isEmpty ? 0 : 14)
                 }
-            }
-            if let next = model.coming.first {
-                VStack(alignment: .leading, spacing: 4) { Text("Next").foregroundStyle(quiet); HStack { Text(next.title).fontWeight(.semibold).lineLimit(1); Spacer(); Text(next.date, style: .relative).foregroundStyle(warm) } }
             }
         }
         .frame(width: 400).frame(maxHeight: .infinity, alignment: .top).padding(EdgeInsets(top: 34, leading: 20, bottom: 40, trailing: 34))

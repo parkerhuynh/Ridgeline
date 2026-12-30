@@ -24,8 +24,8 @@ struct Outfit: Equatable {
     @Published private(set) var today: [Item] = [] // everything with a time, even outside the ridge's hours
     var coming: [Item] { today.filter { $0.date > Date() } }
     @Published var celsius = false
-    private let calendar = EKEventStore()
-    private var podiumSaved: Date?, askedCalendar = false, skipped: Set<String> = []
+    static let calendar = EKEventStore()
+    private var podiumSaved: Date?, skipped: Set<String> = []
 
     nonisolated static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     private nonisolated static let podiumFile = support.appendingPathComponent("Podium/app/data/state.json")
@@ -80,7 +80,7 @@ struct Outfit: Equatable {
 
     // MARK: Weather
 
-    /// Uses the city typed in Settings, or else the one Closet already knows.
+    /// Uses where the Mac is, then the city typed in Settings, then the one Closet already knows.
     func readWeather() async {
         guard let city = await place() else { return weather = nil }
         struct Answer: Decodable {
@@ -97,6 +97,7 @@ struct Outfit: Equatable {
     }
 
     private func place() async -> City? {
+        if Prefs.on("findMe"), let here = await Spot.shared.now() { return City(lat: (here.latitude * 100).rounded() / 100, lon: (here.longitude * 100).rounded() / 100) } // no closer than the weather needs
         let typed = Prefs.text("city").trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else {
             return (try? Data(contentsOf: Self.closetFile)).flatMap { try? JSONDecoder().decode(ClosetFile.self, from: $0) }?.settings?.city
@@ -117,14 +118,9 @@ struct Outfit: Equatable {
     // MARK: Day
 
     /// Today's events and timed Podium tasks, with room for each label.
-    func readDay(asking: Bool) async {
+    func readDay() async {
         guard Prefs.on("ridgeEvents") else { (events, today) = ([], []); return }
-        gatherDay() // Podium's tasks don't wait for the calendar's permission
-        if asking, !askedCalendar {
-            askedCalendar = true
-            _ = try? await calendar.requestFullAccessToEvents()
-            gatherDay()
-        }
+        gatherDay()
     }
 
     private func item(_ event: EKEvent) -> Item {
@@ -135,13 +131,13 @@ struct Outfit: Equatable {
     /// The next two months, for searching.
     func later() -> [Item] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return today }
-        return calendar.events(matching: calendar.predicateForEvents(withStart: Date(), end: Date().addingTimeInterval(60 * 86400), calendars: nil)).map(item)
+        return Self.calendar.events(matching: Self.calendar.predicateForEvents(withStart: Date(), end: Date().addingTimeInterval(60 * 86400), calendars: nil)).map(item)
     }
 
     /// Days of a month with something on them.
     func days(in month: Date) -> Set<Int> {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, let all = Calendar.current.dateInterval(of: .month, for: month) else { return [] }
-        return Set(calendar.events(matching: calendar.predicateForEvents(withStart: all.start, end: all.end, calendars: nil)).filter { $0.startDate >= all.start }.map { Calendar.current.component(.day, from: $0.startDate) })
+        return Set(Self.calendar.events(matching: Self.calendar.predicateForEvents(withStart: all.start, end: all.end, calendars: nil)).filter { $0.startDate >= all.start }.map { Calendar.current.component(.day, from: $0.startDate) })
     }
 
     private func gatherDay() {
@@ -149,7 +145,7 @@ struct Outfit: Equatable {
         var found = (podium?.timed ?? []).map { Item(title: $0.title, date: $0.date) }
         if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
             let today = Calendar.current.startOfDay(for: Date()), end = Calendar.current.date(byAdding: .day, value: 1, to: today)!
-            for event in calendar.events(matching: calendar.predicateForEvents(withStart: today, end: end, calendars: nil))
+            for event in Self.calendar.events(matching: Self.calendar.predicateForEvents(withStart: today, end: end, calendars: nil))
             where !event.isAllDay && event.startDate >= today && !found.contains(where: { $0.title == event.title }) { // Podium puts its tasks on the calendar too
                 found.append(item(event))
             }

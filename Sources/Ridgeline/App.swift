@@ -32,12 +32,13 @@ import VantageCore
         addVoice()
         campsite.files = { [weak self] in self?.notch.files ?? [] }
         campsite.hold = { [weak self] in self?.notch.hold($0); self?.notch.say($0.count == 1 ? "\($0[0].lastPathComponent) is in the tent" : "\($0.count) files are in the tent") }
+        campsite.moved = { [weak self] in self?.somethingChanged() }
         campsite.open = { [weak self] in self?.notch.show(.files) }
         installer = Installer { [weak self] in self?.notch.say($0, $1, $2) }
         addStatusItem()
         addEditMenu()
-        levelKeys = LevelKeys(edge: edge)
-        dayBar = DayBar { [weak self] in self?.run(.day) }
+        levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
+        dayBar = DayBar { [weak self] in self?.run(.notices) }
         news = News(model: model)
         news.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notices.say = { [weak self] in self?.notch.say($0, $1, $2) }
@@ -79,6 +80,7 @@ import VantageCore
         let wild = Timer.scheduledTimer(withTimeInterval: 1200, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.wildlife() } }
         wild.tolerance = 600 // so it's a surprise
         tick()
+        askForPermissions()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
             switch CommandLine.arguments[at + 1] {
@@ -86,11 +88,12 @@ import VantageCore
             case "settings": openSettings()
             case "launcher": openLauncher()
             case "clean": cleanKeys()
+            case "walk": Walk.shared.demo(.accessibility)
             case "zoom": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
             case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
             case "charge": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.charge(47) } // these are for the build's own check
             case "low": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.low(9) }
-            case "levels": for wait in [6.0, 7, 8, 9] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.edge.show(.init(bright: false, part: 0.62, off: false)) } }
+            case "levels": for wait in [6.0, 7, 8, 9] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.notch.show(Notch.Level(bright: wait == 9, part: 0.62, off: false)) } }
             case "switcher": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.switcher.demo() }
             case "wheel": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.wheel.demo() }
             case let animal where animal == "eagle" || animal == "goat": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.walls.forEach { $0.stage.visit(animal == "eagle" ? .eagle : .goat) } }
@@ -125,7 +128,7 @@ import VantageCore
         if now.timeIntervalSince(dayRead) > 60 {
             dayRead = now
             model.readPodium(always: true) // the days left and this week's hours move on without a save
-            Task { await model.readDay(asking: !testing) }
+            Task { await model.readDay() }
         }
         if Prefs.on("away"), !away.isShown, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
         notch.tick()
@@ -144,7 +147,7 @@ import VantageCore
 
     /// Settings, power and window notices can arrive on any thread.
     @objc nonisolated private func somethingChanged() { Task { @MainActor in apply() } }
-    @objc private func appsChanged() { if !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
+    @objc private func appsChanged() { if !campsite.isNear, !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
 
     /// Eagles keep to clear daylight. Goats don't mind.
     private func wildlife() {
@@ -166,6 +169,7 @@ import VantageCore
                        focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
                        aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
                        rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
+                       fireworks: !locked && !focusing && (testing ? CommandLine.arguments.contains("fireworks") : Prefs.on("newYear") && isNewYear(now)),
                        phase: Prefs.on("moonPhase") ? (moonPhase(now) * 60).rounded() / 60 : 0.5,
                        clock: locked || (Prefs.on("clockDesktop") && !focusing) ? .chosen : nil, photoVersion: photoVersion)
     }
@@ -184,10 +188,32 @@ import VantageCore
                          climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, flag: goal)
     }
 
-    /// Mornings start in fog, until the first task of the day is done.
+    /// Fog for the first 15 minutes after the Mac is first used in the morning.
     private var foggy: Bool {
-        guard Prefs.on("fog"), !focusing, let p = model.podium, p.finishedToday == 0, !p.tasks.isEmpty else { return false }
-        return testing ? CommandLine.arguments.contains("fog") : (5..<12).contains(Calendar.current.component(.hour, from: Date()))
+        guard Prefs.on("fog"), !focusing else { return false }
+        if testing { return CommandLine.arguments.contains("fog") && Date().timeIntervalSince(opened) < 11 }
+        let now = Date(), start = Date(timeIntervalSinceReferenceDate: Prefs.number("fogStart"))
+        if Calendar.current.isDate(start, inSameDayAs: now) { return now.timeIntervalSince(start) < 900 }
+        guard (5..<12).contains(Calendar.current.component(.hour, from: now)), Away.idleSeconds < 60 else { return false }
+        Prefs.store.set(now.timeIntervalSinceReferenceDate, forKey: "fogStart")
+        return true
+    }
+    private let opened = Date()
+
+    /// Takes you to each settings page that still needs you, then says if Vantage doesn't know you yet.
+    private func askForPermissions() {
+        guard !testing else { return }
+        let walk = Walk.shared
+        walk.turned = { [weak self] page in
+            if page == .location { self?.slowRead = .distantPast }
+            if page == .calendar { Model.calendar.reset(); self?.dayRead = .distantPast }
+        }
+        walk.finished = { [weak self] in
+            walk.finished = {}
+            guard let self, self.voice.assistantOn, self.voice.assistant.isUnsure else { return }
+            self.notch.say("Vantage doesn't know your voice yet", "Teach it") { [weak self] in self?.showSettings(.voice) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { walk.beginIfNeeded() }
     }
 
     /// Everything the wheel, the launcher and the shortcuts can do.
@@ -200,7 +226,7 @@ import VantageCore
         case .health: sheet.toggle("health", .whole) { HealthView(health: health) }
         case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
         case .notices: sheet.toggle("notices", .corner) { NoticesView(notices: notices, model: model, close: close) }
-        case .day: sheet.toggle("day", .corner) { DayView(model: model) }
+        case .day: sheet.toggle("day", .corner) { DayView(model: model).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34)) }
         case .left: snapper.press(.leftHalf)
         case .right: snapper.press(.rightHalf)
         case .fill: snapper.press(.maximize)
@@ -271,12 +297,12 @@ import VantageCore
                 stage.setClock(hours, today)
             }
         }
-        let hide = focusing && Prefs.on("focusHides")
+        let near = campsite.isNear, hide = near || (focusing && Prefs.on("focusHides"))
         show("podium", Prefs.on("podium") && !hide)
         show("closet", Prefs.on("closet") && !hide)
-        show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing)
-        show("focus", focusing)
-        let look = ["dockExtras", "dockAway", "dockClear"].map(Prefs.on)
+        show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing && !near)
+        show("focus", focusing && !near)
+        let look = ["dockExtras", "dockAway"].map(Prefs.on) + [Prefs.text("dockIcons") == "Full color"]
         if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
         dockLook = look
         if Prefs.on("lockPicture") {
@@ -340,9 +366,13 @@ import VantageCore
         }
     }
 
+    private var onShow: Set<String> = []
     private func show(_ name: String, _ on: Bool) {
-        guard let panel = panels[name], panel.isVisible != on else { return }
-        if on { panel.orderFront(nil) } else { panel.orderOut(nil) }
+        guard let panel = panels[name], onShow.contains(name) != on else { return }
+        if on { onShow.insert(name); panel.alphaValue = 0; panel.orderFront(nil) } else { onShow.remove(name) }
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; panel.animator().alphaValue = on ? 1 : 0 }) { [weak self] in
+            MainActor.assumeIsolated { if self?.onShow.contains(name) == false { panel.orderOut(nil) } }
+        }
     }
 
     /// Still when the battery matters or the person has asked macOS for less motion.

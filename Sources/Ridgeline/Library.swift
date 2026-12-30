@@ -35,7 +35,7 @@ enum Library {
 
     /// The only way to know is to try opening something that needs it.
     static var allowed: Bool { (try? FileHandle(forReadingFrom: messages))?.closeFile() != nil || (try? FileHandle(forReadingFrom: home.appendingPathComponent("Application Support/com.apple.TCC/TCC.db")))?.closeFile() != nil }
-    static func askForIt() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!) }
+    static func askForIt() { Task { @MainActor in Permissions.ask(.files) } }
 
     // MARK: Notifications
 

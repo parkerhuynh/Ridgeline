@@ -12,12 +12,8 @@ osascript -e 'tell application "System Events" to key code 49 using {control dow
 sleep 25; osascript -e 'tell application "Finder" to activate' -e 'tell application "System Events" to set visible of (every process whose name is not "Finder" and background only is false) to false' 2>> "$log"; sleep 1; shot folders
 osascript -e 'tell application "System Events" to key down command' -e 'tell application "System Events" to key code 48' -e 'delay 0.8' 2>> "$log"; shot tab; osascript -e 'tell application "System Events" to key up command' 2>> "$log"; stop panels
 for p in Fuji Matterhorn "Half Dome"; do defaults write $id peak "$p"; start; shot "peak-${p%% *}"; stop "$p"; done; defaults delete $id peak
-for one in eagle goat Calendar charge low levels wheel star; do start --show $one; shot "show-$one"; stop "$one"; done
-start fog; shot fog; python3 - "$support" <<'P'
-import json,sys,datetime
-p=sys.argv[1]+"/Podium/app/data/state.json"; s=json.load(open(p)); s["tasks"][0]["done"]=True; json.dump(s,open(p,"w"))
-P
-sleep 2; shot fog2; sleep 7; shot fog3; stop fog
+for one in eagle goat Calendar charge low levels wheel star "walk lists"; do start --show $one; shot "show-${one% *}"; stop "$one"; done
+start fog; shot fog; sleep 9; shot fogless; stop fog
 defaults write $id tidy -bool true; start; shot tidy; defaults write $id tidyArranged -bool false; sleep 3; shot tidy2; stop tidy; defaults delete $id tidy
 defaults write com.apple.dock tilesize -int 50; defaults write $id appleDockBefore -dict autohide -bool false; start; open -a TextEdit; sleep 2; /tmp/click move 0 -1; sleep 1; for x in -200 -150 -100 -50 0 50 100 150 200 250 300 340 364; do /tmp/click move $x -40; done; sleep 2; shot dockpeek; osascript -e "tell application id \"$id\" to quit" 2>> "$log"; sleep 3
 start --show lock; shot lock; stop lock

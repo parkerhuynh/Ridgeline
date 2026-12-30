@@ -7,6 +7,7 @@ A live desktop for Mac, built around one mountain. Needs macOS 14 or later.
 1. Download [Ridgeline.dmg](https://github.com/parkerhuynh/Ridgeline/releases/latest/download/Ridgeline.dmg) and drag Ridgeline to Applications. It needs an Apple silicon Mac.
 2. Open it. macOS will say it can't check the app, because it isn't signed with a paid Apple developer account. Click **Done**.
 3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to Ridgeline. You do this once per download.
+4. Ridgeline opens the settings page for each permission it uses, one after the other, with a card that says what to switch on. Skip any you don't want.
 
 Everything is in the mountain icon in the menu bar.
 
@@ -16,22 +17,23 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 
 - **Sky:** dawn, day, dusk and night follow the real sunrise and sunset. Snow falls when it's snowing where you are. Rain and storms roll in when it's raining. The moon has tonight's real phase. Aurora shows on the lock screen at night, or every night.
 - **The mountain:** the Southern Alps, Fuji, the Matterhorn or Half Dome. Now and then an eagle glides past or a goat crosses the ridge.
-- **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. Click the climber for a closer look. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
-- **Your tasks:** morning fog covers the mountain until you finish the day's first task in Podium, and a shooting star follows each one.
+- **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
+- **Your tasks:** a shooting star follows each one you finish in Podium.
+- **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and fireworks over the peak on New Year's Eve.
 - **Files on the tent:** drop files there and they wait, on the tent and in the notch, until you want them.
 - **Podium:** days to your next tournament, debate hours this week and today's tasks. While Podium's timer runs, the sky takes on its focus colors, the widgets step aside and the ridge fills as you work.
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump.
-- **Voice:** say "Hey Vantage" or press Control-Option-A. It answers, opens things, controls the Mac and takes notes, and Vantage doesn't have to be open. Quit Vantage if you use this, or both will answer.
-- **Notch:** music, timer, mirror, scratchpad, Claude limits, tasks, file converter and links to your apps. Click it or press Control-Option-N. Settings > Notch picks what's in it and where. It also says when headphones connect, something is about to start or a download is coming in.
+- **Voice:** say "Hey Vantage" or press Control-Option-A. It answers, opens things, controls the Mac and takes notes, and Vantage doesn't have to be open. Teach it your voice in Settings > Voice and it only answers you. Quit Vantage if you use this, or both will answer.
+- **Notch:** music, timer, mirror, scratchpad, Claude limits, tasks, file converter and links to your apps. Click it or press Control-Option-N. Settings > Notch picks what's in it and where. The volume and brightness keys show an upright bar inside it. It also says when headphones connect, something is about to start or a download is coming in.
 - **Lock screen clock:** appears after five minutes away, or from the menu, with widgets if you like. Font, weight, size, color, position and more are in Settings.
-- **Dock:** what's pinned in Apple's Dock plus what's running, in one row. Rest the pointer on an app to see its windows, or right-click it to hide it, close its windows or quit it. Push the pointer to the bottom edge to bring the dock over your windows; it can also stay hidden until then. Downloads and Trash are at the end.
+- **Dock:** what's pinned in Apple's Dock plus what's running, in one row of see-through icons, or full color ones if you prefer. Drag an icon to move it. Rest the pointer on an app to see its windows, or right-click it to hide it, close its windows or quit it. Push the pointer to the bottom edge to bring the dock over your windows; it can also stay hidden until then. Downloads and Trash are at the end.
 - **Folders:** the ones on your desktop become lamps, lit while something from the last day is inside.
 - **Windows:** Rectangle's shortcuts for halves, corners, thirds and more, or drag a window to an edge. They're listed in Settings > Windows. While Rectangle is open, Ridgeline leaves windows to it. Command-Tab shows pictures of your windows.
 - **Panels:** search everything, a clipboard shelf, notifications, nine app widgets, a control panel with sound for each app, and Mac health. See the shortcuts below.
-- **Menu bar:** plain time that opens a calendar, and a dot that tucks icons away.
+- **Menu bar:** plain time at the far right that opens your notifications and calendar, and a dot that tucks icons away.
 - **Focus:** while Podium's timer runs, the sites and apps you choose close as soon as they open. App lock asks for Touch ID or your password before an app shows.
-- **Light and power:** lines at the screen's edges for volume and brightness, a glow for the charger and a low battery, and a warmer screen after sunset.
+- **Light and power:** a glow for the charger and a low battery, and a warmer screen after sunset.
 - **Small things:** mute the microphone in any call, lock the keys while you clean them, install apps straight from downloaded DMGs, hold Command-Q to quit, and copy links without their trackers.
 - **Apple's widgets:** hidden while Ridgeline runs, and back when it quits. There's a switch in Settings.
 - **Top bar:** the sky darkens softly behind Apple's menu bar, which is otherwise untouched.
@@ -71,29 +73,32 @@ Hold Control and Option, then press:
 
 ## Permissions
 
-macOS asks for each one the first time something needs it, and Ridgeline works without the ones you refuse.
+Ridgeline takes you to each settings page when you install it, and again when something new needs one. Settings > Permissions lists them all. It works without the ones you refuse.
 
 | Permission | For |
 | --- | --- |
-| Accessibility | Moving windows, the tool wheel, volume and brightness lines, cleaning mode, Command-Tab |
+| Accessibility | Moving windows, the tool wheel, the volume and brightness bar, cleaning mode, Command-Tab |
 | Screen Recording | Pictures of windows |
 | Full Disk Access | Notifications, and finding notes and messages |
 | Microphone, Speech Recognition | Voice and memos |
 | Camera | The mirror |
 | System Audio Recording | Sound for each app |
+| Location | Weather and sunset where you are |
 | Bluetooth, Calendar, Desktop folder | Headphone batteries, events, lamp folders |
 
-The download isn't signed with a paid Apple account, so macOS can ask for these again after an update.
+From macOS 27.3, Accessibility moved: Ridgeline goes under **Privacy & Security > System & App Protection Override**, added with the + button. macOS warns you there, because it's the strongest permission there is. Without it you lose window snapping, the tool wheel, the notch's volume bar and cleaning mode, and keep the rest.
+
+Every download is signed with the same certificate of Ridgeline's own, so macOS should remember your answers between updates. It isn't a paid Apple certificate, so macOS still can't check the app when you first open it.
 
 ## Updates
 
-Ridgeline looks for a new version when it opens and every half hour, downloads it, checks it and puts it in when you quit. **Restart to Update** in the menu does it right away. While this repo is private, GitHub only shows it to someone signed in, so Settings > Updates takes a read-only token.
+Ridgeline looks for a new version when it opens and every half hour, downloads it, checks it and puts it in when you quit. **Restart to Update** in the menu does it right away. If this repo is ever private again, Settings > Updates takes a read-only token.
 
 ## Privacy
 
 Podium's and Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. These go online:
 
-- a city's location or name, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
+- your Mac's location to about a kilometer, or a city's, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
 - the check for new versions, to GitHub
 - a song's name and artist, to [LRCLIB](https://lrclib.net), if lyrics are on
 - a question for the assistant, to Wikipedia, or to OpenRouter if you add your own key
@@ -105,4 +110,4 @@ Sound and video are converted by [FFmpeg](https://ffmpeg.org), under the LGPL 2.
 
 ## Develop
 
-To publish an update, write what changed in `NOTES.md`, raise the number in `VERSION` and push to `main`. `./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. On a branch, GitHub also runs the app with made-up data; its pictures are on each run's page under **Artifacts**. Merge a branch to `main` rather than pushing there, so that check has happened.
+To publish an update, write what changed in `NOTES.md`, raise the number in `VERSION` and push to `main`. `./build.sh` runs the checks and builds the app. `stylist.sh` copies Closet's outfit rules in again after they change. `SIGNING_KEY`, a secret in the repo, holds the certificate; `.ci/key.sh` puts it in place, and without it macOS asks for permissions again after each update. On a branch, GitHub also runs the app with made-up data; its pictures are on each run's page under **Artifacts**. Merge a branch to `main` rather than pushing there, so that check has happened.

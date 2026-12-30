@@ -49,11 +49,15 @@ import Foundation
         return all
     }
 
-    /// Catches a microphone plugged in while muted, and notices when any app is listening.
+    /// Catches a microphone plugged in while muted, and notices when another app is listening.
     func tick() {
         let devices = Self.devices
         let on = devices.contains { Self.read($0, Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere), UInt32(0)) ?? 0 != 0 }
-        if on != inUse { inUse = on }
+        var others = on
+        if on, #available(macOS 14.2, *) { // Ridgeline's own listening doesn't count
+            others = Sound.processes.contains { Sound.read($0, kAudioProcessPropertyIsRunningInput, UInt32(0)) ?? 0 != 0 && Sound.read($0, kAudioProcessPropertyPID, pid_t(0)) != getpid() }
+        }
+        if others != inUse { inUse = others }
         if muted { set(true) }
     }
 }

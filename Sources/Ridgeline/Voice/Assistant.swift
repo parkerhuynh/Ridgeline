@@ -87,7 +87,8 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             AVCaptureDevice.requestAccess(for: .audio) { microphone in
                 DispatchQueue.main.async {
                     if speech == .authorized, microphone { self.listen() } else {
-                        self.say("I need the microphone and speech recognition. You can allow both in System Settings, under Privacy and Security.")
+                        self.say("I need the microphone and speech recognition. Turn on Ridgeline in the page I just opened, then ask me again.")
+                        MainActor.assumeIsolated { Permissions.ask(microphone ? .speech : .microphone) }
                     }
                 }
             }
@@ -118,7 +119,7 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// Listens for "hey Vantage", on this Mac only and without keeping anything.
     private func waitForName() {
         renew?.cancel()
-        guard let model, model.wakeWord, model.assistantOn, !earTaken else { return }
+        guard let model, model.wakeWord, model.assistantOn, !isUnsure, !earTaken else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.state == .idle, !self.earTaken, SFSpeechRecognizer.authorizationStatus() == .authorized,
                   AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
@@ -201,7 +202,7 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// Listens while Vantage talks. Not with a Bluetooth microphone: switching that on would cut the voice off.
     /// macOS removes most of the echo; `interruption` ignores what is left.
     private func listenOver() {
-        guard inTalk, model?.canInterrupt == true, !earTaken, engine == nil, !Self.bluetoothEar, recognizer?.isAvailable == true, recognizer?.supportsOnDeviceRecognition == true,
+        guard inTalk, !isUnsure, model?.canInterrupt == true, !earTaken, engine == nil, !Self.bluetoothEar, recognizer?.isAvailable == true, recognizer?.supportsOnDeviceRecognition == true,
               SFSpeechRecognizer.authorizationStatus() == .authorized, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
         let mine = turn, phrases = phrases
         // Starting echo removal takes about a second, which would freeze the pointer.
@@ -233,6 +234,8 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// The voice to obey, or nil to obey anyone.
     private var voicePrint: VoicePrint? { model?.onlyMe == true && VoiceID.installed ? model?.voicePrint : nil }
+    /// Meant to answer one voice, but not taught it yet. Until then only the shortcut works, and nothing listens by itself.
+    var isUnsure: Bool { model?.onlyMe == true && voicePrint == nil }
 
     private func hear(_ whole: String) {
         latest = whole
@@ -402,7 +405,7 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private func spoken() {
         stopListening()
         close(after: linger)
-        guard inTalk, model?.keepListening == true else { return }
+        guard inTalk, !isUnsure, model?.keepListening == true else { return }
         let mine = turn
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if self.turn == mine, self.state == .speaking { self.closing?.cancel(); self.listen(byItself: true) } } // once the room is quiet
     }
@@ -458,8 +461,8 @@ final class Assistant: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         switch order {
         case .click, .doubleClick, .rightClick, .hold, .letGo, .press, .move, .scroll, .window, .key, .type, .readSelection, .media, .play, .keyboard(true), .dictate(true), .transcribe:
             guard AXIsProcessTrusted() else {
-                _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
-                say("I need your permission to control the Mac first. Turn on Ridgeline under Accessibility, in Privacy and Security.")
+                MainActor.assumeIsolated { Snapper.ask() }
+                say("I need your permission to control the Mac first. Follow the card I just opened, then ask me again.")
                 return
             }
         default: break

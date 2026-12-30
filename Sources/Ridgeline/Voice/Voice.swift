@@ -94,7 +94,7 @@ final class Voice: ObservableObject {
 
     /// Starts or stops waiting for "Hey Vantage", as the settings say. Safe to call often.
     func match(quietly testing: Bool) {
-        let wait = assistantOn && wakeWord && !testing && !Self.vantageIsOpen
+        let wait = assistantOn && wakeWord && !assistant.isUnsure && !testing && !Self.vantageIsOpen
         guard wait != waiting else { return }
         waiting = wait
         wait ? assistant.startWaiting() : assistant.stopWaiting()
