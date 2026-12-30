@@ -87,3 +87,19 @@ public struct Podium: Equatable {
         }
     }
 }
+
+/// Rain and showers, and whether there's thunder, from the same table as `isSnow`.
+public func rain(_ code: Int) -> (falling: Bool, thunder: Bool) { ((51...67).contains(code) || (80...82).contains(code) || code >= 95, code >= 95) }
+
+/// How far through its month the moon is: 0 new, 0.25 half and growing, 0.5 full, 0.75 half and shrinking.
+public func moonPhase(_ date: Date) -> Double {
+    let newMoon = 947_182_440.0, month = 29.530588853 * 86400 // the new moon of 6 January 2000
+    let passed = (date.timeIntervalSince1970 - newMoon) / month
+    return passed - passed.rounded(.down)
+}
+
+/// True when version `a` ("0.10.0") is later than `b` ("0.9.1"). Anything that isn't a plain version is never newer.
+public func isNewer(_ a: String, than b: String) -> Bool {
+    guard a.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil else { return false }
+    return a.compare(b, options: .numeric) == .orderedDescending
+}

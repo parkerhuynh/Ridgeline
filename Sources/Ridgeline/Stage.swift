@@ -7,7 +7,9 @@ enum Wall: String, CaseIterable { case mountain = "Mountain", photo = "My Photo"
 struct Scenery: Equatable {
     var wall = Wall.mountain, sky = Sky.day, focus = false
     var stars = true, moon = true, mist = true, aurora = false
-    var snow = 0.0 // how heavy, 0 for none
+    var snow = 0.0, rain = 0.0 // how heavy, 0 for none
+    var storm = false
+    var phase = 0.5 // of the moon, see moonPhase
     var clock: ClockFace?
     var photoVersion = 0
 }
@@ -37,6 +39,9 @@ struct RidgeLine: Equatable {
     var done: Double // 0 to 1 across the picture
     var marks: [Mark] = []
     var color = "#fff1dc", glow = "#ffd9a8"
+    var climber = false, lamp = false // a person in place of the dot, with a headlamp when it's dark
+    var solid = false // a full line in place of footprints
+    var flag: String? // what the flag on the summit says, once there is one
 }
 
 /// The wallpaper as Core Animation layers. macOS does the drawing, so the app itself stays idle.
@@ -78,7 +83,7 @@ final class Stage {
         guard next != shown else { return }
         // Dragging a slider changes only these, many times a second, so they don't fade.
         var before = shown, after = next
-        before?.clock = nil; before?.snow = 0; after.clock = nil; after.snow = 0
+        before?.clock = nil; before?.snow = 0; before?.rain = 0; after.clock = nil; after.snow = 0; after.rain = 0
         let fade = fade && before != after
         let old = scene
         shown = next
@@ -126,6 +131,7 @@ final class Stage {
             addClock(s.clock)
         }
         if s.snow > 0 { snow(s.snow) }
+        if s.rain > 0 { rain(s.rain) }
     }
 
     private func mountain(_ s: Scenery) {
@@ -136,6 +142,11 @@ final class Stage {
             wander(glow("#3b6fe0", 0.95, CGRect(x: -500, y: -430, width: 1500, height: 1100)), 44)
             wander(glow("#8b5cf6", 0.9, CGRect(x: 520, y: -400, width: 1500, height: 1250)), -56)
             wander(glow("#14b8a6", 0.75, CGRect(x: -250, y: 180, width: 1700, height: 820)), 66)
+        } else if s.rain > 0 {
+            let dark = s.sky == .night
+            gradient([(0, cgColor(dark ? "#05080d" : "#10161f")), (0.5, cgColor(dark ? "#10161f" : "#2a3542")), (0.72, cgColor(dark ? "#1b232d" : "#46525f"))])
+            if s.storm { lightning() }
+            clouds([(CGRect(x: -200, y: -160, width: 1300, height: 420), 0.75), (CGRect(x: 500, y: -190, width: 1300, height: 430), 0.7)], dark: dark)
         } else {
             switch s.sky {
             case .dawn: gradient([(0, cgColor("#26375a")), (0.38, cgColor("#7d7b9c")), (0.66, cgColor("#efb392"))])
@@ -146,12 +157,13 @@ final class Stage {
             }
             if s.sky == .night {
                 if s.stars { _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
-                if s.aurora { aurora() } else if s.moon { moon() }
+                if s.aurora { aurora() } else if s.moon { moon(s.phase) }
             }
         }
         if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
         if s.clock?.behind == true { addClock(s.clock) }
-        picture(Pictures.peak(for: s.sky, focus: s.focus))
+        picture(Pictures.peak(for: s.sky, focus: s.focus, rain: s.rain > 0))
+        if s.rain > 0, !s.focus { clouds([(CGRect(x: 150, y: 130, width: 760, height: 190), 0.6), (CGRect(x: 560, y: 170, width: 820, height: 170), 0.48)], dark: s.sky == .night) }
         if s.clock?.behind == false { addClock(s.clock) }
     }
 
@@ -197,17 +209,91 @@ final class Stage {
         animate(layer, "position.y", at.y - 60 * side, at.y + 60 * side, abs(seconds) * 1.3, reverses: true)
     }
 
-    private func moon() {
-        glow("#d6e0f5", 0.35, CGRect(x: 692, y: 82, width: 360, height: 360))
+    private func moon(_ phase: Double) {
+        let lit = (1 - cos(phase * 2 * .pi)) / 2, r = 66.0
+        glow("#d6e0f5", 0.35 * lit, CGRect(x: 692, y: 82, width: 360, height: 360))
+        let shadow = CALayer() // the dark part, faintly visible as it is in life
+        shadow.frame = CGRect(x: 806, y: 196, width: r * 2, height: r * 2)
+        shadow.cornerRadius = r
+        shadow.backgroundColor = cgColor("#8e9bb0", 0.1)
+        scene.addSublayer(shadow)
         let layer = CAGradientLayer()
         layer.type = .radial
         layer.colors = [cgColor("#fbf6ea"), cgColor("#d9d6cf"), cgColor("#bfc0c4")]
         layer.locations = [0, 0.7, 1]
         layer.startPoint = CGPoint(x: 0.4, y: 0.38)
         layer.endPoint = CGPoint(x: 1, y: 1)
-        layer.frame = CGRect(x: 806, y: 196, width: 132, height: 132)
-        layer.cornerRadius = 66
+        layer.frame = shadow.frame
+        // One edge is the moon's own; the other is half an ellipse. A growing moon is lit on the right, as seen from the north.
+        let side = phase < 0.5 ? 1.0 : -1.0, inner = cos(phase * 2 * .pi) * r
+        let shape = CGMutablePath()
+        shape.addLines(between: stride(from: -90.0, through: 90, by: 3).map { a in CGPoint(x: r + side * r * cos(a * .pi / 180), y: r + r * sin(a * .pi / 180)) }
+            + stride(from: 90.0, through: -90, by: -3).map { a in CGPoint(x: r + side * inner * cos(a * .pi / 180), y: r + r * sin(a * .pi / 180)) })
+        let mask = CAShapeLayer()
+        mask.path = shape
+        layer.mask = mask
         scene.addSublayer(layer)
+    }
+
+    private func clouds(_ banks: [(frame: CGRect, thick: CGFloat)], dark: Bool) {
+        for (n, bank) in banks.enumerated() {
+            let x = bank.frame.midX
+            animate(glow(dark ? "#465263" : "#78869a", bank.thick, bank.frame), "position.x", x - 60, x + 60, 60 + Double(n) * 20, reverses: true)
+        }
+    }
+
+    /// Three bolts, each lighting up for a moment at its own pace. Unlit in between, and whenever motion is off.
+    private func lightning() {
+        for (x, seconds, turn) in [(1160.0, 13.0, 1.0), (330, 19, -1), (1300, 29, 0.8)] {
+            let path = CGMutablePath()
+            path.addLines(between: [(0, 0), (-22, 92), (8, 102), (-36, 200), (-2, 206), (-64, 336)].map { CGPoint(x: x + $0.0 * turn, y: $0.1) })
+            path.move(to: CGPoint(x: x + 8 * turn, y: 102))
+            path.addLines(between: [(8, 102), (54, 164), (40, 208)].map { CGPoint(x: x + $0.0 * turn, y: $0.1) })
+            let bolt = CAShapeLayer()
+            bolt.path = path
+            bolt.fillColor = nil
+            bolt.strokeColor = cgColor("#f3f7ff")
+            bolt.lineWidth = 2
+            bolt.lineJoin = .round
+            bolt.shadowColor = cgColor("#cfe0ff")
+            bolt.shadowRadius = 14
+            bolt.shadowOpacity = 1
+            bolt.shadowOffset = .zero
+            bolt.contentsScale = sharpness
+            bolt.opacity = 0
+            scene.addSublayer(bolt)
+            let flash = CAKeyframeAnimation(keyPath: "opacity")
+            flash.values = [0, 0, 0.9, 0.25, 0.7, 0, 0]
+            flash.keyTimes = [0, 0.93, 0.935, 0.945, 0.952, 0.975, 1]
+            flash.duration = seconds
+            flash.repeatCount = .infinity
+            flash.isRemovedOnCompletion = false
+            bolt.add(flash, forKey: "flash")
+        }
+    }
+
+    /// Two sheets of drops, near and far, each falling its own height over and over.
+    private func rain(_ amount: Double) {
+        let tall = Pictures.rainTall, lean = Pictures.rainLean
+        for (sheet, seconds) in [(Pictures.farRain, 2.3), (Pictures.nearRain, 1.7)] {
+            let falling = CALayer()
+            falling.opacity = Float(min(1, amount * 2))
+            falling.position.x = -lean // so the slant never leaves a dry corner
+            for n in [0.0, 1] {
+                let layer = CALayer()
+                layer.frame = CGRect(x: n * lean, y: -n * tall, width: tall, height: tall)
+                layer.contents = sheet
+                falling.addSublayer(layer)
+            }
+            scene.addSublayer(falling)
+            let fall = CABasicAnimation(keyPath: "position")
+            fall.fromValue = falling.position
+            fall.toValue = CGPoint(x: -2 * lean, y: tall)
+            fall.duration = seconds
+            fall.repeatCount = .infinity
+            fall.isRemovedOnCompletion = false
+            falling.add(fall, forKey: "fall")
+        }
     }
 
     private func aurora() {
@@ -372,34 +458,116 @@ final class Stage {
             layer.backgroundColor = color
             ridge.addSublayer(layer)
         }
-        let here = min(max(next.done, 0), 1) * Self.size.width
-        _ = edge(to: Self.size.width, CGColor(gray: 1, alpha: 0.26), 1.5)
+        let reach = next.climber ? Self.tent : Self.size.width // the climber's day ends at the tent
+        let here = min(max(next.done, 0), 1) * reach
+        _ = edge(to: Self.size.width, CGColor(gray: 1, alpha: next.climber ? 0.16 : 0.26), next.climber ? 1 : 1.5)
         for mark in next.marks {
-            let x = mark.at * Self.size.width, y = ridgeY(x), top = y - 78
+            let x = mark.at * reach, y = ridgeY(x), top = y - 78
             let stem = CALayer()
             stem.frame = CGRect(x: x - 0.5, y: top, width: 1, height: 78)
             stem.backgroundColor = CGColor(gray: 1, alpha: 0.4)
             ridge.addSublayer(stem)
             dot(x, 3, .white)
-            for (words, weight, color, down) in [(mark.title, NSFont.Weight.semibold, cgColor("#ffffff"), 44.0), (mark.time, .regular, cgColor("#d3dae4"), 24)] {
-                let label = text(words, font: .monospacedDigitSystemFont(ofSize: 13, weight: weight), color: color,
-                                 frame: CGRect(x: min(max(x - 80, 8), 1272), y: top - down, width: 160, height: 18))
-                label.truncationMode = .end
-                label.shadowOpacity = 0.6
-                label.shadowRadius = 4
-                label.shadowOffset = .zero
-                ridge.addSublayer(label)
-            }
+            label(mark.title, mark.time, x: x, above: top)
         }
         if here > 1 {
-            let lit = edge(to: here, cgColor(next.color), 2)
-            lit.shadowColor = cgColor(next.glow)
-            lit.shadowOpacity = 1
-            lit.shadowRadius = 7
-            lit.shadowOffset = .zero
+            let lit = edge(to: here, cgColor(next.color, next.climber && !next.solid ? 0.8 : 1), 2)
+            if next.climber, !next.solid {
+                lit.lineDashPattern = [0.1, 7] // footprints
+            } else {
+                lit.shadowColor = cgColor(next.glow)
+                lit.shadowOpacity = 1
+                lit.shadowRadius = 7
+                lit.shadowOffset = .zero
+            }
         }
-        dot(here, 16, cgColor(next.glow, 0.3))
-        dot(here, 6, .white)
+        if let flag = next.flag {
+            let top = ridgeY(Self.summit) - 34
+            draw([(0, 34), (0, 0)], at: CGPoint(x: Self.summit, y: top), stroke: .white, width: 1.6)
+            draw([(1, 0), (21, 6), (1, 13)], at: CGPoint(x: Self.summit, y: top), fill: cgColor("#ff6e5c"))
+            if !next.marks.contains(where: { abs($0.at * reach - Self.summit) < 150 }) { label(flag, "Goal reached", x: Self.summit, above: top - 4) }
+        }
+        guard next.climber else {
+            dot(here, 16, cgColor(next.glow, 0.3))
+            dot(here, 6, .white)
+            return
+        }
+        camp(lit: next.lamp)
+        if next.done < 1 { person(at: CGPoint(x: max(here, 14), y: ridgeY(max(here, 14))), lamp: next.lamp) }
+    }
+
+    private static let tent = 1300.0, summit = 800.0
+
+    private func label(_ title: String, _ detail: String, x: Double, above top: Double) {
+        for (words, weight, color, down) in [(title, NSFont.Weight.semibold, cgColor("#ffffff"), 44.0), (detail, .regular, cgColor("#d3dae4"), 24)] {
+            let label = text(words, font: .monospacedDigitSystemFont(ofSize: 13, weight: weight), color: color,
+                             frame: CGRect(x: min(max(x - 80, 8), 1272), y: top - down, width: 160, height: 18))
+            label.truncationMode = .end
+            label.shadowOpacity = 0.6
+            label.shadowRadius = 4
+            label.shadowOffset = .zero
+            ridge.addSublayer(label)
+        }
+    }
+
+    /// Lines or a filled shape on the ridge, from points measured from `at`.
+    private func draw(_ points: [(Double, Double)], at: CGPoint, stroke: CGColor? = nil, fill: CGColor? = nil, width: CGFloat = 0) {
+        let path = CGMutablePath()
+        path.addLines(between: points.map { CGPoint(x: at.x + $0.0, y: at.y + $0.1) })
+        if fill != nil { path.closeSubpath() }
+        let layer = CAShapeLayer()
+        layer.path = path
+        layer.strokeColor = stroke
+        layer.fillColor = fill
+        layer.lineWidth = width
+        layer.lineCap = .round
+        layer.lineJoin = .round
+        layer.contentsScale = sharpness
+        ridge.addSublayer(layer)
+    }
+
+    private func light(_ frame: CGRect, _ alpha: CGFloat) {
+        let layer = CAGradientLayer()
+        layer.type = .radial
+        layer.colors = [cgColor("#ffb454", alpha), cgColor("#ffb454", 0)]
+        layer.startPoint = CGPoint(x: 0.5, y: 0.5)
+        layer.endPoint = CGPoint(x: 1, y: 1)
+        layer.frame = frame
+        ridge.addSublayer(layer)
+    }
+
+    private func camp(lit: Bool) {
+        let at = CGPoint(x: Self.tent + 22, y: ridgeY(Self.tent + 22) + 2)
+        if lit { light(CGRect(x: at.x - 60, y: at.y - 68, width: 120, height: 120), 0.5) }
+        draw([(-15, 1), (0, -17), (15, 1)], at: at, fill: cgColor(lit ? "#ffb454" : "#d9683f"))
+        draw([(0, -17), (4, 1), (-4, 1)], at: at, fill: cgColor(lit ? "#7a4413" : "#6d2f1b"))
+    }
+
+    private func person(at foot: CGPoint, lamp: Bool) {
+        if lamp {
+            let beam = CAGradientLayer()
+            beam.frame = CGRect(x: foot.x + 5, y: foot.y - 26, width: 116, height: 84)
+            beam.colors = [cgColor("#ffe7b8", 0.7), cgColor("#ffe7b8", 0)]
+            beam.startPoint = CGPoint(x: 0, y: 0.2)
+            beam.endPoint = CGPoint(x: 1, y: 0.6)
+            let cone = CGMutablePath(), mask = CAShapeLayer()
+            cone.addLines(between: [CGPoint(x: 0, y: 5), CGPoint(x: 116, y: 26), CGPoint(x: 100, y: 80)])
+            mask.path = cone
+            beam.mask = mask
+            ridge.addSublayer(beam)
+        }
+        let limbs = cgColor(lamp ? "#b4c0d0" : "#10151d")
+        draw([(-4.5, 1), (0, -7.5), (5, 1)], at: foot, stroke: limbs, width: 2.8) // legs
+        draw([(0, -8), (0.5, -15)], at: foot, stroke: cgColor("#e5533d"), width: 4.6) // jacket
+        draw([(1, -14), (8, -10.5), (12, 2.5)], at: foot, stroke: limbs, width: 1.3) // arm and pole
+        draw([(-3.5, -16), (-3.5, -9)], at: foot, stroke: cgColor("#f0a93c"), width: 3.6) // pack
+        for (x, y, r, color) in [(1.2, -20.2, 3.2, "#d7a985"), (0.6, -21.6, 2.8, "#e5533d")] + (lamp ? [(4.0, -20.8, 1.9, "#fff6dc")] : []) {
+            let head = CALayer()
+            head.frame = CGRect(x: foot.x + x - r, y: foot.y + y - r, width: r * 2, height: r * 2)
+            head.cornerRadius = r
+            head.backgroundColor = cgColor(color)
+            ridge.addSublayer(head)
+        }
     }
 
     // MARK: Stillness

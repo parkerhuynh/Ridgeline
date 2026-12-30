@@ -2,7 +2,7 @@ import RidgelineCore
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable {
-    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar"
+    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -13,6 +13,7 @@ enum SettingsPage: String, CaseIterable {
         case .widgets: "square.grid.2x2"
         case .focus: "timer"
         case .dock: "dock.rectangle"
+        case .updates: "arrow.down.circle"
         }
     }
     var about: String {
@@ -24,16 +25,18 @@ enum SettingsPage: String, CaseIterable {
         case .widgets: "What sits on the desktop"
         case .focus: "What happens while Podium's timer runs"
         case .dock: "The bottom and top of the screen"
+        case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { self != .widgets && self != .dock }
+    var hasPicture: Bool { ![.widgets, .dock, .updates].contains(self) }
 }
 
 struct SettingsView: View {
     static let size = NSSize(width: 880, height: 640)
     @State var page: SettingsPage
+    let updater: Updater
     let look: (SettingsPage) -> (Scenery, RidgeLine?)
-    let choosePhoto: () -> Void, showLock: () -> Void
+    let restart: () -> Void, choosePhoto: () -> Void, showLock: () -> Void
     @State private var changes = 0
 
     var body: some View {
@@ -59,6 +62,7 @@ struct SettingsView: View {
                     case .widgets: WidgetsPage()
                     case .focus: FocusPage()
                     case .dock: DockPage()
+                    case .updates: UpdatesPage(updater: updater, restart: restart)
                     }
                 }
                 .padding(EdgeInsets(top: 28, leading: 28, bottom: 32, trailing: 28))
@@ -275,12 +279,14 @@ private struct SkyPage: View {
                 Choice("Aurora", "aurora", ["On the lock screen at night", "Every night", "Never"], menu: true)
                 Switch("Stars", "stars")
                 Switch("Moon", "moon")
+                Switch("Tonight's real moon", "moonPhase", "Its shape follows the actual phase. Off is always full.")
                 Switch("Drifting mist", "mist")
             }
         }
         Card(title: "Weather") {
             Choice("Snow", "snow", ["When it snows", "Always", "Never"])
             if snow != "Never" { Amount("How heavy", "snowAmount", 0.1...1.5) }
+            Choice("Rain", "rain", ["When it rains", "Always", "Always, with lightning", "Never"], menu: true)
             Line(name: "City", note: "For the weather and sunset, from Open-Meteo. Press Return to save.") {
                 TextField("City", text: $typed, prompt: Text("Same as Closet")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 200)
                     .onAppear { typed = city }.onSubmit { city = typed }
@@ -297,6 +303,8 @@ private struct RidgePage: View {
         Card {
             Switch("Show the day on the ridge", "ridge")
             Switch("Show events", "ridgeEvents", "From the Mac's Calendar app and Podium's timed tasks.")
+            Switch("A climber instead of a dot", "climber", "With a headlamp after dark, and a tent where the day ends.")
+            Switch("Flag on the summit", "flag", "Goes up when you reach Podium's weekly debate hours.")
             Shade("Color", "ridgeColor", ["#fff1dc", "#cfe3ff", "#ffc9c2", "#b9f0d6"])
         }
         Card(title: "Hours") {
@@ -374,14 +382,39 @@ private struct DockPage: View {
     var body: some View {
         Card(title: "Dock") {
             Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows.")
+            Switch("Hide when the pointer is away", "dockAway", "Touch the bottom edge to bring it back.")
             Switch("Grey icons", "dockGrey", "Color comes back when you point at one.")
+            Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
                 Toggle("Hide Apple's Dock", isOn: $hidden).toggleStyle(.switch).labelsHidden()
                     .onChange(of: hidden) { _, hide in hide ? AppleDock.hide() : AppleDock.restore(forget: true) }
             }
         }
         Card(title: "Top bar") {
-            Choice("Behind the menu bar", "bar", ["Glass", "Dark", "None"])
+            Switch("Darken the sky behind the menu bar", "fade")
+        }
+    }
+}
+
+private struct UpdatesPage: View {
+    @ObservedObject var updater: Updater
+    let restart: () -> Void
+    @State private var token = ""
+    var body: some View {
+        Card {
+            Line(name: "Ridgeline \(Updater.current)", note: updater.news) {
+                if updater.ready != nil { Button("Restart to Update", action: restart) } else { Button("Check Now") { Task { await updater.check() } }.disabled(updater.busy) }
+            }
+            Switch("Update automatically", "autoUpdate", "Downloads new versions in the background and puts them in when you quit.")
+        }
+        Card(title: "Private repo") {
+            Line(name: "GitHub token", note: "Only needed while Ridgeline's repo is private. Make a fine-grained token for that repo alone, with read-only Contents access. It's kept in your Keychain and only sent to GitHub.") {
+                SecureField("Token", text: $token, prompt: Text(Token.read() == nil ? "None" : "Saved")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 170)
+                Button("Save") {
+                    updater.saved(Token.save(token.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    token = ""
+                }
+            }
         }
     }
 }

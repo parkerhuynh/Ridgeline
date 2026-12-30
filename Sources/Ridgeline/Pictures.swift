@@ -16,12 +16,13 @@ enum Pictures {
     }
 
     /// Brightens or dims the cutout, then lays a colored light over the snow. Each version is made once.
-    static func peak(for sky: Sky, focus: Bool) -> CGImage? {
-        let key = focus ? "focus" : sky.rawValue
+    static func peak(for sky: Sky, focus: Bool, rain: Bool = false) -> CGImage? {
+        let key = focus ? "focus" : rain ? "rain" : sky.rawValue
         if let done = lit[key] { return done }
         guard let peak else { return nil }
         typealias Stop = (at: CGFloat, color: CGColor)
         let (gain, from, to, stops): (CGFloat, CGPoint, CGPoint, [Stop]) = switch (focus, sky) {
+        case (false, _) where rain: (0.78, .zero, CGPoint(x: 0, y: 1), [(0, cgColor("#5b6775", 0.35)), (1, cgColor("#5b6775", 0.35))])
         case (true, _): (0.74, CGPoint(x: 0, y: 0.4), CGPoint(x: 1, y: 0.6),
                          [(0.3, cgColor("#5a82ff", 0.5)), (0.62, cgColor("#aa78ff", 0.75)), (1, cgColor("#14b8a6", 0.4))])
         case (_, .dawn): (1.4, CGPoint(x: 0, y: 0.35), CGPoint(x: 1, y: 0.65),
@@ -85,6 +86,27 @@ enum Pictures {
         context?.fillEllipse(in: CGRect(x: 4, y: 4, width: 16, height: 16))
         return context?.makeImage()
     }()
+
+    static let rainTall = 2000.0, rainLean = 320.0
+    static let farRain = rain(400, length: 34, width: 0.9, alpha: 0.32), nearRain = rain(110, length: 62, width: 1.5, alpha: 0.45)
+
+    /// A square of slanted drops. Ones that cross the bottom carry on at the top, so copies join without a seam.
+    private static func rain(_ count: Int, length: CGFloat, width: CGFloat, alpha: CGFloat) -> CGImage? {
+        let context = CGContext(data: nil, width: Int(rainTall), height: Int(rainTall), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        context?.setStrokeColor(CGColor(srgbRed: 0.87, green: 0.91, blue: 0.96, alpha: alpha))
+        context?.setLineWidth(width)
+        context?.setLineCap(.round)
+        for _ in 0..<count {
+            let x = CGFloat.random(in: 0...rainTall), y = CGFloat.random(in: 0...rainTall), long = length * .random(in: 0.7...1.3)
+            for copy in [0.0, 1] { // measured from the bottom, leaning the way it falls
+                context?.move(to: CGPoint(x: x + copy * rainLean, y: y + copy * rainTall))
+                context?.addLine(to: CGPoint(x: x + copy * rainLean - long * rainLean / rainTall, y: y + copy * rainTall - long))
+            }
+        }
+        context?.strokePath()
+        return context?.makeImage()
+    }
 
     // MARK: Your own photo
 
