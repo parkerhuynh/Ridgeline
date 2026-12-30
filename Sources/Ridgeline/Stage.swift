@@ -528,7 +528,7 @@ final class Stage {
         light.colors = [color, color.copy(alpha: 0)!]
         (light.startPoint, light.endPoint) = (CGPoint(x: 0.5, y: 0.5), CGPoint(x: 1, y: 1))
         light.frame = CGRect(x: top.x - 260, y: top.y - 260, width: 520, height: 520)
-        run(light, start + climb, 0.9, [("opacity", [0.55, 0.2, 0.05, 0])])
+        run(light, start + climb, 0.9, [("opacity", [0.55, 0.2, 0.05, 0.0])])
         for _ in 0..<90 {
             // Thrown every way in the round, slowed by the air and pulled down.
             let turn = CGFloat.random(in: 0...(2 * .pi)), away = size * sqrt(1 - pow(.random(in: 0...1), 2)) * .random(in: 0.92...1.04)
@@ -538,7 +538,7 @@ final class Stage {
                 let t = life * Double(step) / 14, out = away * (1 - exp(-1.9 * t)) / 1.9
                 return NSValue(point: CGPoint(x: top.x + cos(turn) * out, y: top.y + sin(turn) * out + 16 * t * t))
             }
-            run(one, start + climb, life * .random(in: 0.8...1), [("position", path), ("opacity", [1, 1, 0.9, 0.65, .random(in: 0.2...0.7), 0]), ("transform.scale", [1, 0.9, 0.5])])
+            run(one, start + climb, life * .random(in: 0.8...1), [("position", path), ("opacity", [1.0, 1.0, 0.9, 0.65, Double.random(in: 0.2...0.7), 0.0]), ("transform.scale", [1.0, 0.9, 0.5])])
         }
         CATransaction.commit()
     }
