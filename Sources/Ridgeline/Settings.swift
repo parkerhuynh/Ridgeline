@@ -401,7 +401,8 @@ private struct DockPage: View {
 }
 
 private struct WindowsPage: View {
-    @State private var allowed = Snapper.allowed, rectangle = Snapper.rectangleIsOpen
+    @State private var allowed = Snapper.allowed
+    @State private var rectangle = Snapper.rectangleIsOpen
     var body: some View {
         Card {
             if rectangle { Line(name: "Rectangle is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { EmptyView() } }
