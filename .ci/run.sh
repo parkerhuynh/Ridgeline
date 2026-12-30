@@ -32,7 +32,7 @@ sleep 2; shot media
 cp /tmp/focus.json "$support/Podium/app/data/state.json"; sleep 5; shot focus; stop main
 defaults write $id sky Night; defaults write $id snow Never
 start --show lock; shot lock; osascript -e 'tell application "System Events" to keystroke "x"' 2>> "$log"; sleep 3; shot unlocked; stop lock
-for page in Sky Ridge "Dock and Bar"; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
+for page in Sky Ridge "Dock and Bar" Windows; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
 defaults write $id rain "Always, with lightning"; defaults write $id sky Day; cp /tmp/plain.json "$support/Podium/app/data/state.json"
 start; shot rain; sleep 0.4; shot rain2; stop rain; defaults write $id rain Never; defaults write $id sky Night
 # a made-up newer version, to see the updater swap itself in
@@ -53,6 +53,14 @@ if a[1] == "wallpaper" { // the number of Ridgeline's lowest window, to picture 
     print(mine.min { ($0["kCGWindowLayer"] as! Int) < ($1["kCGWindowLayer"] as! Int) }!["kCGWindowNumber"]!)
     exit(0)
 }
+if a[1] == "drag" { // from one place to another, measured from the top left, stopping before letting go when told to hold
+    let from = CGPoint(x: Double(a[2])!, y: Double(a[3])!), to = CGPoint(x: Double(a[4])!, y: Double(a[5])!)
+    func send(_ type: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(30000) }
+    send(.mouseMoved, from); send(.leftMouseDown, from); usleep(200000)
+    for i in 1...30 { let t = Double(i) / 30; send(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)) }
+    if a.count > 6 { usleep(1500000) }
+    send(.leftMouseUp, to); exit(0)
+}
 let kinds: [CGEventType] = a[1] == "move" ? [.mouseMoved] : right ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
 let p = CGPoint(x: screen.midX + Double(a[2])!, y: screen.maxY + Double(a[3])!) // from the middle of the bottom edge
 for type in kinds {
@@ -62,6 +70,16 @@ for type in kinds {
 C
 cp /tmp/plain.json "$support/Podium/app/data/state.json"
 swiftc /tmp/click.swift -o /tmp/click
+# moving another app's window, with the shortcuts and by dragging
+echo "Snapping test" > /tmp/note.txt; start; open -e /tmp/note.txt; sleep 5
+where() { osascript -e 'tell application "System Events" to tell process "TextEdit" to get {position, size} of window 1' 2>&1 | tr -d ' '; }
+press() { osascript -e "tell application \"System Events\" to key code $1 using {control down, option down}" 2>> "$log"; sleep 1.5; echo "window $2: $(where)" >> "$log"; }
+echo "screen: $(osascript -e 'tell application "Finder" to get bounds of window of desktop')" >> "$log"; echo "window at first: $(where)" >> "$log"
+press 123 "left half"; shot snap; press 123 "left two thirds"; press 123 "left third"; press 32 "top left"; press 5 "last third"; press 36 maximized; press 51 restored; press 24 larger
+IFS=, read -r x y w h <<< "$(where)"
+/tmp/click drag $((x + w / 2)) $((y + 12)) 0 400 hold 2>> "$log" & sleep 2.2; shot drag; wait $!; sleep 1.5; echo "window dragged to the left edge: $(where)" >> "$log"
+IFS=, read -r x y w h <<< "$(where)"; /tmp/click drag $((x + w / 2)) $((y + 12)) 600 300 2>> "$log"; sleep 1.5; echo "window dragged away: $(where)" >> "$log"
+pkill -x TextEdit; stop snapping
 defaults write $id appleDockBefore -dict autohide -bool false
 defaults write com.apple.dock tilesize -int 50; start; sleep 4; shot dock; open -a "Mission Control"; sleep 3; shot mission; osascript -e 'tell application "System Events" to key code 53'; sleep 2; open -a Calculator; sleep 4; /tmp/click right 344 -48 2>> "$log"; sleep 1; shot menu
 osascript -e 'tell application "System Events" to keystroke "Quit"' -e 'delay 0.5' -e 'tell application "System Events" to key code 36' 2>> "$log"; sleep 4

@@ -20,7 +20,8 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump. Otherwise it's Vantage's.
 - **Lock screen clock:** appears after five minutes away, or from the menu. Font, weight, size, color, position and more are in Settings.
-- **Dock and launcher:** what's pinned in Apple's Dock plus what's running. Push the pointer to the bottom edge to bring it over your windows. It can also stay hidden until then. Right-click an app to hide it, close its windows or quit it. Downloads and Trash are at the end; drag files onto the Trash to throw them away. Control-Option-Return opens the launcher.
+- **Dock and launcher:** what's pinned in Apple's Dock plus what's running. Push the pointer to the bottom edge to bring it over your windows. It can also stay hidden until then. Right-click an app to hide it, close its windows or quit it. Downloads and Trash are at the end; drag files onto the Trash to throw them away. Control-Option-Space opens the launcher.
+- **Windows:** Rectangle's shortcuts for halves, corners, thirds and more, or drag a window to an edge. They're listed in Settings > Windows. While Rectangle is open, Ridgeline leaves windows to it.
 
 - **Apple's widgets:** hidden while Ridgeline runs, and back when it quits. There's a switch in Settings.
 - **Top bar:** the sky darkens softly behind Apple's menu bar, which is otherwise untouched.
@@ -28,7 +29,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 ## Limits
 
 - macOS doesn't let apps draw on its own lock screen. Ridgeline's clock is a full-screen picture that appears before it and doesn't lock the Mac. Apple's lock screen gets a matching picture but keeps its own clock.
-- Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So does **Close Windows** in the dock's menu.
+- Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So do **Close Windows** in the dock's menu and moving windows.
 - macOS shows its widgets again when you click the wallpaper to move your windows aside. **Leave windows alone when I click the wallpaper**, in Settings, turns that click off.
 - Changing the photo loses the clock behind the peak, the ridge and the skies, because those are made for this mountain.
 - **Hide Apple's Dock** is off at first. Turning it off or quitting puts Apple's Dock back. If Ridgeline is ever force-quit while it's hidden, open Ridgeline and turn the setting off.

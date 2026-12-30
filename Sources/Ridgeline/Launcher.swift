@@ -144,18 +144,5 @@ private struct LauncherView: View {
 }
 
 extension Notification.Name {
-    static let launcherKey = Notification.Name("RidgelineLauncherKey")
     static let powerChanged = Notification.Name("RidgelinePowerChanged")
-}
-
-/// Control-Option-Return, from anywhere. Returns false when another app already owns it.
-func registerLauncherKey() -> Bool {
-    var kind = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-    InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-        NotificationCenter.default.post(name: .launcherKey, object: nil)
-        return noErr
-    }, 1, &kind, nil, nil)
-    var key: EventHotKeyRef?
-    return RegisterEventHotKey(UInt32(kVK_Return), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x5249_4447, id: 1),
-                               GetApplicationEventTarget(), 0, &key) == noErr
 }

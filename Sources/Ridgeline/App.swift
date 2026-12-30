@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import IOKit.ps
 import RidgelineCore
 import ServiceManagement
@@ -6,7 +7,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let model = Model(), media = Media(), away = Away(), updater = Updater()
+    private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper()
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
     private var dockLook: [Bool] = []
     private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
@@ -34,14 +35,15 @@ import UniformTypeIdentifiers
         center.addObserver(self, selector: #selector(somethingChanged), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         center.addObserver(self, selector: #selector(somethingChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         center.addObserver(self, selector: #selector(somethingChanged), name: .powerChanged, object: nil)
-        center.addObserver(self, selector: #selector(openLauncher), name: .launcherKey, object: nil)
         workspace.addObserver(self, selector: #selector(somethingChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         if let source = IOPSNotificationCreateRunLoopSource({ _ in
             NotificationCenter.default.post(name: .powerChanged, object: nil)
         }, nil)?.takeRetainedValue() { CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode) }
-        if !registerLauncherKey() { NSLog("Another app uses Control-Option-Return; the launcher opens from the menu bar.") }
+        if !HotKeys.set(1, kVK_Space, controlKey | optionKey, { [weak self] in self?.openLauncher() }) {
+            NSLog("Another app uses Control-Option-Space; the launcher opens from the menu bar.")
+        }
         Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         tick()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
@@ -121,6 +123,7 @@ import UniformTypeIdentifiers
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
         AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue)) }
+        snapper.match()
         let desktop = scenery(locked: false), still = isStill, line = ridge
         for wall in walls {
             wall.setFade(Prefs.on("fade"))
@@ -233,7 +236,7 @@ import UniformTypeIdentifiers
         add("Day on the Ridge", #selector(flip), on: Prefs.on("ridge"), value: "ridge")
         add("Clock on the Desktop", #selector(flip), on: Prefs.on("clockDesktop"), value: "clockDesktop")
         add("Show Lock Screen Clock", #selector(showAway))
-        add("Open Launcher  ⌃⌥↩", #selector(openLauncher))
+        add("Open Launcher  ⌃⌥Space", #selector(openLauncher))
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))

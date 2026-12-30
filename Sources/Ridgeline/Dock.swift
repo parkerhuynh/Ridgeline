@@ -257,13 +257,14 @@ enum AppleDock {
 
 /// Two of System Settings' own desktop switches, put back the way they were on quitting.
 enum AppleDesktop: String, CaseIterable {
-    case hideWidgets, keepWindows // also the names of Ridgeline's settings for them
+    case hideWidgets, keepWindows, snapDrag // also the names of Ridgeline's settings for them
     private static let id = "com.apple.WindowManager" as CFString
 
     private var values: [String: Bool] {
         switch self {
         case .hideWidgets: ["StandardHideWidgets": true, "StageManagerHideWidgets": true]
         case .keepWindows: ["EnableStandardClickToShowDesktop": false]
+        case .snapDrag: ["EnableTilingByEdgeDrag": false, "EnableTopTilingByEdgeDrag": false] // Apple's own version, which would move the window too
         }
     }
 

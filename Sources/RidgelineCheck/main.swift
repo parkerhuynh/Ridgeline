@@ -26,6 +26,30 @@ check(ridgeHeights.count == 181 && ridgeY(4) == (ridgeHeights[0] + ridgeHeights[
 check(dayProgress(at(29, 15), from: 7, to: 23, calendar: calendar) == 0.5, "middle of the day")
 check(dayProgress(at(29, 6), from: 7, to: 23, calendar: calendar) == nil, "before the day starts")
 
+let area = CGRect(x: 100, y: 25, width: 1500, height: 900), loose = CGRect(x: 300, y: 200, width: 600, height: 400) // a screen beside another, under a menu bar
+func snapped(_ snap: Snap, _ step: Int = 0) -> [CGFloat] { snap.frame(for: loose, in: area, step: step).map { [$0.minX, $0.minY, $0.width, $0.height] } ?? [] }
+check(snapped(.leftHalf) == [100, 25, 750, 900] && snapped(.leftHalf, 1) == [100, 25, 1000, 900] && snapped(.leftHalf, 2) == [100, 25, 500, 900] && snapped(.leftHalf, 3) == snapped(.leftHalf), "left half, and repeats")
+check(snapped(.rightHalf, 1) == [600, 25, 1000, 900] && snapped(.bottomHalf) == [100, 475, 1500, 450], "right two thirds, bottom half")
+check(snapped(.topRight) == [850, 25, 750, 450] && snapped(.bottomLeft, 2) == [100, 475, 500, 450], "corners")
+check(snapped(.firstThird, 1) == snapped(.centerThird) && snapped(.lastThird) == [1100, 25, 500, 900] && snapped(.lastThird, 2) == snapped(.firstThird), "thirds walk across")
+check(snapped(.firstTwoThirds, 1) == snapped(.lastTwoThirds) && snapped(.centerTwoThirds) == [350, 25, 1000, 900], "two thirds")
+check(snapped(.center) == [550, 275, 600, 400] && snapped(.maximizeHeight) == [300, 25, 600, 900] && snapped(.restore).isEmpty, "center, full height, restore")
+check(snapped(.larger) == [285, 185, 630, 430] && snapped(.smaller) == [315, 215, 570, 370], "larger and smaller")
+let half = Snap.leftHalf.frame(for: loose, in: area)!
+check(Snap.smaller.frame(for: half, in: area) == CGRect(x: 100, y: 25, width: 720, height: 900), "edges stay put")
+check(Snap.smaller.frame(for: area, in: area) == area.insetBy(dx: 15, dy: 15) && Snap.larger.frame(for: area, in: area) == area, "a full window shrinks from every side")
+let tiny = CGRect(x: 300, y: 200, width: 380, height: 230)
+check(Snap.smaller.frame(for: tiny, in: area) == tiny, "smallest size")
+let tall = CGRect(x: 0, y: 0, width: 900, height: 1500)
+check(Snap.firstThird.frame(for: loose, in: tall) == CGRect(x: 0, y: 0, width: 900, height: 500), "rows on an upright screen")
+
+let screen = CGRect(x: 0, y: 0, width: 1500, height: 900)
+for (x, y, want) in [(0, 450, Snap.leftHalf), (1499, 450, .rightHalf), (0, 100, .topHalf), (1499, 800, .bottomHalf), (0, 0, .topLeft), (1490, 890, .bottomRight), (750, 0, .maximize), (200, 899, .firstThird), (750, 899, .centerThird), (1300, 899, .lastThird)] {
+    check(snapArea(at: CGPoint(x: x, y: y), on: screen) == want, "dragging to \(x), \(y)")
+}
+check(snapArea(at: CGPoint(x: 750, y: 450), on: screen) == nil && snapArea(at: CGPoint(x: -400, y: 450), on: screen) == nil, "nowhere near an edge")
+check(snapArea(at: CGPoint(x: 750, y: 899), on: screen, before: .lastThird) == .lastTwoThirds, "a third, then the middle")
+
 let names = ["Keypodium", "The Podium", "Podium", "Safari"]
 check(rank("pod", in: names) == [2, 1, 0], "launcher order")
 check(rank("  ", in: names).isEmpty, "empty search")

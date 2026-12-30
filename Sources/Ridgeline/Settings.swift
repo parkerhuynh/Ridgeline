@@ -2,7 +2,7 @@ import RidgelineCore
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable {
-    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", updates = "Updates"
+    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", windows = "Windows", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -13,6 +13,7 @@ enum SettingsPage: String, CaseIterable {
         case .widgets: "square.grid.2x2"
         case .focus: "timer"
         case .dock: "dock.rectangle"
+        case .windows: "macwindow"
         case .updates: "arrow.down.circle"
         }
     }
@@ -25,10 +26,11 @@ enum SettingsPage: String, CaseIterable {
         case .widgets: "What sits on the desktop"
         case .focus: "What happens while Podium's timer runs"
         case .dock: "The bottom and top of the screen"
+        case .windows: "Put windows side by side, with the same shortcuts as Rectangle"
         case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { ![.widgets, .dock, .updates].contains(self) }
+    var hasPicture: Bool { ![.widgets, .dock, .windows, .updates].contains(self) }
 }
 
 struct SettingsView: View {
@@ -62,6 +64,7 @@ struct SettingsView: View {
                     case .widgets: WidgetsPage()
                     case .focus: FocusPage()
                     case .dock: DockPage()
+                    case .windows: WindowsPage()
                     case .updates: UpdatesPage(updater: updater, restart: restart)
                     }
                 }
@@ -392,6 +395,26 @@ private struct DockPage: View {
         }
         Card(title: "Top bar") {
             Switch("Darken the sky behind the menu bar", "fade")
+        }
+    }
+}
+
+private struct WindowsPage: View {
+    @State private var allowed = Snapper.allowed, rectangle = Snapper.rectangleIsOpen
+    var body: some View {
+        Card {
+            if rectangle { Line(name: "Rectangle is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { EmptyView() } }
+            if !allowed {
+                Line(name: "Needs your permission", note: "macOS only lets Ridgeline move windows once it's on in System Settings > Privacy & Security > Accessibility.") {
+                    Button("Allow") { Snapper.ask() }
+                }
+            }
+            Switch("Shortcuts", "snapKeys", "Press a half or a corner again for two thirds, then one third.")
+            Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed; rectangle = Snapper.rectangleIsOpen }
+        Card(title: "Shortcuts") {
+            ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }
     }
 }

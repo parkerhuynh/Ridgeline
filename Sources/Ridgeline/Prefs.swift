@@ -13,6 +13,7 @@ enum Prefs {
         "podium": true, "closet": true, "vantage": true, "media": true,
         "focus": true, "focusMinutes": 60.0, "focusSky": true, "focusHides": true,
         "dock": true, "dockGrey": false, "dockExtras": true, "dockAway": false, "fade": true, "autoUpdate": true, "hideWidgets": true, "keepWindows": false,
+        "snapKeys": true, "snapDrag": true,
         "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true,
     ]
 
