@@ -3,6 +3,7 @@ import SwiftUI
 
 let quiet = Color(nsColor: NSColor(hex: "#c3ccd8"))
 let bright = Color(nsColor: NSColor(hex: "#e6eaf0"))
+let warm = Color(nsColor: NSColor(hex: "#ffe3b8"))
 let amber = "#ffb454"
 
 /// Clicks count even though this app is never in front.

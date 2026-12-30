@@ -32,10 +32,21 @@ sleep 2; shot media
 cp /tmp/focus.json "$support/Podium/app/data/state.json"; sleep 5; shot focus; stop main
 defaults write $id sky Night; defaults write $id snow Never
 start --show lock; shot lock; osascript -e 'tell application "System Events" to keystroke "x"' 2>> "$log"; sleep 3; shot unlocked; stop lock
-for page in Sky Ridge "Dock and Bar" Windows; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
+for page in Ridge "Dock and Bar" Windows; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
 defaults write $id rain "Always, with lightning"; defaults write $id sky Day; cp /tmp/plain.json "$support/Podium/app/data/state.json"
 start; shot rain; sleep 0.4; shot rain2; stop rain; defaults write $id rain Never; defaults write $id sky Night
 # a made-up newer version, to see the updater swap itself in
+cp /tmp/plain.json "$support/Podium/app/data/state.json"
+printf '{"rate_limits":{"five_hour":{"used_percentage":38,"resets_at":%s},"seven_day":{"used_percentage":61,"resets_at":%s}}}' $(($(date +%s) + 7200)) $(($(date +%s) + 200000)) > /tmp/limits.json; mkdir -p "$support/Ridgeline"; cp /tmp/limits.json "$support/Ridgeline/claude.json"
+for panel in Now Notes Apps Files Timer Day; do start --show $panel; [ $panel = Notes ] && osascript -e 'tell application "System Events" to keystroke "Print two copies"' 2>> "$log" && sleep 1; shot "notch-$panel"; stop "notch $panel"; done
+grep -o "Print two copies" "$support/Ridgeline/notes.json" >> "$log" || echo "the note WAS NOT SAVED" >> "$log"
+start --show clean; osascript -e 'tell application "System Events" to keystroke "asdf"' 2>> "$log"; shot clean; stop clean
+start --show settings --page Notch; shot settings-Notch; stop settings; start --show settings --page Tools; shot settings-Tools; stop settings
+# one image with an app macOS trusts, and one with an app it can't check
+start; mkdir -p /tmp/good /tmp/bad; ditto /System/Applications/Chess.app /tmp/good/Chess.app; ditto build/Ridgeline.app /tmp/bad/Unknown.app
+hdiutil create -quiet -volname Good -srcfolder /tmp/good /tmp/Good.dmg; hdiutil create -quiet -volname Bad -srcfolder /tmp/bad /tmp/Bad.dmg
+mv /tmp/Good.dmg ~/Downloads/; sleep 14; shot installed; ls -d /Applications/Chess.app >> "$log" 2>&1; mv /tmp/Bad.dmg ~/Downloads/; sleep 14; shot byhand
+[ -e /Applications/Unknown.app ] && echo "installed an app IT SHOULD NOT TRUST" >> "$log"; echo "images still open: $(ls /Volumes)" >> "$log"; hdiutil detach -quiet /Volumes/Bad; stop installer
 rm -rf /tmp/new /tmp/old; mkdir /tmp/new /tmp/old; ditto build/Ridgeline.app /tmp/new/Ridgeline.app; ditto build/Ridgeline.app /tmp/old/Ridgeline.app
 plutil -replace CFBundleShortVersionString -string 9.9.9 /tmp/new/Ridgeline.app/Contents/Info.plist; codesign --force --sign - /tmp/new/Ridgeline.app
 ditto -c -k --keepParent /tmp/new/Ridgeline.app /tmp/new/Ridgeline.zip

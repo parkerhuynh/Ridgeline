@@ -7,9 +7,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper()
+    private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper(), clean = Clean()
+    private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
-    private var dockLook: [Bool] = []
+    private var dockLook: [Bool] = [], notchKeyOn = false
     private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
     private var slowRead = Date.distantPast, dayRead = Date.distantPast, city = "", photoVersion = 0
     private let testing = CommandLine.arguments.contains("--test") // for the build's own check: always moves, never asks for the calendar
@@ -23,6 +24,8 @@ import UniformTypeIdentifiers
         panels["focus"]?.ignoresMouseEvents = true
         dock = Dock()
         launcher = Launcher()
+        notch = Notch(model: model, media: media)
+        installer = Installer { [weak self] in self?.notch.say($0, $1, $2) }
         addStatusItem()
         addEditMenu()
         if AppleDock.hidden { AppleDock.hide() }
@@ -52,7 +55,8 @@ import UniformTypeIdentifiers
             case "lock": showAway()
             case "settings": openSettings()
             case "launcher": openLauncher()
-            default: break
+            case "clean": cleanKeys()
+            case let name: if let panel = Notch.Panel(rawValue: name) { notch.show(panel) }
             }
         }
     }
@@ -80,6 +84,7 @@ import UniformTypeIdentifiers
             Task { await model.readDay(asking: !testing) }
         }
         if Prefs.on("away"), !away.isShown, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
+        notch.tick()
         apply()
     }
 
@@ -124,6 +129,12 @@ import UniformTypeIdentifiers
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
         AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue)) }
         snapper.match()
+        installer.match(folder: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
+        let notchKey = Prefs.on("notch") && Prefs.on("notchKey")
+        if notchKey != notchKeyOn {
+            notchKeyOn = notchKey
+            if notchKey { HotKeys.set(2, kVK_ANSI_N, controlKey | optionKey) { [weak self] in self?.notch.toggle() } } else { HotKeys.clear(2) }
+        }
         let desktop = scenery(locked: false), still = isStill, line = ridge
         for wall in walls {
             wall.setFade(Prefs.on("fade"))
@@ -174,6 +185,7 @@ import UniformTypeIdentifiers
         walls.forEach { $0.close() }
         walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
         placeWidgets()
+        notch.layOut()
         apply()
     }
 
@@ -237,6 +249,7 @@ import UniformTypeIdentifiers
         add("Clock on the Desktop", #selector(flip), on: Prefs.on("clockDesktop"), value: "clockDesktop")
         add("Show Lock Screen Clock", #selector(showAway))
         add("Open Launcher  ⌃⌥Space", #selector(openLauncher))
+        add("Clean the Keyboard…", #selector(cleanKeys))
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))
@@ -265,6 +278,8 @@ import UniformTypeIdentifiers
         updater.reopens = true
         NSApp.terminate(nil)
     }
+
+    @objc private func cleanKeys() { clean.start() }
 
     @objc private func openLauncher() { launcher.toggle() }
 

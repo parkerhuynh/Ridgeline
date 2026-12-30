@@ -13,6 +13,9 @@ enum Prefs {
         "podium": true, "closet": true, "vantage": true, "media": true,
         "focus": true, "focusMinutes": 60.0, "focusSky": true, "focusHides": true,
         "dock": true, "dockGrey": false, "dockClear": true, "dockExtras": true, "dockAway": false, "fade": true, "autoUpdate": true, "hideWidgets": true, "keepWindows": false,
+        "notch": true, "notchPanels": "Now,Mirror,Notes,Apps,Files", "notchCardA": "Music", "notchCardB": "Claude limits", "notchLeft": "Song", "notchRight": "Claude session",
+        "notchOpens": "When I click it", "notchKey": true, "notchWidth": 680.0, "notchColor": "#ffe3b8", "notchFill": "#000000", "notchCorner": 28.0, "notchSongs": false, "notchLyrics": false,
+        "installImages": true, "installBins": false, "cleanMinutes": 2.0,
         "snapKeys": true, "snapDrag": true,
         "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true,
     ]

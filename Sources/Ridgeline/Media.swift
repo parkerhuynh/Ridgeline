@@ -1,5 +1,6 @@
 import AppKit
 import CoreAudio
+import RidgelineCore
 import SwiftUI
 
 /// What is playing. Spotify and Music announce their songs to every app; anything else is only known to be making sound.
@@ -12,6 +13,9 @@ import SwiftUI
         var playing = true
     }
     @Published private(set) var track: Track?
+    @Published private(set) var art: NSImage?
+    @Published private(set) var lyrics: [(at: Double, words: String)] = []
+    private var pictured = "", sung = ""
     private var position = 0.0, since = Date(), heard: (url: URL, times: Int)?, silentSince: Date?
 
     override init() {
@@ -86,6 +90,46 @@ import SwiftUI
         script.standardOutput = FileHandle.nullDevice
         script.standardError = FileHandle.nullDevice
         try? script.run()
+    }
+
+    // MARK: Cover and lyrics
+
+    /// Only asked for while the notch is open, because macOS checks with you before one app may ask another.
+    func dress() {
+        guard let track, track.player == "Spotify", pictured != track.title + track.artist else { return }
+        pictured = track.title + track.artist
+        art = nil
+        let song = pictured
+        Task {
+            let answer = await Task.detached { () -> String in
+                let script = Process(), pipe = Pipe()
+                script.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                script.arguments = ["-e", "tell application \"Spotify\" to artwork url of current track"]
+                script.standardOutput = pipe
+                script.standardError = FileHandle.nullDevice
+                guard (try? script.run()) != nil else { return "" }
+                return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            }.value
+            guard let url = URL(string: answer.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "https",
+                  let (data, _) = try? await URLSession.shared.data(from: url), song == pictured else { return }
+            art = NSImage(data: data)
+        }
+    }
+
+    /// From lrclib.net, a free library of lyrics. It's sent the song's name and artist, and only when lyrics are on.
+    func findLyrics() {
+        guard Prefs.on("notchLyrics"), let track, track.player != nil, sung != track.title + track.artist else { return }
+        sung = track.title + track.artist
+        lyrics = []
+        let song = sung
+        var url = URLComponents(string: "https://lrclib.net/api/get")!
+        url.queryItems = [URLQueryItem(name: "track_name", value: track.title), URLQueryItem(name: "artist_name", value: track.artist)]
+        Task {
+            struct Answer: Decodable { let syncedLyrics: String? }
+            guard let url = url.url, let (data, _) = try? await URLSession.shared.data(from: url), song == sung,
+                  let text = (try? JSONDecoder().decode(Answer.self, from: data))?.syncedLyrics else { return }
+            lyrics = lyricLines(text)
+        }
     }
 
     // MARK: Everything else

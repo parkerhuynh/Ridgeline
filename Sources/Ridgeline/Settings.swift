@@ -2,7 +2,7 @@ import RidgelineCore
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable {
-    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", windows = "Windows", updates = "Updates"
+    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", notch = "Notch", windows = "Windows", tools = "Tools", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -13,7 +13,9 @@ enum SettingsPage: String, CaseIterable {
         case .widgets: "square.grid.2x2"
         case .focus: "timer"
         case .dock: "dock.rectangle"
+        case .notch: "rectangle.topthird.inset.filled"
         case .windows: "macwindow"
+        case .tools: "wrench.and.screwdriver"
         case .updates: "arrow.down.circle"
         }
     }
@@ -27,10 +29,12 @@ enum SettingsPage: String, CaseIterable {
         case .focus: "What happens while Podium's timer runs"
         case .dock: "The bottom and top of the screen"
         case .windows: "Put windows side by side, with the same shortcuts as Rectangle"
+        case .notch: "What it holds, what it shows and how it looks"
+        case .tools: "Small jobs Ridgeline does for you"
         case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { ![.widgets, .dock, .windows, .updates].contains(self) }
+    var hasPicture: Bool { ![.widgets, .dock, .notch, .windows, .tools, .updates].contains(self) }
 }
 
 struct SettingsView: View {
@@ -64,7 +68,9 @@ struct SettingsView: View {
                     case .widgets: WidgetsPage()
                     case .focus: FocusPage()
                     case .dock: DockPage()
+                    case .notch: NotchPage()
                     case .windows: WindowsPage()
+                    case .tools: ToolsPage()
                     case .updates: UpdatesPage(updater: updater, restart: restart)
                     }
                 }
@@ -418,6 +424,91 @@ private struct WindowsPage: View {
         Card(title: "Shortcuts") {
             ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }
+    }
+}
+
+private struct NotchPage: View {
+    @AppStorage("notch") private var on = true
+    @AppStorage("notchPanels") private var panels = ""
+    @State private var claude = ClaudeLine.isOn
+    var body: some View {
+        Card {
+            Switch("Notch", "notch", "On a screen without a camera notch, Ridgeline draws one.")
+            Choice("Opens", "notchOpens", ["When I click it", "When I point at it"])
+            Switch("Open with a shortcut", "notchKey", "Control Option N, from any app.")
+        }
+        if on {
+            Card(title: "Panels, in order") {
+                let picked: [Notch.Panel] = chosen(panels)
+                ForEach(picked + Notch.Panel.allCases.filter { !picked.contains($0) }, id: \.self) { panel in
+                    let at = picked.firstIndex(of: panel)
+                    Line(name: panel.rawValue, note: about(panel)) {
+                        Button { move(picked, at!, -1) } label: { Image(systemName: "chevron.up") }.disabled(at == nil || at == 0).accessibilityLabel("Move \(panel.rawValue) earlier")
+                        Button { move(picked, at!, 1) } label: { Image(systemName: "chevron.down") }.disabled(at == nil || at == picked.count - 1).accessibilityLabel("Move \(panel.rawValue) later")
+                        Toggle(panel.rawValue, isOn: Binding { at != nil } set: { on in
+                            let next = on ? picked + [panel] : picked.filter { $0 != panel }
+                            if !next.isEmpty { panels = next.map(\.rawValue).joined(separator: ",") }
+                        }).toggleStyle(.switch).labelsHidden()
+                    }
+                }
+            }
+            Card(title: "The Now panel") {
+                Choice("Left half", "notchCardA", Notch.Card.allCases.map(\.rawValue), menu: true)
+                Choice("Right half", "notchCardB", Notch.Card.allCases.map(\.rawValue), menu: true)
+                Switch("Lyrics", "notchLyrics", "One line at a time under the song. Ridgeline looks them up on lrclib.net by song and artist.")
+            }
+            Card(title: "While it's closed") {
+                Choice("Left of the camera", "notchLeft", Notch.Side.allCases.map(\.rawValue), menu: true)
+                Choice("Right of the camera", "notchRight", Notch.Side.allCases.map(\.rawValue), menu: true)
+                Switch("Say when a new song starts", "notchSongs")
+            }
+            Card(title: "Look") {
+                Shade("Accent", "notchColor", ["#ffe3b8", "#9cc8ff", "#a9e8cf", "#f3b7b4"])
+                Shade("Background", "notchFill", ["#000000", "#10151d", "#1c2838"])
+                Amount("Width when open", "notchWidth", 560...900)
+                Amount("Roundness", "notchCorner", 8...40)
+            }
+            Card(title: "Claude limits") {
+                Line(name: "Read them from Claude Code", note: "Adds one line to Claude Code's settings, and takes it out when you turn this off. A status line you already have keeps working. Limits refresh after each reply in Terminal.") {
+                    Toggle("Read them from Claude Code", isOn: $claude).toggleStyle(.switch).labelsHidden().onChange(of: claude) { _, on in if !ClaudeLine.set(on) { claude = ClaudeLine.isOn } }
+                }
+            }
+        }
+        Button("Reset the Notch") { Prefs.start.keys.filter { $0.hasPrefix("notch") }.forEach(Prefs.store.removeObject) }
+    }
+    private func move(_ picked: [Notch.Panel], _ at: Int, _ by: Int) {
+        var next = picked
+        next.swapAt(at, at + by)
+        panels = next.map(\.rawValue).joined(separator: ",")
+    }
+    private func about(_ panel: Notch.Panel) -> String {
+        switch panel {
+        case .now: "Two cards side by side, picked below"
+        case .mirror: "Your camera, only while it's open"
+        case .notes: "A scratchpad that saves as you type"
+        case .apps: "Podium, Closet, Vantage and Claude"
+        case .files: "Drop files on the notch to hold on to them"
+        case .timer: "A countdown for speeches"
+        case .day: "What's left on your calendar today"
+        }
+    }
+}
+
+private struct ToolsPage: View {
+    @AppStorage("installImages") private var installs = true
+    var body: some View {
+        Card(title: "Downloads") {
+            Switch("Install apps from DMGs", "installImages", "Opens a downloaded DMG, copies its app to Applications and ejects it. Apps macOS doesn't trust, and installers with extra steps, open normally instead.")
+            if installs { Switch("Then put the DMG in the Trash", "installBins") }
+        }
+        Card(title: "Cleaning mode") {
+            Line(name: "Turn off the keyboard to wipe it", note: "Needs Accessibility permission. Your trackpad and the power key keep working.") { Button("Start") { NSApp.sendAction(Selector(("cleanKeys")), to: nil, from: nil) } }
+            MinutesLine()
+        }
+    }
+    private struct MinutesLine: View {
+        @AppStorage("cleanMinutes") private var minutes = 2.0
+        var body: some View { Line(name: "Turn back on by itself after") { Stepper("\(Int(minutes)) \(minutes == 1 ? "minute" : "minutes")", value: $minutes, in: 1...10).monospacedDigit() } }
     }
 }
 

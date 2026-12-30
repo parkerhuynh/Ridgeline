@@ -20,6 +20,9 @@ struct Outfit: Equatable {
     @Published var closetNeeds: [String] = [] // such as ["shoes"], when an outfit can't be made
     @Published var weather: Weather?
     @Published var events: [RidgeLine.Mark] = []
+    struct Item: Equatable { let title: String, date: Date }
+    @Published private(set) var today: [Item] = [] // everything with a time, even outside the ridge's hours
+    var coming: [Item] { today.filter { $0.date > Date() } }
     @Published var celsius = false
     private let calendar = EKEventStore()
     private var podiumSaved: Date?, askedCalendar = false, skipped: Set<String> = []
@@ -115,7 +118,7 @@ struct Outfit: Equatable {
 
     /// Today's events and timed Podium tasks, with room for each label.
     func readDay(asking: Bool) async {
-        guard Prefs.on("ridgeEvents") else { return events = [] }
+        guard Prefs.on("ridgeEvents") else { (events, today) = ([], []); return }
         gatherDay() // Podium's tasks don't wait for the calendar's permission
         if asking, !askedCalendar {
             askedCalendar = true
@@ -134,6 +137,8 @@ struct Outfit: Equatable {
                 found.append((event.title ?? "", event.startDate))
             }
         }
+        let all = found.sorted { $0.date < $1.date }.map { Item(title: $0.title, date: $0.date) }
+        if all != today { today = all }
         var marks: [RidgeLine.Mark] = []
         for item in found.sorted(by: { $0.date < $1.date }) {
             guard let at = dayProgress(item.date, from: Int(Prefs.number("ridgeStart")), to: Int(Prefs.number("ridgeEnd"))),
