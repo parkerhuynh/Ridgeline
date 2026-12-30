@@ -1,10 +1,11 @@
 import AppKit
 import IOKit.pwr_mgt
+import SwiftUI
 
 /// The wallpaper: behind the desktop icons, on every Space.
 final class WallpaperWindow: NSWindow {
     let stage = Stage()
-    private let fade = CAGradientLayer()
+    private let fade = CAGradientLayer(), solid = CALayer()
 
     init(screen: NSScreen) {
         super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -21,12 +22,15 @@ final class WallpaperWindow: NSWindow {
         fade.startPoint = CGPoint(x: 0.5, y: 1)
         fade.endPoint = CGPoint(x: 0.5, y: 0)
         contentView?.layer?.addSublayer(fade)
+        solid.frame = CGRect(x: 0, y: screen.visibleFrame.maxY - screen.frame.minY, width: screen.frame.width, height: screen.frame.maxY - screen.visibleFrame.maxY)
+        solid.backgroundColor = .black
+        contentView?.layer?.addSublayer(solid)
         setFrame(screen.frame, display: true)
         orderFront(nil)
     }
 
     /// The sky darkens softly behind Apple's menu bar, which is otherwise untouched.
-    func setFade(_ on: Bool) { fade.isHidden = !on }
+    func setBar(_ look: String) { fade.isHidden = look != "Dark"; solid.isHidden = look != "Solid" }
 }
 
 private func host(_ stage: Stage, _ screen: NSScreen) -> NSView {
@@ -60,9 +64,14 @@ private final class AwayWindow: NSWindow {
     var stages: [Stage] { windows.map(\.stage) }
     var isShown: Bool { !windows.isEmpty }
 
-    func show() {
+    func show<V: View>(_ widgets: V?) {
         guard !isShown else { return }
         windows = NSScreen.screens.map(AwayWindow.init)
+        if let widgets, let first = windows.first?.contentView {
+            let row = NSHostingView(rootView: widgets)
+            row.frame = first.bounds
+            first.addSubview(row)
+        }
         shownAt = Date()
         moved = 0
         NSApp.activate(ignoringOtherApps: true)

@@ -49,7 +49,8 @@ struct DockApp: Identifiable {
         let runningPaths = Set(running.map(\.path))
         apps = ([finder] + pinned + running).filter { seen.insert($0.path).inserted }
             .map { DockApp(url: $0, running: runningPaths.contains($0.path), icon: dockPicture(NSWorkspace.shared.icon(forFile: $0.path))) }
-        downloads = dockPicture(NSWorkspace.shared.icon(forFile: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].path))
+        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        downloads = Prefs.on("lamps") ? Folders.picture(lit: Folders.isNew(folder)) : dockPicture(NSWorkspace.shared.icon(forFile: folder.path))
         trash = dockPicture(NSImage(named: NSImage.trashEmptyName) ?? NSImage())
 
         // A short row sits between the widgets. A long one gets the whole width, and the widgets move up.
@@ -358,16 +359,17 @@ enum AppleDock {
     }
 }
 
-/// Two of System Settings' own desktop switches, put back the way they were on quitting.
+/// Some of System Settings' own switches, put back the way they were on quitting.
 enum AppleDesktop: String, CaseIterable {
-    case hideWidgets, keepWindows, snapDrag // also the names of Ridgeline's settings for them
-    private static let id = "com.apple.WindowManager" as CFString
+    case hideWidgets, keepWindows, snapDrag, plainTime // also the names of Ridgeline's settings for them
+    private var id: CFString { (self == .plainTime ? "com.apple.menuextra.clock" : "com.apple.WindowManager") as CFString }
 
     private var values: [String: Bool] {
         switch self {
         case .hideWidgets: ["StandardHideWidgets": true, "StageManagerHideWidgets": true]
         case .keepWindows: ["EnableStandardClickToShowDesktop": false]
         case .snapDrag: ["EnableTilingByEdgeDrag": false, "EnableTopTilingByEdgeDrag": false] // Apple's own version, which would move the window too
+        case .plainTime: ["IsAnalog": true] // the smallest Apple's clock gets
         }
     }
 
@@ -375,9 +377,9 @@ enum AppleDesktop: String, CaseIterable {
         let saved = rawValue + "Before", before = UserDefaults.standard.dictionary(forKey: saved)
         guard on == (before == nil) else { return } // already the way it should be
         // A switch that was never touched has no value, and goes back to having none.
-        let old = values.keys.reduce(into: [String: Any]()) { $0[$1] = CFPreferencesCopyAppValue($1 as CFString, Self.id) }
-        for (key, value) in values { CFPreferencesSetAppValue(key as CFString, on ? NSNumber(value: value) : before?[key] as? NSNumber, Self.id) }
-        CFPreferencesAppSynchronize(Self.id)
+        let old = values.keys.reduce(into: [String: Any]()) { $0[$1] = CFPreferencesCopyAppValue($1 as CFString, id) }
+        for (key, value) in values { CFPreferencesSetAppValue(key as CFString, on ? NSNumber(value: value) : before?[key] as? NSNumber, id) }
+        CFPreferencesAppSynchronize(id)
         if on { UserDefaults.standard.set(old, forKey: saved) } else { UserDefaults.standard.removeObject(forKey: saved) }
     }
 }

@@ -32,7 +32,7 @@ sleep 2; shot media
 cp /tmp/focus.json "$support/Podium/app/data/state.json"; sleep 5; shot focus; stop main
 defaults write $id sky Night; defaults write $id snow Never
 start --show lock; shot lock; osascript -e 'tell application "System Events" to keystroke "x"' 2>> "$log"; sleep 3; shot unlocked; stop lock
-for page in Ridge "Dock and Bar" Windows; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
+for page in Ridge Dock "Menu Bar" Windows "Panels and Search" "Light and Power" "Lock Screen" Focus; do start --show settings --page "$page"; shot "settings-${page%% *}"; stop settings; done
 defaults write $id rain "Always, with lightning"; defaults write $id sky Day; cp /tmp/plain.json "$support/Podium/app/data/state.json"
 start; shot rain; sleep 0.4; shot rain2; stop rain; defaults write $id rain Never; defaults write $id sky Night
 # a made-up newer version, to see the updater swap itself in

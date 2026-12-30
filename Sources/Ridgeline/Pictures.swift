@@ -56,6 +56,12 @@ enum Pictures {
         return lit[key]
     }
 
+    private static var clouds: [String: CGImage] = [:]
+    static func cloud(_ name: String) -> CGImage? {
+        if clouds[name] == nil { clouds[name] = load(name + ".webp") }
+        return clouds[name]
+    }
+
     private static var sprites: [String: CGImage] = [:]
 
     /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky.

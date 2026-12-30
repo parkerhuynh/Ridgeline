@@ -93,12 +93,14 @@ struct NotchView: View {
     @ViewBuilder private func side(_ key: String, _ words: String) -> some View {
         if !words.isEmpty {
             HStack(spacing: 5) {
-                switch Notch.Side(rawValue: Prefs.text(key)) {
+                if let load = notch.load {
+                    if key == "notchLeft" { Image(systemName: "arrow.down").foregroundStyle(tint).accessibilityLabel("Downloading \(load.name)") } else { Text(words).foregroundStyle(tint) }
+                } else { switch Notch.Side(rawValue: Prefs.text(key)) {
                 case .song: Beat(color: tint)
                 case .session, .week: AppPicture(name: "Claude", size: 15); Text(words)
                 case .timer: Text(words).foregroundStyle(tint)
                 default: Text(words)
-                }
+                } }
             }
             .fixedSize()
         }

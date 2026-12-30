@@ -21,6 +21,8 @@ import SwiftUI
     @Published private(set) var files: [URL] = []
     @Published private(set) var cutout = CGSize(width: 185, height: 32)
     @Published private var changes = 0
+    @Published private(set) var load: News.Load? // a download coming in
+    func loading(_ next: News.Load?) { if next != load { load = next; changes += 1; fit() } }
     @Published private(set) var converting = false
     let model: Model, media: Media, voice: Voice, mic = Mic()
     private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
@@ -174,7 +176,7 @@ import SwiftUI
     }
 
     /// What each side of the closed notch says. Empty when there's nothing to say, so the notch stays small.
-    var sides: [String] { ["notchLeft", "notchRight"].map { words(Side(rawValue: Prefs.text($0)) ?? .nothing) } }
+    var sides: [String] { load.map { ["↓", "\(Int($0.part * 100))%"] } ?? ["notchLeft", "notchRight"].map { words(Side(rawValue: Prefs.text($0)) ?? .nothing) } }
 
     private func words(_ side: Side) -> String {
         switch side {

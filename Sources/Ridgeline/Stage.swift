@@ -65,6 +65,72 @@ final class Stage {
         ridge.frame = world.bounds
         world.addSublayer(ridge)
         world.addSublayer(camp.layer)
+        fog.frame = world.bounds
+        fog.opacity = 0
+        world.addSublayer(fog)
+    }
+
+    // MARK: Fog and stars
+
+    private let fog = CALayer()
+    private var foggy = false
+
+    /// Three slow banks of cloud over the lower half. They take their time to lift.
+    func setFog(_ on: Bool) {
+        let next = on && shown?.wall == .mountain && shown?.focus == false
+        guard next != foggy else { return }
+        foggy = next
+        if next {
+            for (name, x, y, seconds) in [("cloud1", -700.0, 300.0, 150.0), ("cloud2", -620, 380, 110), ("cloud1", -820, 480, 80)] {
+                let bank = CALayer(), edge = CAGradientLayer()
+                bank.frame = CGRect(x: x, y: y, width: 2840, height: 560)
+                bank.contents = Pictures.cloud(name)
+                edge.frame = bank.bounds
+                edge.colors = [CGColor.clear, .black, .black, .clear]
+                edge.locations = [0, 0.38, 0.7, 1]
+                bank.mask = edge
+                fog.addSublayer(bank)
+                if !paused { animate(bank, "position.x", bank.position.x - 260, bank.position.x + 260, seconds, reverses: true) }
+            }
+        }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(paused ? 0 : next ? 2 : 6)
+        if !next { CATransaction.setCompletionBlock { [weak self] in if self?.foggy == false { self?.fog.sublayers?.forEach { $0.removeFromSuperlayer() } } } }
+        fog.opacity = next ? 0.8 : 0
+        CATransaction.commit()
+    }
+
+    /// One shooting star, for a task that's done.
+    func shoot() {
+        guard !paused, near == nil else { return }
+        let star = CAGradientLayer(), from = CGPoint(x: 1330, y: 70), to = CGPoint(x: 930, y: 232), turn = atan2(to.y - from.y, to.x - from.x)
+        star.bounds = CGRect(x: 0, y: 0, width: 230, height: 2.4)
+        star.anchorPoint = CGPoint(x: 1, y: 0.5) // its head
+        star.cornerRadius = 1.2
+        star.colors = [cgColor("#ffffff", 0), cgColor("#cfe0ff", 0.5), cgColor("#ffffff")]
+        star.locations = [0, 0.7, 1]
+        star.startPoint = CGPoint(x: 0, y: 0.5)
+        star.endPoint = CGPoint(x: 1, y: 0.5)
+        star.shadowColor = cgColor("#dfeaff")
+        star.shadowOpacity = 1
+        star.shadowRadius = 7
+        star.shadowOffset = .zero
+        star.position = to
+        star.opacity = 0
+        star.setAffineTransform(CGAffineTransform(rotationAngle: turn))
+        world.insertSublayer(star, above: scene)
+        let go = CABasicAnimation(keyPath: "position"), glow = CAKeyframeAnimation(keyPath: "opacity"), both = CAAnimationGroup()
+        go.fromValue = from
+        go.toValue = to
+        go.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        glow.values = [0, 1, 1, 0]
+        glow.keyTimes = [0, 0.15, 0.7, 1]
+        both.animations = [go, glow]
+        both.duration = 1.25
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { star.removeFromSuperlayer() }
+        star.add(both, forKey: "shoot")
+        CATransaction.commit()
     }
 
     /// A place on the 1440 by 900 picture, in the window's own points.

@@ -1,8 +1,9 @@
 import RidgelineCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum SettingsPage: String, CaseIterable {
-    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock and Bar", notch = "Notch", voice = "Voice", windows = "Windows", tools = "Tools", updates = "Updates"
+    case sky = "Sky", ridge = "Ridge", clock = "Clock", lock = "Lock Screen", widgets = "Widgets", focus = "Focus", dock = "Dock", bar = "Menu Bar", notch = "Notch", voice = "Voice", windows = "Windows", panels = "Panels and Search", power = "Light and Power", tools = "Tools", updates = "Updates"
 
     var icon: String {
         switch self {
@@ -16,6 +17,9 @@ enum SettingsPage: String, CaseIterable {
         case .notch: "rectangle.topthird.inset.filled"
         case .voice: "waveform"
         case .windows: "macwindow"
+        case .bar: "menubar.rectangle"
+        case .panels: "square.grid.3x3"
+        case .power: "bolt"
         case .tools: "wrench.and.screwdriver"
         case .updates: "arrow.down.circle"
         }
@@ -28,7 +32,10 @@ enum SettingsPage: String, CaseIterable {
         case .lock: "What appears when you step away"
         case .widgets: "What sits on the desktop"
         case .focus: "What happens while Podium's timer runs"
-        case .dock: "The bottom and top of the screen"
+        case .dock: "The bottom of the screen"
+        case .bar: "The top of the screen: the time, and which icons show"
+        case .panels: "Your apps, controls, clipboard and notifications, each one shortcut away"
+        case .power: "What the screen does with the charger, the volume keys and the evening"
         case .windows: "Put windows side by side, with the same shortcuts as Rectangle"
         case .voice: "Vantage's voice and assistant, without opening Vantage"
         case .notch: "What it holds, what it shows and how it looks"
@@ -36,7 +43,7 @@ enum SettingsPage: String, CaseIterable {
         case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { ![.widgets, .dock, .notch, .voice, .windows, .tools, .updates].contains(self) }
+    var hasPicture: Bool { ![.widgets, .dock, .bar, .notch, .voice, .windows, .panels, .power, .tools, .updates].contains(self) }
 }
 
 struct SettingsView: View {
@@ -70,6 +77,9 @@ struct SettingsView: View {
                     case .widgets: WidgetsPage()
                     case .focus: FocusPage()
                     case .dock: DockPage()
+                    case .bar: BarPage()
+                    case .panels: PanelsPage()
+                    case .power: PowerPage()
                     case .notch: NotchPage()
                     case .voice: VoicePage(voice: voice, assistant: voice.assistant, natural: voice.assistant.natural, id: voice.assistant.voiceID)
                     case .windows: WindowsPage()
@@ -321,6 +331,10 @@ private struct RidgePage: View {
             Switch("Flag on the summit", "flag", "Goes up when you reach Podium's weekly debate hours.")
             Shade("Color", "ridgeColor", ["#fff1dc", "#cfe3ff", "#ffc9c2", "#b9f0d6"])
         }
+        Card(title: "Your tasks") {
+            Switch("Morning fog", "fog", "Covers the mountain from 5 AM until you finish the first task of the day in Podium, or until noon.")
+            Switch("A shooting star when you finish one", "star")
+        }
         Card(title: "Hours") {
             Line(name: "Starts") { Stepper(hour(start), value: $start, in: 0...(end - 4)).monospacedDigit() }
             Line(name: "Ends") { Stepper(hour(end), value: $end, in: (start + 4)...24).monospacedDigit() }
@@ -354,12 +368,24 @@ private struct LockPage: View {
     let showLock: () -> Void
     @AppStorage("away") private var away = true
     @AppStorage("awayMinutes") private var minutes = 5.0
+    @AppStorage("lockWidgets") private var widgets = true
     var body: some View {
         Card {
             Switch("Show the clock when I step away", "away", "It doesn't lock the Mac. Any key, click or movement closes it.")
             if away { Line(name: "After") { Stepper("\(Int(minutes)) minutes", value: $minutes, in: 1...60).monospacedDigit() } }
             Line(name: "Try it") { Button("Show It Now", action: showLock) }
         }
+        Card(title: "Along the bottom") {
+            Switch("Show widgets", "lockWidgets")
+            if widgets {
+                Switch("Next event", "lockNext")
+                Switch("Debate hours", "lockHours")
+                Switch("Weather and outfit", "lockWeather")
+                Switch("Battery", "lockBattery")
+                Switch("Messages and music", "lockNews", "Only how many messages, never what they say.")
+            }
+        }
+        LockedApps()
         Card { Switch("Match Apple's lock screen", "lockPicture", "Puts this sky behind it. Apple keeps its own clock there. Your old picture comes back when you turn this off or quit.") }
     }
 }
@@ -381,12 +407,21 @@ private struct WidgetsPage: View {
 
 private struct FocusPage: View {
     @AppStorage("focusMinutes") private var minutes = 60.0
+    @AppStorage("blockSites") private var sites = ""
+    @State private var typed = ""
     var body: some View {
         Card {
             Switch("React to Podium's timer", "focus")
             Switch("Podium's focus colors in the sky", "focusSky")
             Switch("Hide widgets and dock", "focusHides")
             Line(name: "Reach the end of the ridge in") { Stepper("\(Int(minutes)) minutes", value: $minutes, in: 10...240, step: 5).monospacedDigit() }
+        }
+        Card(title: "Blocker") {
+            Switch("Close distractions while the timer runs", "block", "They open again the moment it stops.")
+            Line(name: "Sites", note: "Works in Safari, Chrome, Arc, Brave and Edge. macOS asks once for each browser. Firefox doesn't allow it. Press Return to save.") {
+                TextField("Sites", text: $typed, prompt: Text("youtube.com, reddit.com")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 230).onAppear { typed = sites }.onSubmit { sites = typed }
+            }
+            AppChooser(name: "Apps", key: "blockApps")
         }
     }
 }
@@ -400,13 +435,158 @@ private struct DockPage: View {
             Switch("Take icons off their tiles", "dockClear", "Works with the dark icon style in System Settings > Appearance. Other icons stay whole.")
             Switch("Grey icons", "dockGrey", "Color comes back when you point at one.")
             Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
+            Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
                 Toggle("Hide Apple's Dock", isOn: $hidden).toggleStyle(.switch).labelsHidden()
                     .onChange(of: hidden) { _, hide in hide ? AppleDock.hide() : AppleDock.restore(forget: true) }
             }
         }
-        Card(title: "Top bar") {
-            Switch("Darken the sky behind the menu bar", "fade")
+        Card(title: "Folders") { Switch("Lamp lit folders", "lamps", "On your desktop and in the dock. The lamp is on while something from the last day is inside. Folders with their own picture keep it, and yours go back when you turn this off.") }
+    }
+}
+
+private struct BarPage: View {
+    @AppStorage("plainTime") private var time = true
+    @AppStorage("tidy") private var tidy = false
+    @AppStorage("tidyArranged") private var arranged = true
+    @AppStorage("tidySpace") private var space = ""
+    var body: some View {
+        Card(title: "The time") {
+            Switch("Plain time that opens your calendar", "plainTime", "Click it for the month and the rest of today. Apple's clock can't be removed, so it shrinks to a small clock face.")
+            if time { Switch("With the day", "plainDate") }
+        }
+        Card { Choice("Behind the bar", "barLook", ["Clear", "Dark", "Solid"]) }
+        Card(title: "Icons") {
+            Switch("Tuck icons away", "tidy", "Click the dot to see them. Hold Option as you click to see the never ones too.")
+            if tidy {
+                Line(name: arranged ? "Choose which ones" : "Hold Command and drag your icons", note: arranged ? "Shows everything while you sort them." : "Right of | always shows. Between ⦙ and | is tucked away. Left of ⦙ never shows.") {
+                    Button(arranged ? "Arrange" : "Done") { NSApp.sendAction(Selector((arranged ? "arrangeBar" : "arrangedBar")), to: nil, from: nil) }
+                }
+                Choice("Show them", "tidyShows", ["When I click the dot", "When I point at the bar"])
+                Choice("Tuck them away again", "tidyHides", ["After 2 seconds", "After 10 seconds", "When I click"])
+                Choice("The dot", "tidyMark", ["Dot", "Arrow", "Line"])
+            }
+            Choice("Room between icons", "tidySpace", ["Apple's", "Snug", "Tight"]).onChange(of: space) { _, next in Tidy.space(next) }
+            Line(name: "", note: "Changing the room takes effect after you log out and back in.") { EmptyView() }
+        }
+    }
+}
+
+/// Apps picked from the ones on this Mac.
+private struct AppChooser: View {
+    let name: String, key: String
+    var note = "", mayRemove: () async -> Bool = { true }
+    @State private var ids: [String] = []
+    var body: some View {
+        Line(name: name, note: note) {
+            HStack(spacing: 6) {
+                ForEach(ids, id: \.self) { id in
+                    Button { Task { if await mayRemove() { save(ids.filter { $0 != id }) } } } label: { if let icon = appIcon(id) { Image(nsImage: icon).resizable().frame(width: 26, height: 26) } else { Text(id) } }
+                        .buttonStyle(.plain).help("Click to remove").accessibilityLabel("Remove \(id)")
+                }
+                Button("Add…", action: add)
+            }
+        }
+        .onAppear { ids = AppList.ids(key) }
+    }
+    private func save(_ next: [String]) { ids = next; AppList.set(key, next) }
+    private func add() {
+        let open = NSOpenPanel()
+        open.directoryURL = URL(fileURLWithPath: "/Applications")
+        open.allowedContentTypes = [.application]
+        open.allowsMultipleSelection = true
+        guard open.runModal() == .OK else { return }
+        save(ids + open.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }.filter { !ids.contains($0) && $0 != "com.apple.finder" && $0 != Bundle.main.bundleIdentifier })
+    }
+}
+
+private struct LockedApps: View {
+    @AppStorage("lockApps") private var on = false
+    @AppStorage("lockAfter") private var minutes = 5.0
+    private func confirm() async -> Bool { on ? await AppLock.confirm("change which apps are locked") : true }
+    var body: some View {
+        Card(title: "Locked apps") {
+            Line(name: "Ask for my fingerprint or password", note: "The apps you pick stay hidden until it's you. They lock again when you quit them, when the Mac sleeps, or after a while away from them.") {
+                Toggle("Lock apps", isOn: Binding { on } set: { next in if next { on = true } else { Task { if await confirm() { on = false } } } }).toggleStyle(.switch).labelsHidden()
+            }
+            if on {
+                AppChooser(name: "Apps", key: "lockedApps", mayRemove: confirm)
+                Line(name: "Lock again after") { Stepper("\(Int(minutes)) \(minutes == 1 ? "minute" : "minutes")", value: $minutes, in: 1...60).monospacedDigit() }
+            }
+        }
+    }
+}
+
+private struct PanelsPage: View {
+    @AppStorage("wheel") private var wheel = true
+    @AppStorage("wheelActs") private var acts = ""
+    @AppStorage("boardCards") private var cards = ""
+    @State private var full = Library.allowed
+    var body: some View {
+        if !full {
+            Card { Line(name: "Full Disk Access", note: "Notifications, Messages, Notes and calls are private, so macOS wants you to turn this on yourself. Ridgeline only reads them, and nothing leaves this Mac.") { Button("Open System Settings") { Library.askForIt() } } }
+        }
+        Card(title: "Shortcuts") {
+            Switch("App widgets", "boardKey", "Control Option W. Nine of your apps at a glance.")
+            Switch("Control panel", "controlsKey", "Control Option P. Wi-Fi, Bluetooth, sound for each app and batteries.")
+            Switch("Mac health", "healthKey", "Control Option H. What's slowing it down and what's safe to clear.")
+            Switch("Notifications", "noticesKey", "Control Option B. Everything that came in.")
+            Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
+        }
+        Card(title: "Tool wheel") {
+            Switch("Hold Control and Option", "wheel", "Point at something and let go. Needs Accessibility permission.")
+            if wheel {
+                let picked: [Act] = chosen(acts)
+                ForEach(0..<8, id: \.self) { at in
+                    Line(name: ["Up", "Up and right", "Right", "Down and right", "Down", "Down and left", "Left", "Up and left"][at]) {
+                        Picker("Choice", selection: Binding { picked.indices.contains(at) ? picked[at] : Act.first[at] } set: { next in
+                            var all = picked.count == 8 ? picked : Act.first
+                            if let other = all.firstIndex(of: next) { all[other] = all[at] } // two can't hold the same thing, so they swap
+                            all[at] = next
+                            acts = all.map(\.rawValue).joined(separator: ",")
+                        }) { ForEach(Act.allCases, id: \.self) { Label($0.rawValue, systemImage: $0.icon).tag($0) } }.labelsHidden().fixedSize()
+                    }
+                }
+            }
+        }
+        Card(title: "Notifications") {
+            Switch("Read them from macOS", "notices")
+            Switch("Show new ones under the notch", "noticeLine", "One line each, and none during a Focus. To see only these, turn off banners for an app in System Settings > Notifications.")
+        }
+        Card(title: "The notch speaks up when") {
+            Switch("Headphones connect", "sayPods", "With how much battery each side has.")
+            Switch("Something is about to start", "saySoon", "Five minutes before, with a Join button when the invite has a call link.")
+            Switch("A download is coming in", "sayLoads")
+        }
+        Card(title: "Search") { Switch("Search everything", "searchAll", "Control Option Space. Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
+        Card(title: "App widgets") {
+            ForEach(BoardView.Card.allCases, id: \.self) { card in
+                let picked: [BoardView.Card] = chosen(cards)
+                Line(name: card.rawValue) {
+                    Toggle(card.rawValue, isOn: Binding { picked.contains(card) } set: { on in
+                        cards = (on ? picked + [card] : picked.filter { $0 != card }).map(\.rawValue).joined(separator: ",")
+                    }).toggleStyle(.switch).labelsHidden()
+                }
+            }
+        }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in full = Library.allowed }
+    }
+}
+
+private struct PowerPage: View {
+    @AppStorage("night") private var night = true
+    var body: some View {
+        Card(title: "Battery") {
+            Switch("Glow when the charger goes in", "glowCharge")
+            Switch("Glow when the battery is low", "glowLow", "At 10 percent, and again at 5.")
+        }
+        Card(title: "Volume and brightness") { Switch("Thin lines at the edges", "levels", "In place of Apple's boxes, and only while you press the keys. Needs Accessibility permission.") }
+        Card(title: "Night warmth") {
+            Switch("Warm the screen after sunset", "night")
+            if night {
+                Amount("How warm", "nightAmount", 0.1...1)
+                Switch("Warm now", "nightNow", "Whatever the time is.")
+            }
         }
     }
 }
@@ -489,6 +669,7 @@ private struct WindowsPage: View {
                 }
             }
             Switch("Shortcuts", "snapKeys", "Press a half or a corner again for two thirds, then one third.")
+            Switch("Command Tab with window pictures", "switcher", "Hold Command and press Tab. Pictures need Screen Recording permission. Apple's comes back when you turn this off or quit.")
             Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in allowed = Snapper.allowed; rectangle = Snapper.rectangleIsOpen }
@@ -575,6 +756,10 @@ private struct ToolsPage: View {
         Card(title: "Microphone") {
             Switch("Turn it off and on in any call", "micKey", "Control Option M. A red light in the notch means nobody can hear you.")
             Switch("Show when an app is listening", "micLight")
+        }
+        Card(title: "Keyboard and clipboard") {
+            Switch("Hold ⌘Q to quit", "safeQuit", "So a slip next to ⌘W doesn't close an app.")
+            Switch("Take trackers off links I copy", "cleanLinks", "Such as utm_source, and the part that says who shared it.")
         }
         Card(title: "Cleaning mode") {
             Line(name: "Turn off the keyboard to wipe it", note: "Needs Accessibility permission. Your trackpad and the power key keep working.") { Button("Start") { NSApp.sendAction(Selector(("cleanKeys")), to: nil, from: nil) } }

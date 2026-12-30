@@ -70,7 +70,7 @@ struct PodiumWidget: View {
             .contentShape(Rectangle())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .help("Open Podium")
+        .help("Open Podium").contextMenu { hide("Podium", "podium") }
     }
 }
 
@@ -102,6 +102,7 @@ struct ClosetWidget: View {
             Button("Another") { model.anotherOutfit() }.foregroundStyle(quiet).opacity(hovering && model.outfit != nil ? 1 : 0)
         }
         .whileHovered { over in withAnimation(.easeOut(duration: 0.25)) { hovering = over } }
+        .contextMenu { hide("Closet", "closet") }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 
@@ -143,12 +144,19 @@ struct WaveWidget: View {
                 .disabled(!voice.assistantOn)
             }
         }
+        .contextMenu { showMedia && media.track != nil ? hide("Now Playing", "media") : hide("Voice", "vantage") }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
     private func control(_ icon: String, _ name: String, _ size: CGFloat, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon).font(.system(size: size)).frame(width: 28, height: 28).contentShape(Rectangle()) }.accessibilityLabel(name)
     }
+}
+
+/// Right-click a widget to put it away. It comes back from Settings.
+@MainActor @ViewBuilder func hide(_ name: String, _ key: String) -> some View {
+    Button("Hide \(name)") { Prefs.store.set(false, forKey: key) }
+    Button("Choose Widgets…") { NSApp.sendAction(Selector(("showWidgetSettings")), to: nil, from: nil) }
 }
 
 struct FocusWidget: View {

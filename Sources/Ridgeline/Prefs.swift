@@ -13,13 +13,17 @@ enum Prefs {
         "clockFont": "Clean", "clockWeight": "Medium", "clockSize": 290.0, "clockHeight": 207.0, "clockOpacity": 0.86, "clockColor": "#e9eff7",
         "podium": true, "closet": true, "vantage": true, "media": true,
         "focus": true, "focusMinutes": 60.0, "focusSky": true, "focusHides": true,
-        "dock": true, "dockGrey": false, "dockClear": true, "dockExtras": true, "dockAway": false, "dockPeek": true, "fade": true, "autoUpdate": true, "hideWidgets": true, "keepWindows": false,
+        "dock": true, "dockGrey": false, "dockClear": true, "dockExtras": true, "dockAway": false, "dockPeek": true, "barLook": "Dark", "plainTime": true, "plainDate": true, "tidy": false, "tidyArranged": true, "tidyShows": "When I click the dot", "tidyHides": "After 10 seconds", "tidyMark": "Dot", "tidySpace": "Apple's",
+        "lamps": true, "fog": true, "star": true, "autoUpdate": true, "hideWidgets": true, "keepWindows": false,
         "notch": true, "notchPanels": "Now,Mirror,Notes,Apps,Files", "notchCardA": "Music", "notchCardB": "Claude limits", "notchLeft": "Song", "notchRight": "Claude session",
         "notchOpens": "When I click it", "notchKey": true, "notchWidth": 680.0, "notchColor": "#ffe3b8", "notchFill": "#000000", "notchCorner": 28.0, "notchSongs": false, "notchLyrics": false,
         "micKey": true, "micLight": true, "installImages": true, "installBins": false, "cleanMinutes": 2.0, "prepMinutes": 8.0,
         "voice": true, "voiceName": false, "voiceMemo": true, "voiceGoOn": true, "voiceInterrupt": true, "voiceSmart": true, "voiceGeorge": true, "voiceOnly": true, "voiceGmail": true, "voicePlayer": "Spotify",
         "snapKeys": true, "snapDrag": true, "switcher": true, "clips": true, "cleanLinks": false, "glowCharge": true, "glowLow": true, "levels": true, "night": true, "nightNow": false, "nightAmount": 0.5, "safeQuit": false,
         "block": true, "blockApps": "", "blockSites": "", "lockApps": false, "lockedApps": "", "lockAfter": 5.0,
+        "notices": true, "noticeLine": true, "noticesCleared": 0.0, "searchAll": true, "wheel": true, "wheelActs": Act.first.map(\.rawValue).joined(separator: ","), "sayPods": true, "saySoon": true, "sayLoads": true,
+        "controlsKey": true, "healthKey": true, "boardKey": true, "noticesKey": true, "boardCards": BoardView.Card.allCases.map(\.rawValue).joined(separator: ","),
+        "lockWidgets": true, "lockNext": true, "lockHours": true, "lockWeather": true, "lockBattery": true, "lockNews": true,
         "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true,
     ]
 
