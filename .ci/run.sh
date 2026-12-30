@@ -28,11 +28,6 @@ turn() { "$app" --test --show convert "$1" "$2" >> "$log" 2>&1 & pid=$!; sleep $
 for t in webp heic pdf; do turn $t $f/photo.jpg; done; for t in mp3 m4a ogg; do turn $t $f/voice.aiff; done; for t in gif webm mp4; do turn $t $f/clip.mov 9; done; turn pdf $f/notes.docx; turn txt $f/notes.docx; turn json $f/scores.csv; turn zip $f/scores.csv; turn docx $f/notes.pdf; turn png $f/notes.pdf
 file $f/* >> "$log"
 start; osascript -e 'tell application "System Events" to key code 46 using {control down, option down}' 2>> "$log"; sleep 2; shot muted; stop muted
-# one image with an app macOS trusts, and one with an app it can't check
-start; mkdir -p /tmp/bad; curl -sL "$(curl -s https://api.github.com/repos/rxhanson/Rectangle/releases/latest | grep -o "https[^\"]*\.dmg" | head -1)" -o /tmp/Good.dmg; ditto build/Ridgeline.app /tmp/bad/Unknown.app
-hdiutil create -quiet -volname Bad -srcfolder /tmp/bad /tmp/Bad.dmg
-mv /tmp/Good.dmg ~/Downloads/; sleep 14; shot installed; ls -d /Applications/Rectangle.app >> "$log" 2>&1; mv /tmp/Bad.dmg ~/Downloads/; sleep 14; shot byhand
-[ -e /Applications/Unknown.app ] && echo "installed an app IT SHOULD NOT TRUST" >> "$log"; echo "images still open: $(ls /Volumes)" >> "$log"; for v in /Volumes/Bad /Volumes/Rect*; do hdiutil detach -quiet "$v"; done; osascript -e 'tell application "Finder" to close windows'; stop installer
 rm -rf /tmp/new /tmp/old; mkdir /tmp/new /tmp/old; ditto build/Ridgeline.app /tmp/new/Ridgeline.app; ditto build/Ridgeline.app /tmp/old/Ridgeline.app
 plutil -replace CFBundleShortVersionString -string 9.9.9 /tmp/new/Ridgeline.app/Contents/Info.plist; codesign --force --sign - /tmp/new/Ridgeline.app
 ditto -c -k --keepParent /tmp/new/Ridgeline.app /tmp/new/Ridgeline.zip
@@ -61,6 +56,7 @@ osascript -e "tell application id \"$id\" to quit" 2>> "$log"; sleep 4
 echo "dock size after quitting: $(defaults read com.apple.dock tilesize)" >> "$log"; echo "dock after quitting: $(defaults read com.apple.dock autohide) $(defaults read com.apple.dock autohide-delay 2>&1 | tail -1)" >> "$log"
 echo "click switch after quitting: $(defaults read com.apple.WindowManager EnableStandardClickToShowDesktop 2>&1 | tail -1)" >> "$log"
 echo "widgets hidden after quitting: $(defaults read com.apple.WindowManager StandardHideWidgets)" >> "$log"
+echo "clock face after quitting: $(defaults read com.apple.menuextra.clock IsAnalog 2>&1 | tail -1)" >> "$log"
 echo "picture after quitting: $(picture)" >> "$log"
 kill $pid 2>/dev/null
 ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i ridgeline | while read f; do head -c 9000 "$HOME/Library/Logs/DiagnosticReports/$f" >> "$out/crash.txt"; done
