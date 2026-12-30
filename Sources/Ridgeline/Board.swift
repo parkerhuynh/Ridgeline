@@ -17,10 +17,11 @@ struct BoardView: View {
 
     var body: some View {
         let cards: [Card] = chosen(Prefs.text("boardCards"))
+        let wide = min(350, ((NSScreen.main?.frame.width ?? 1440) - 240) / 3)
         VStack(alignment: .leading, spacing: 34) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(350), spacing: 72, alignment: .topLeading), count: 3), alignment: .leading, spacing: 58) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(wide), spacing: 72, alignment: .topLeading), count: 3), alignment: .leading, spacing: 58) {
                 ForEach(cards, id: \.self) { card in
-                    VStack(alignment: .leading, spacing: 14) { head(card); inside(card) }.frame(width: 350, height: 170, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 14) { head(card); inside(card) }.frame(width: wide, height: 170, alignment: .topLeading)
                 }
             }
             if !allowed {
@@ -153,6 +154,7 @@ struct AwayView: View {
     @ObservedObject var media: Media
     @ObservedObject var notices: Notices
     var body: some View {
+        let next = Prefs.on("lockNext") && !model.coming.isEmpty, hours = Prefs.on("lockHours") && (model.podium?.goal ?? 0) > 0, weather = Prefs.on("lockWeather") && model.weather?.highs.isEmpty == false
         VStack(spacing: 46) {
             HStack(spacing: 34) {
                 if Prefs.on("lockNext"), let next = model.coming.first {
@@ -161,13 +163,13 @@ struct AwayView: View {
                         part(Text(minutes < 100 ? "\(minutes)" : next.date.formatted(date: .omitted, time: .shortened)).font(.system(size: minutes < 100 ? 46 : 26, weight: .ultraLight)), next.title, minutes < 100 ? "min until it starts" + (next.place.map { ", \($0)" } ?? "") : next.place ?? "Your next event")
                     }
                 }
-                if Prefs.on("lockHours"), let p = model.podium, p.goal > 0 { divider; part(ring(p.hours / p.goal, p.hours.formatted(.number.precision(.fractionLength(0...1))), warm), "Debate hours", "of \(p.goal.formatted()) this week") }
+                if Prefs.on("lockHours"), let p = model.podium, p.goal > 0 { if next { divider }; part(ring(p.hours / p.goal, p.hours.formatted(.number.precision(.fractionLength(0...1))), warm), "Debate hours", "of \(p.goal.formatted()) this week") }
                 if Prefs.on("lockWeather"), let high = model.weather?.highs.first {
-                    divider
+                    if next || hours { divider }
                     part(Text("\(Int((model.celsius ? (high - 32) / 1.8 : high).rounded()))°").font(.system(size: 46, weight: .ultraLight)), model.outfit?.pieces.first?.name ?? "Feels like", model.outfit.map { $0.tomorrow ? "Tomorrow's outfit" : "Today's outfit" } ?? "at the warmest today")
                 }
                 if Prefs.on("lockBattery"), let now = Battery.now {
-                    divider
+                    if next || hours || weather { divider }
                     part(ring(Double(now.percent) / 100, "\(now.percent)", Color(nsColor: NSColor(hex: now.percent > 20 ? "#7fd6ae" : "#ff9a62"))), "Battery", now.plugged ? (now.percent >= 100 ? "Full" : "Charging") : Battery.minutesLeft.map { $0 >= 90 ? "About \(Int((Double($0) / 60).rounded())) hours left" : "About \($0) minutes left" } ?? "On battery")
                 }
             }

@@ -76,6 +76,8 @@ import VantageCore
             NSLog("Another app uses Control-Option-Space; the launcher opens from the menu bar.")
         }
         Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        let wild = Timer.scheduledTimer(withTimeInterval: 1200, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.wildlife() } }
+        wild.tolerance = 600 // so it's a surprise
         tick()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
@@ -88,9 +90,10 @@ import VantageCore
             case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
             case "charge": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.charge(47) } // these are for the build's own check
             case "low": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.low(9) }
-            case "levels": DispatchQueue.main.asyncAfter(deadline: .now() + 8.5) { self.edge.show(.init(bright: false, part: 0.62, off: false)) }
+            case "levels": for wait in [6.0, 7, 8, 9] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.edge.show(.init(bright: false, part: 0.62, off: false)) } }
             case "switcher": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.switcher.demo() }
             case "wheel": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.wheel.demo() }
+            case let animal where animal == "eagle" || animal == "goat": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.walls.forEach { $0.stage.visit(animal == "eagle" ? .eagle : .goat) } }
             case "star": DispatchQueue.main.asyncAfter(deadline: .now() + 8.5) { self.walls.forEach { $0.stage.shoot() } }
             case let name where Act(rawValue: name) != nil: DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.run(Act(rawValue: name)!) }
             case let name: if let panel = Notch.Panel(rawValue: name) { notch.show(panel) }
@@ -143,6 +146,14 @@ import VantageCore
     @objc nonisolated private func somethingChanged() { Task { @MainActor in apply() } }
     @objc private func appsChanged() { if !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
 
+    /// Eagles keep to clear daylight. Goats don't mind.
+    private func wildlife() {
+        guard Prefs.on("wildlife"), !testing else { return }
+        let now = scenery(locked: false), clear = now.sky != .night && now.rain == 0 && now.snow == 0
+        let animal = clear ? Stage.Animal.allCases.randomElement()! : .goat
+        walls.filter { $0.occlusionState.contains(.visible) }.forEach { $0.stage.visit(animal) }
+    }
+
     private var focusing: Bool { Prefs.on("focus") && model.podium?.focusStart != nil }
 
     private func scenery(locked: Bool) -> Scenery {
@@ -151,7 +162,7 @@ import VantageCore
         let snowing = Prefs.text("snow") == "Always" || (Prefs.text("snow") == "When it snows" && isSnow(model.weather?.code ?? 0))
         let aurora = Prefs.text("aurora"), weather = rain(model.weather?.code ?? 0), wet = Prefs.text("rain")
         let raining = !snowing && (wet == "Always" || wet == "Always, with lightning" || (wet == "When it rains" && weather.falling))
-        return Scenery(wall: Wall(rawValue: Prefs.text("wall")) ?? .mountain, sky: Sky(rawValue: Prefs.text("sky")) ?? sky(at: now, sunrise: rise, sunset: set),
+        return Scenery(wall: Wall(rawValue: Prefs.text("wall")) ?? .mountain, peak: Peak(rawValue: Prefs.text("peak")) ?? .first, sky: Sky(rawValue: Prefs.text("sky")) ?? sky(at: now, sunrise: rise, sunset: set),
                        focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
                        aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
                        rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
@@ -241,7 +252,10 @@ import VantageCore
         Night.match(sunrise: model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), sunset: model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600))
         voice.match(quietly: testing)
         let desktop = scenery(locked: false), still = isStill, line = ridge
+        let moved = ridgeHeights != desktop.peak.edge
+        ridgeHeights = desktop.peak.edge
         for wall in walls {
+            if moved { wall.stage.redraw() }
             wall.setBar(Prefs.text("barLook"))
             wall.stage.show(desktop)
             wall.stage.setClock(hours, today)

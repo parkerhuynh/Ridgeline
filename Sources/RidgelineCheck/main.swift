@@ -23,7 +23,7 @@ check(isNewer("0.10.0", than: "0.9.1") && !isNewer("0.3.0", than: "0.3.0") && !i
 check(isSnow(73) && isSnow(85) && !isSnow(61) && !isSnow(80), "snow codes")
 
 check(abs(ridgeHeight(0.3, seed: 2) - ridgeHeight(1.3, seed: 2)) < 1e-9, "drawn ridges repeat without a seam")
-check(ridgeHeights.count == 181 && ridgeY(4) == (ridgeHeights[0] + ridgeHeights[1]) / 2 && ridgeY(9999) == ridgeHeights[180], "ridge line")
+check(summit == 800 && Peak.allCases.allSatisfy { $0.edge.count == 181 } && ridgeY(4) == (ridgeHeights[0] + ridgeHeights[1]) / 2 && ridgeY(9999) == ridgeHeights[180], "ridge line")
 check(dayProgress(at(29, 15), from: 7, to: 23, calendar: calendar) == 0.5, "middle of the day")
 check(dayProgress(at(29, 6), from: 7, to: 23, calendar: calendar) == nil, "before the day starts")
 

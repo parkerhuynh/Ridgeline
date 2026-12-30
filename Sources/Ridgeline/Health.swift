@@ -71,7 +71,7 @@ struct HealthView: View {
     }
     private var up: String {
         let hours = Int(ProcessInfo.processInfo.systemUptime / 3600)
-        return hours < 48 ? "On for \(max(hours, 1)) hours" : "On for \(hours / 24) days"
+        return hours < 48 ? "On for \(hours < 2 ? "an hour" : "\(hours) hours")" : "On for \(hours / 24) days"
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 44) {

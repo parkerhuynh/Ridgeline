@@ -1,18 +1,23 @@
 import AppKit
 import RidgelineCore
 
-/// The climber and the tent. The pictures are cut from one sheet: a row for each thing the climber can do, 24 across.
+/// The climber and the tent. The pictures are cut from one sheet: every move one after the other, 30 across.
 final class Camp {
     enum Clip: Int, CaseIterable {
         case walk, rest, drink, wave, flag, storm, star, crawl
-        var frames: Int { [24, 12, 16, 12, 16, 16, 12, 12][rawValue] }
+        var frames: Int { [60, 60, 60, 30, 60, 42, 54, 36][rawValue] }
         var seconds: Double { [1.6, 5, 4.5, 1.1, 3, 1.4, 3, 1.6][rawValue] }
         /// Where the headlamp is, in meters from the climber's feet.
         var lamp: CGPoint { [CGPoint(x: 0.283, y: 1.556), .init(x: 0.15, y: 1.22), .init(x: 0.15, y: 1.23), .init(x: 0.15, y: 1.6), .init(x: 0.2, y: 1.59), .init(x: 0.4, y: 1.51), .init(x: 0.12, y: 1.62), .init(x: 0.6, y: 0.7)][rawValue] }
 
         static let area = CGRect(x: -0.95, y: -0.12, width: 2, height: 2.3) // of one picture, in meters around the feet
-        var still: Int { self == .drink ? 0 : self == .flag ? 8 : 4 }
-        func shot(_ frame: Int, across: Int, down: Int, row: Int) -> CGRect { CGRect(x: Double(frame % across) / Double(across), y: Double(row + frame / across) / Double(down), width: 1 / Double(across), height: 1 / Double(down)) }
+        var still: Int { [10, 20, 0, 10, 30, 10, 18, 12][rawValue] }
+        /// Which part of the sheet is this picture: the big sheet holds every move, the close-up sheets one each, 8 across.
+        func shot(_ frame: Int, close: Bool = false) -> CGRect {
+            let all = Self.allCases, across = close ? 8 : 30, place = frame + (close ? 0 : all[..<rawValue].map(\.frames).reduce(0, +))
+            let down = ((close ? frames : all.map(\.frames).reduce(0, +)) + across - 1) / across
+            return CGRect(x: Double(place % across) / Double(across), y: Double(place / across) / Double(down), width: 1 / Double(across), height: 1 / Double(down))
+        }
     }
 
     let layer = CALayer()
@@ -22,7 +27,7 @@ final class Camp {
     var still = false { didSet { if still != oldValue { idle() } } }
     var walked: Double { x ?? 0 }
     var climber: CGRect? { body.isHidden || x == nil ? nil : body.frame.insetBy(dx: 5, dy: 3) }
-    static let tentFrame = CGRect(x: 1284, y: 514, width: 98, height: 57)
+    static var tentFrame: CGRect { CGRect(x: 1284, y: ridgeY(1316) - 38, width: 98, height: 57) }
 
     init() {
         func soft(_ light: CAGradientLayer, _ color: String, _ alpha: CGFloat) {
@@ -34,15 +39,22 @@ final class Camp {
         }
         soft(halo, "#ff9642", 0.34)
         soft(lamp, "#fff4e0", 0.95)
-        halo.frame = CGRect(x: 1248, y: 494, width: 170, height: 96)
         lamp.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
-        tent.frame = Self.tentFrame
-        glow.frame = tent.frame
+        settle()
         let size = CGSize(width: Clip.area.width * Self.meter, height: Clip.area.height * Self.meter)
         body.bounds = CGRect(origin: .zero, size: size)
         body.anchorPoint = CGPoint(x: -Clip.area.minX / Clip.area.width, y: Clip.area.maxY / Clip.area.height) // the feet
         [halo, tent, glow, body, lamp].forEach(layer.addSublayer)
         layer.isHidden = true
+    }
+
+    /// Puts the tent on the mountain's edge. The climber finds the new spot the next time they're shown.
+    func settle() {
+        tent.frame = Self.tentFrame
+        glow.frame = tent.frame
+        halo.frame = tent.frame.insetBy(dx: -36, dy: -20)
+        line = nil
+        x = nil
     }
 
     func show(_ next: RidgeLine?, sky newSky: Sky, wet newWet: Bool) {
@@ -82,13 +94,13 @@ final class Camp {
     }
 
     private func pose(_ clip: Clip) {
-        body.contentsRect = clip.shot(clip.still, across: 24, down: Clip.allCases.count, row: clip.rawValue)
+        body.contentsRect = clip.shot(clip.still)
         lamp.position = CGPoint(x: body.position.x + clip.lamp.x * Self.meter, y: body.position.y - clip.lamp.y * Self.meter)
     }
 
     private func play(_ clip: Clip, times: Float, over seconds: Double? = nil) {
         let film = CAKeyframeAnimation(keyPath: "contentsRect")
-        film.values = (0..<clip.frames).map { NSValue(rect: clip.shot($0, across: 24, down: Clip.allCases.count, row: clip.rawValue)) }
+        film.values = (0..<clip.frames).map { NSValue(rect: clip.shot($0)) }
         film.calculationMode = .discrete
         film.duration = seconds ?? clip.seconds
         film.repeatCount = times
@@ -139,7 +151,7 @@ final class Camp {
         x = target
         stand()
         pose(clip)
-        play(clip, times: .infinity, over: 25.0 / 11 * Double(clip.frames) / 24)
+        play(clip, times: .infinity, over: 25.0 / 11 * Double(clip.frames) / 60)
         for (part, off) in [(body, CGPoint.zero), (lamp as CALayer, CGPoint(x: clip.lamp.x * Self.meter, y: -clip.lamp.y * Self.meter))] {
             let go = CAKeyframeAnimation(keyPath: "position")
             go.values = stops.map { NSValue(point: CGPoint(x: $0.x + off.x, y: $0.y + off.y)) }
@@ -213,7 +225,7 @@ final class CloseUp {
         body.anchorPoint = CGPoint(x: -area.minX / area.width, y: area.maxY / area.height)
         body.position = stop
         func film(_ clip: Camp.Clip) -> CGImage? { Pictures.sprite("close-\(clip)", sky, keep: false) }
-        func shots(_ clip: Camp.Clip) -> [NSValue] { (0..<clip.frames).map { NSValue(rect: clip.shot($0, across: 8, down: clip.frames / 8 + (clip.frames % 8 > 0 ? 1 : 0), row: 0)) } }
+        func shots(_ clip: Camp.Clip) -> [NSValue] { (0..<clip.frames).map { NSValue(rect: clip.shot($0, close: true)) } }
         func play(_ clip: Camp.Clip, _ times: Float) {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -222,7 +234,7 @@ final class CloseUp {
             let move = CAKeyframeAnimation(keyPath: "contentsRect")
             move.values = shots(clip)
             move.calculationMode = .discrete
-            move.duration = clip == .walk || clip == .storm ? 2.3 * Double(clip.frames) / 24 : clip.seconds
+            move.duration = clip == .walk || clip == .storm ? 2.3 * Double(clip.frames) / 60 : clip.seconds
             move.repeatCount = times
             body.add(move, forKey: "film")
             CATransaction.commit()

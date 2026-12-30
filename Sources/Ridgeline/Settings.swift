@@ -294,6 +294,10 @@ private struct SkyPage: View {
             Line(name: "Your own photo", note: "The skies, ridge and clock behind the peak are made for the mountain.") { Button("Choose…", action: choosePhoto) }
         }
         if wall == Wall.mountain.rawValue {
+            Card(title: "Peak") {
+                Tiles("peak", Peak.allCases.map(\.rawValue)) { Scenery(peak: Peak(rawValue: $0) ?? .first) }
+                Switch("Wildlife", "wildlife", "Now and then an eagle glides past or a goat crosses the ridge.")
+            }
             Card(title: "Time of day") {
                 Tiles("sky", [Prefs.followSun] + Sky.allCases.map(\.rawValue)) { Scenery(sky: Sky(rawValue: $0) ?? .dusk, aurora: false) }
             }

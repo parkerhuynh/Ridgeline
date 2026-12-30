@@ -1,7 +1,18 @@
 import Foundation
 
-/// The top edge of the mountain in mountain.jpg, every 8 points across a 1440 by 900 picture, measured from its top.
-public let ridgeHeights: [Double] = [
+/// The mountains to choose from. Each is a photo, a cutout and the edge below.
+public enum Peak: String, CaseIterable {
+    case first = "Southern Alps", fuji = "Fuji", matterhorn = "Matterhorn", halfDome = "Half Dome"
+    public var file: String { self == .first ? "" : "-" + rawValue.lowercased().replacingOccurrences(of: " ", with: "") }
+    /// The top edge of the mountain, every 8 points across a 1440 by 900 picture, measured from its top.
+    public var edge: [Double] { edges[self] ?? edges[.first]! }
+}
+
+/// The edge of the mountain that's showing, and where its top is.
+public var ridgeHeights = Peak.first.edge
+public var summit: Double { Double(ridgeHeights.indices.min { ridgeHeights[$0] < ridgeHeights[$1] }!) * 8 }
+
+private let edges: [Peak: [Double]] = [.first: [
     616, 616, 616, 615, 615, 618, 618, 618, 617, 621, 622, 622, 621, 620, 616, 612, 610, 606, 601, 600,
     599, 594, 586, 570, 553, 541, 533, 525, 518, 509, 505, 501, 498, 492, 483, 479, 477, 474, 471, 468,
     466, 464, 464, 461, 463, 463, 460, 460, 460, 461, 459, 444, 436, 428, 414, 403, 394, 385, 376, 365,
@@ -12,6 +23,7 @@ public let ridgeHeights: [Double] = [
     441, 446, 452, 450, 450, 451, 452, 456, 460, 464, 467, 467, 469, 474, 481, 482, 487, 495, 503, 511,
     519, 526, 535, 542, 550, 552, 552, 555, 552, 546, 542, 536, 531, 530, 529, 527, 530, 532, 534, 536,
     533,
+], // more peaks
 ]
 
 public func ridgeY(_ x: Double) -> Double {

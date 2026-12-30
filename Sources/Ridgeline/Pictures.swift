@@ -6,8 +6,12 @@ import RidgelineCore
 /// The mountain photo, its cutout, and the versions of the cutout lit for each sky.
 enum Pictures {
     static let folder = Bundle.main.resourceURL ?? URL(fileURLWithPath: "Resources")
-    static let mountain = load("mountain.jpg")
-    private static let peak = load("peak.webp")
+    private static var photos: [String: CGImage] = [:]
+    static func mountain(_ peak: Peak) -> CGImage? { photo("mountain\(peak.file).jpg") }
+    private static func photo(_ name: String) -> CGImage? {
+        if photos[name] == nil { photos[name] = load(name) }
+        return photos[name]
+    }
     private static var lit: [String: CGImage] = [:]
 
     private static func load(_ name: String) -> CGImage? {
@@ -16,10 +20,10 @@ enum Pictures {
     }
 
     /// Brightens or dims the cutout, then lays a colored light over the snow. Each version is made once.
-    static func peak(for sky: Sky, focus: Bool, rain: Bool = false) -> CGImage? {
-        let key = focus ? "focus" : rain ? "rain" : sky.rawValue
+    static func peak(_ mountain: Peak, for sky: Sky, focus: Bool, rain: Bool = false) -> CGImage? {
+        let key = (focus ? "focus" : rain ? "rain" : sky.rawValue) + mountain.file
         if let done = lit[key] { return done }
-        guard let peak else { return nil }
+        guard let peak = photo("peak\(mountain.file).webp") else { return nil }
         typealias Stop = (at: CGFloat, color: CGColor)
         let (gain, from, to, stops): (CGFloat, CGPoint, CGPoint, [Stop]) = switch (focus, sky) {
         case (false, _) where rain: (0.78, .zero, CGPoint(x: 0, y: 1), [(0, cgColor("#5b6775", 0.35)), (1, cgColor("#5b6775", 0.35))])

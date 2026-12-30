@@ -75,7 +75,9 @@ enum Act: String, CaseIterable {
         center = NSEvent.mouseLocation
         picked = nil
         let side: CGFloat = 520
-        panel?.setFrame(NSRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side), display: true)
+        // Near an edge the wheel moves in to fit, and directions still count from the pointer.
+        let room = (NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.screens.first)?.frame ?? .zero
+        panel?.setFrame(NSRect(x: min(max(center.x, room.minX + 250), room.maxX - 250) - side / 2, y: min(max(center.y, room.minY + 250), room.maxY - 250) - side / 2, width: side, height: side), display: true)
         panel?.orderFrontRegardless()
     }
     private func close() {

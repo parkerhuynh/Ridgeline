@@ -57,7 +57,7 @@ private struct Backdrop<V: View>: View {
             Group {
                 switch shade {
                 case .whole: Frost().overlay(Color(nsColor: NSColor(hex: "#04080f")).opacity(0.55))
-                case .corner: HStack(spacing: 0) { Color.black.opacity(0.012); LinearGradient(colors: [dark(0.012), dark(0.72), dark(0.9)], startPoint: .leading, endPoint: .trailing).frame(width: 620) }
+                case .corner: HStack(spacing: 0) { Color.black.opacity(0.012); LinearGradient(colors: [dark(0.012), dark(0.9), dark(0.95), dark(0.96)], startPoint: .leading, endPoint: .trailing).frame(width: 760) }
                 case .foot: VStack(spacing: 0) { Color.black.opacity(0.012); LinearGradient(colors: [dark(0.012), dark(0.82), dark(0.94)], startPoint: .top, endPoint: .bottom).frame(height: 460) }
                 }
             }

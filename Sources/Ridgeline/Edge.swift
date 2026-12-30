@@ -91,7 +91,7 @@ private struct EdgeView: View {
                     Text(glow.big).font(.system(size: 64, weight: .ultraLight)).monospacedDigit()
                     Text(glow.words).font(.system(size: 16))
                 }
-                .shadow(color: .black.opacity(0.7), radius: 14).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 190).transition(.opacity)
+                .shadow(color: .black.opacity(0.7), radius: 14).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 300).transition(.opacity)
             }
             if let level = edge.level {
                 GeometryReader { area in

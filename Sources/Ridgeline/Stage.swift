@@ -5,7 +5,7 @@ enum Wall: String, CaseIterable { case mountain = "Mountain", photo = "My Photo"
 
 /// Everything that decides what the wallpaper looks like. A new value fades in over the old one.
 struct Scenery: Equatable {
-    var wall = Wall.mountain, sky = Sky.day, focus = false
+    var wall = Wall.mountain, peak = Peak.first, sky = Sky.day, focus = false
     var stars = true, moon = true, mist = true, aurora = false
     var snow = 0.0, rain = 0.0 // how heavy, 0 for none
     var storm = false
@@ -76,6 +76,59 @@ final class Stage {
     private var foggy = false
 
     /// Three slow banks of cloud over the lower half. They take their time to lift.
+    /// The mountain's edge is somewhere else now, so everything on it moves.
+    func redraw() {
+        let same = line
+        line = nil
+        camp.settle()
+        setRidge(same)
+    }
+
+    enum Animal: CaseIterable { case eagle, goat }
+
+    /// An eagle glides over, or a goat crosses part of the ridge the climber isn't on.
+    func visit(_ animal: Animal) {
+        guard !paused, near == nil, let shown, shown.wall == .mountain, !shown.focus, let sheet = Pictures.sprite("\(animal)", shown.sky, keep: false) else { return }
+        let eagle = animal == .eagle, seconds = eagle ? 27.0 : 26.0
+        let flap = Array(0..<36), slow = Array(36..<48)
+        let glide = slow + Array(repeating: 47, count: 170) + slow.reversed()
+        let frames = eagle ? flap + flap + flap + glide : flap
+        let across = 8.0, down = eagle ? 6.0 : 5.0
+        let body = CALayer(), side = eagle ? 104.0 : 31.7 // the goat is as big as a goat next to the climber
+        body.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        body.anchorPoint = CGPoint(x: 0.5, y: eagle ? 0.5 : 0.86)
+        body.contents = sheet
+        body.opacity = 0
+        let film = CAKeyframeAnimation(keyPath: "contentsRect")
+        film.values = frames.map { NSValue(rect: CGRect(x: Double($0 % 8) / across, y: Double($0 / 8) / down, width: 1 / across, height: 1 / down)) }
+        film.calculationMode = .discrete
+        film.duration = Double(frames.count) / 34
+        film.repeatCount = .infinity
+        let path = CGMutablePath(), go = CAKeyframeAnimation(keyPath: "position"), fade = CAKeyframeAnimation(keyPath: "opacity")
+        if eagle {
+            path.move(to: CGPoint(x: -90, y: 330))
+            path.addCurve(to: CGPoint(x: 1540, y: 90), control1: CGPoint(x: 420, y: 170), control2: CGPoint(x: 900, y: 260))
+        } else {
+            let from = (line?.done ?? 0) * Self.tent < 560 ? 880.0 : 240
+            path.move(to: CGPoint(x: from, y: ridgeY(from) + 1))
+            for x in stride(from: from + 6, through: from + 200, by: 6) { path.addLine(to: CGPoint(x: x, y: (ridgeY(x - 8) + ridgeY(x) + ridgeY(x + 8)) / 3 + 1)) }
+        }
+        go.path = path
+        go.calculationMode = .paced
+        fade.values = [0, 1, 1, 0]
+        fade.keyTimes = [0, 0.08, 0.92, 1]
+        let all = CAAnimationGroup()
+        go.duration = seconds
+        fade.duration = seconds
+        all.animations = [film, go, fade]
+        all.duration = seconds
+        world.addSublayer(body)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { body.removeFromSuperlayer() }
+        body.add(all, forKey: "visit")
+        CATransaction.commit()
+    }
+
     func setFog(_ on: Bool) {
         let next = on && shown?.wall == .mountain && shown?.focus == false
         guard next != foggy else { return }
@@ -184,7 +237,7 @@ final class Stage {
         switch s.wall {
         case .mountain: mountain(s)
         case .photo:
-            picture(Pictures.loadOwnPhoto() ?? Pictures.mountain)
+            picture(Pictures.loadOwnPhoto() ?? Pictures.mountain(s.peak))
             if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
             addClock(s.clock)
         case .ridges:
@@ -209,7 +262,7 @@ final class Stage {
     }
 
     private func mountain(_ s: Scenery) {
-        picture(Pictures.mountain)
+        picture(Pictures.mountain(s.peak))
         if s.focus {
             // The three lights of Podium's own focus screen, behind the peak.
             gradient([(0, cgColor("#0b0d14")), (1, cgColor("#141a2c"))])
@@ -236,7 +289,7 @@ final class Stage {
         }
         if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
         if s.clock?.behind == true { addClock(s.clock) }
-        picture(Pictures.peak(for: s.sky, focus: s.focus, rain: s.rain > 0))
+        picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, rain: s.rain > 0))
         if s.rain > 0, !s.focus { clouds([(CGRect(x: 150, y: 130, width: 760, height: 190), 0.6), (CGRect(x: 560, y: 170, width: 820, height: 170), 0.48)], dark: s.sky == .night) }
         if s.clock?.behind == false { addClock(s.clock) }
     }
@@ -557,10 +610,10 @@ final class Stage {
             }
         }
         if let flag = next.flag {
-            let top = ridgeY(Self.summit) - 34
-            draw([(0, 34), (0, 0)], at: CGPoint(x: Self.summit, y: top), stroke: .white, width: 1.6)
-            draw([(1, 0), (21, 6), (1, 13)], at: CGPoint(x: Self.summit, y: top), fill: cgColor("#ff6e5c"))
-            if !next.marks.contains(where: { abs($0.at * reach - Self.summit) < 150 }) { label(flag, "Goal reached", x: Self.summit, above: top - 4) }
+            let top = ridgeY(summit) - 34
+            draw([(0, 34), (0, 0)], at: CGPoint(x: summit, y: top), stroke: .white, width: 1.6)
+            draw([(1, 0), (21, 6), (1, 13)], at: CGPoint(x: summit, y: top), fill: cgColor("#ff6e5c"))
+            if !next.marks.contains(where: { abs($0.at * reach - summit) < 150 }) { label(flag, "Goal reached", x: summit, above: top - 4) }
         }
         guard next.climber else {
             dot(here, 16, cgColor(next.glow, 0.3))
@@ -570,7 +623,6 @@ final class Stage {
     }
 
     static let tent = 1300.0
-    private static let summit = 800.0
 
     private func label(_ title: String, _ detail: String, x: Double, above top: Double) {
         for (words, weight, color, down) in [(title, NSFont.Weight.semibold, cgColor("#ffffff"), 44.0), (detail, .regular, cgColor("#d3dae4"), 24)] {
@@ -608,7 +660,7 @@ final class Stage {
     /// Flies in to the tent, or back out.
     func zoom(_ on: Bool) {
         guard on != isNear, shown?.wall == .mountain, let shown else { return }
-        let spot = CGPoint(x: Self.tent + 30, y: 545)
+        let spot = CGPoint(x: Self.tent + 30, y: ridgeY(Self.tent + 16) - 7)
         // The spot stays under the pointer while everything around it grows.
         let far = CATransform3DIdentity, close = CATransform3DTranslate(CATransform3DMakeScale(7, 7, 1), (720 - spot.x) * 0.86, (450 - spot.y) * 0.86 * -1, 0)
         let fly = CABasicAnimation(keyPath: "sublayerTransform"), fade = CABasicAnimation(keyPath: "opacity")
