@@ -430,7 +430,7 @@ import VantageCore
 
     @objc private func arrangeBar() { tidy.arrange(true) }
     @objc private func arrangedBar() { tidy.arrange(false) }
-    @objc private func showWidgetSettings() { settings?.close(); settings = nil; openSettings(.widgets) }
+    @objc private func showWidgetSettings() { settings?.close(); settings = nil; showSettings(.widgets) }
 
     @objc private func flip(_ item: NSMenuItem) {
         guard let key = item.representedObject as? String else { return }
@@ -452,8 +452,8 @@ import VantageCore
 
     @objc private func openLauncher() { launcher.toggle() }
 
-    @objc private func openSettings() { openSettings(nil) }
-    private func openSettings(_ page: SettingsPage?) {
+    @objc private func openSettings() { showSettings(nil) }
+    private func showSettings(_ page: SettingsPage?) {
         if settings == nil {
             let named = CommandLine.arguments.firstIndex(of: "--page").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
             let view = SettingsView(page: page ?? named.flatMap(SettingsPage.init) ?? .sky, updater: updater, voice: voice, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },

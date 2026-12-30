@@ -86,7 +86,7 @@ final class Stage {
                 bank.frame = CGRect(x: x, y: y, width: 2840, height: 560)
                 bank.contents = Pictures.cloud(name)
                 edge.frame = bank.bounds
-                edge.colors = [CGColor.clear, .black, .black, .clear]
+                edge.colors = [0, 1, 1, 0].map { CGColor(gray: 0, alpha: $0) }
                 edge.locations = [0, 0.38, 0.7, 1]
                 bank.mask = edge
                 fog.addSublayer(bank)
