@@ -67,7 +67,7 @@ extension Snap {
 }
 
 /// Another app's window. macOS only lets Ridgeline read or move one with Accessibility permission.
-private struct AppWindow: Hashable {
+struct AppWindow: Hashable {
     let element: AXUIElement
 
     static func == (a: Self, b: Self) -> Bool { CFEqual(a.element, b.element) }
