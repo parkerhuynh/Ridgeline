@@ -119,7 +119,7 @@ import SwiftUI
                     // Apple keeps the time and the switches where they are. One with no width isn't showing.
                     guard !["com.apple.menuextra.clock", "com.apple.menuextra.controlcenter"].contains(id), (6..<400).contains(place.width), place.minY < 40, place.maxX <= wide else { return nil }
                     let label = Self.value(item, kAXDescriptionAttribute) as? String ?? ""
-                    return Icon(id: "\(bundle) \(id.isEmpty ? "\(at)" : id)", name: bundle.hasPrefix("com.apple.") && !label.isEmpty ? label : name, bundle: bundle, frame: place)
+                    return Icon(id: "\(bundle.isEmpty ? name : bundle) \(id.isEmpty ? "\(at)" : id)", name: bundle.hasPrefix("com.apple.") && !label.isEmpty ? label : name, bundle: bundle, frame: place)
                 }
             }.sorted { $0.frame.minX < $1.frame.minX }
         }.value

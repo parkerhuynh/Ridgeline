@@ -155,6 +155,7 @@ import SwiftUI
         if question != nil { answered() }
         grow { [weak self] in self?.open = next; self?.notice = nil }
         if next == .notes || next == .translate { panel.makeKey() } // so you can type right away
+        panel.becomesKeyOnlyIfNeeded = next != .todo // its field doesn't ask for the keyboard by itself
         if next == .now || next == .timer { model.objectWillChange.send() }
         if monitor == nil {
             monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { if self?.held == false { self?.close() } } }
