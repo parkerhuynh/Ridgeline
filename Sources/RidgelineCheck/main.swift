@@ -189,4 +189,18 @@ let theirs: [String: Any] = ["model": "x", "hooks": ["Stop": [["hooks": [["type"
 let both = hooked(theirs, "Stop", "ours", on: true, timeout: 5), again = hooked(both, "Stop", "ours", on: true, timeout: 5)
 check(((both["hooks"] as? [String: Any])?["Stop"] as? [Any])?.count == 2 && NSDictionary(dictionary: both).isEqual(to: again) && NSDictionary(dictionary: hooked(both, "Stop", "ours", on: false, timeout: 5)).isEqual(to: theirs), "Claude Code's other hooks stay")
 
+let desk = CGRect(x: 0, y: 80, width: 1440, height: 800)
+var tile = Tile("Time")
+tile.put(CGRect(x: 1100, y: 100, width: 300, height: 200), in: desk)
+check((tile.h, tile.v, tile.x, tile.y) == (1, -1, 40, 20) && tile.frame(CGSize(width: 300, height: 260), in: desk) == CGRect(x: 1100, y: 100, width: 300, height: 260), "a widget in a corner stays there as it grows")
+check(tile.frame(CGSize(width: 300, height: 200), in: CGRect(x: 0, y: 0, width: 2560, height: 1400)) == CGRect(x: 2220, y: 20, width: 300, height: 200) && tile.frame(CGSize(width: 300, height: 200), in: CGRect(x: 0, y: 0, width: 320, height: 210)).minX == 0, "and on another screen")
+let near = lined(CGRect(x: 44, y: 300, width: 200, height: 100), with: [CGRect(x: 600, y: 397, width: 50, height: 90)], in: desk)
+check(near.frame.origin == CGPoint(x: 40, y: 297) && near.x == 40 && near.y == 397, "widgets pull into line: \(near)")
+check(lined(CGRect(x: 60, y: 300, width: 200, height: 100), with: [], in: desk).x == nil && lined(CGRect(x: 622, y: 300, width: 200, height: 100), with: [], in: desk).x == 720, "but only when close, and to the middle")
+check(Tile.read(Tile.write([tile])) == [tile] && Tile.read(#"[{"id":1},\#(Tile.write([tile]).dropFirst())"#) == [tile] && Tile.read("") == nil && Tile.read("[]") == [], "saved widgets")
+check(zone("tokyo")?.identifier == "Asia/Tokyo" && zone(" New York ")?.identifier == "America/New_York" && zone("Nowhere") == nil && zone("") == nil, "clocks in other cities")
+check(daysUntil(at(30, 1), from: at(29, 23), calendar: calendar) == 1 && daysUntil(at(29, 1), from: at(29, 23), calendar: calendar) == 0 && daysUntil(at(27, 1), from: at(29, 1), calendar: calendar) == -2, "days until")
+check(Checked.read("x milk\n\n eggs \nxylophone").map(\.done) == [true, false, false] && Checked.write(Checked.read("x milk\neggs")) == "x milk\neggs", "a checklist")
+check(siteAddress(" nytimes.com/games ")?.absoluteString == "https://nytimes.com/games" && siteAddress("http://a.com")?.scheme == "https" && siteAddress("file:///etc/passwd") == nil && siteAddress("hello there") == nil && siteAddress("https://") == nil, "website addresses")
+
 print("All checks passed")

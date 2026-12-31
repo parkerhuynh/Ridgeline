@@ -35,7 +35,7 @@ enum SettingsPage: String, CaseIterable {
         case .focus: "What happens while Podium's timer runs"
         case .dock: "The bottom of the screen"
         case .bar: "The top of the screen: the time, and which icons show"
-        case .panels: "Your apps, controls, clipboard and notifications, each one shortcut away"
+        case .panels: "Controls, clipboard and notifications, each one shortcut away"
         case .power: "What the screen does with the charger, the volume keys and the evening"
         case .windows: "Put windows side by side, with the same shortcuts as Rectangle"
         case .voice: "Vantage's voice and assistant, without opening Vantage"
@@ -655,10 +655,9 @@ private struct LockPage: View {
 private struct WidgetsPage: View {
     var body: some View {
         Card(title: "Ridgeline's") {
-            Switch("Podium", "podium", "Days to your next tournament, debate hours and today's tasks")
-            Switch("Closet", "closet", "An outfit for the weather")
-            Switch("Voice", "vantage", "Whether it's listening. Click it to talk.")
-            Switch("Now playing", "media", "Takes the place of the voice's wave while something is on")
+            Line(name: "Add, move and change widgets", note: "Or right-click one on the desktop. Each has its own size, colors, font and contents.") { Button("Edit Widgets") { NSApp.sendAction(Selector(("editWidgets")), to: nil, from: nil) } }
+            Switch("Edit widgets with a shortcut", "widgetsKey", "Control Option W")
+            Switch("Drag widgets any time", "tilesMove", "Off, they only move while you're editing.")
         }
         Card(title: "Apple's") {
             Switch("Hide Apple's desktop widgets", "hideWidgets", "They aren't deleted, and come back when you turn this off or quit.")
@@ -882,14 +881,12 @@ private struct LockedApps: View {
 private struct PanelsPage: View {
     @AppStorage("wheel") private var wheel = true
     @AppStorage("wheelActs") private var acts = ""
-    @AppStorage("boardCards") private var cards = ""
     @State private var full = Library.allowed
     var body: some View {
         if !full {
             Card { Line(name: "Full Disk Access", note: "Notifications, Messages, Notes and calls are private, so macOS wants you to turn this on yourself. Ridgeline only reads them, and nothing leaves this Mac.") { Button("Open System Settings") { Library.askForIt() } } }
         }
         Card(title: "Shortcuts") {
-            Switch("App widgets", "boardKey", "Control Option W. Nine of your apps at a glance.")
             Switch("Control panel", "controlsKey", "Control Option P. Wi-Fi, Bluetooth, sound for each app and batteries.")
             Switch("Mac health", "healthKey", "Control Option H. What's slowing it down and what's safe to clear.")
             Switch("Notifications", "noticesKey", "Control Option B. Everything that came in.")
@@ -927,17 +924,7 @@ private struct PanelsPage: View {
             Switch("Your apps have updates", "appUpdates", "Looks once a day. Each app's maker, the App Store or Homebrew is asked, and nobody else.")
         }
         Card(title: "Search") { Switch("Search everything", "searchAll", "Control Option Space. Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
-        Card(title: "App widgets") {
-            ForEach(BoardView.Card.allCases, id: \.self) { card in
-                let picked: [BoardView.Card] = chosen(cards)
-                Line(name: card.rawValue) {
-                    Toggle(card.rawValue, isOn: Binding { picked.contains(card) } set: { on in
-                        cards = (on ? picked + [card] : picked.filter { $0 != card }).map(\.rawValue).joined(separator: ",")
-                    }).toggleStyle(.switch).labelsHidden()
-                }
-            }
-        }
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in full = Library.allowed }
+            .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in full = Library.allowed }
     }
 }
 
