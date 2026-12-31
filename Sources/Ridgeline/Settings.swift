@@ -485,6 +485,7 @@ private struct BarPage: View {
         }
         Card { Choice("Behind the bar", "barLook", ["Clear", "Dark", "Solid"]) }
         Card(title: "Icons") {
+            Switch("Ridgeline's mountain", "menuIcon", "With it off, right-click the notch for the same menu. It stays while the notch is off, so there's always a way in.")
             Switch("Tuck icons away", "tidy", "Click the dot to see them. Hold Option as you click to see the never ones too.")
             if tidy {
                 Line(name: arranged ? "Choose which ones" : "Hold Command and drag your icons", note: arranged ? "Shows everything while you sort them." : "Right of | always shows. Between ⦙ and | is tucked away. Left of ⦙ never shows.") {
@@ -971,6 +972,7 @@ private struct UpdatesPage: View {
             Line(name: "Ridgeline \(Updater.current)", note: updater.news) {
                 if updater.ready != nil { Button("Restart to Update", action: restart) } else { Button("Check Now") { Task { await updater.check() } }.disabled(updater.busy) }
             }
+            Line(name: "Quit Ridgeline", note: "Puts Apple's Dock, widgets and picture back.") { Button("Quit") { NSApp.terminate(nil) } }
             Switch("Update automatically", "autoUpdate", "Downloads new versions in the background and puts them in when you quit.")
         }
         Card(title: "Private repo") {

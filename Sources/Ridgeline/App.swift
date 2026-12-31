@@ -422,6 +422,7 @@ import VantageCore
 
     /// Makes everything on screen match the settings and the moment. Safe to call often: unchanged parts do nothing.
     private func apply() {
+        showStatusItem()
         if city != Prefs.text("city") { city = Prefs.text("city"); slowRead = .distantPast }
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
@@ -613,7 +614,17 @@ import VantageCore
         let menu = NSMenu()
         menu.delegate = self
         status.menu = menu
+        notch.menu = menu
     }
+
+    /// The mountain can be hidden, but only while the notch is there to hold its menu.
+    private func showStatusItem() {
+        let on = Prefs.on("menuIcon") || !Prefs.on("notch")
+        if status.isVisible != on { status.isVisible = on }
+    }
+
+    /// Opening Ridgeline again while it's running goes to its settings, whatever is hidden.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { showSettings(nil); return false }
 
     /// Never seen, but Command-C, V, X, A and Z only work in text boxes when a menu holds them.
     private func addEditMenu() {
