@@ -13,7 +13,11 @@ import VantageCore
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
     private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
-    private lazy var noticeCenter = NoticeCenter(notices: notices, model: model)
+    private lazy var noticeCenter = Corner(look: { .black }) { [notices, model] corner in AnyView(CenterView(center: corner, notices: notices, model: model)) }
+    private lazy var controls = Corner(look: { Prefs.on("clearControls") ? .clear : .fade }) { [weak self] corner in
+        guard let self else { return AnyView(EmptyView()) }
+        return AnyView(ControlsView(corner: corner, mixer: mixer, mic: notch.mic, awake: awake, media: media) { [weak self] act in corner.close(); self?.run(act) })
+    }
     private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
     private var dockLook: [Bool] = [], keysOn: Set<UInt32> = []
@@ -27,6 +31,11 @@ import VantageCore
         // Panels that came with 0.5 join the ones someone had already picked, once.
         if Prefs.store.object(forKey: "notchPanels") != nil, !Prefs.on("panels5") { Prefs.store.set(Prefs.text("notchPanels") + ",Updates,Translate,Scores,Wi-Fi,Phone", forKey: "notchPanels") }
         Prefs.store.set(true, forKey: "panels5")
+        if let had = Prefs.store.string(forKey: "notchPanels"), !Prefs.on("panels7") { // and the ones from 0.7
+            let new = ["Day", "To do", "Timer", "Claude"].filter { !had.split(separator: ",").contains(Substring($0)) }
+            Prefs.store.set((had.split(separator: ",").map(String.init) + new).joined(separator: ","), forKey: "notchPanels")
+        }
+        Prefs.store.set(true, forKey: "panels7")
         if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
         panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
@@ -56,7 +65,7 @@ import VantageCore
         notch.claude.finished = { [weak self] words, project, app in
             let said = words.count > 46 ? words.prefix(45) + "…" : Substring(words)
             guard app?.isActive != true else { return } // you're looking at it
-            self?.notch.say(said.isEmpty ? "Claude finished in \(project)" : "Claude finished. \(said)", app == nil ? nil : "Open") { app?.activate() }
+            self?.notch.say("Claude is finished", app == nil ? nil : "Open", note: said.isEmpty ? project : String(said), icon: "Claude") { app?.activate() }
         }
         addStatusItem()
         addEditMenu()
@@ -375,10 +384,10 @@ import VantageCore
         switch act {
         case .mic: notch.flipMic()
         case .clips: sheet.toggle("clips", .foot, keys: { [weak self] in self?.clips.key($0, close) ?? false }) { ClipsView(clips: clips, close: close) }
-        case .controls: sheet.toggle("controls", .corner) { ScrollView(showsIndicators: false) { ControlsView(mixer: mixer, mic: notch.mic, awake: awake, media: media, run: { [weak self] act in close(); self?.run(act) }) }.fixedSize(horizontal: true, vertical: false) }
+        case .controls: sheet.close(); noticeCenter.close(); controls.toggle()
         case .health: sheet.toggle("health", .whole) { HealthView(health: health, run: { [weak self] act in close(); self?.run(act) }) }
         case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
-        case .notices: sheet.close(); noticeCenter.toggle()
+        case .notices: sheet.close(); controls.close(); noticeCenter.toggle()
         case .day: sheet.toggle("day", .corner) { DayView(model: model).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34)) }
         case .left: snapper.press(.leftHalf)
         case .right: snapper.press(.rightHalf)

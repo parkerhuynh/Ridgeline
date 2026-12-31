@@ -348,42 +348,37 @@ private struct Preview: NSViewRepresentable {
     }
 }
 
-/// The open notch with the width, corners, color and panels you picked.
+/// The open notch with the corners, color and panels you picked.
 private struct NotchSketch: View {
     let scale: CGFloat
     @AppStorage("notch") private var on = true
-    @AppStorage("notchWidth") private var width = 680.0
     @AppStorage("notchCorner") private var corner = 28.0
     @AppStorage("notchColor") private var color = "#ffe3b8"
     @AppStorage("notchPanels") private var panels = ""
-    @AppStorage("notchCardA") private var a = ""
-    @AppStorage("notchCardB") private var b = ""
     var body: some View {
         if on {
-            let picked: [Notch.Panel] = chosen(panels), accent = Color(nsColor: NSColor(hex: color)), half = (picked.count + 1) / 2
-            VStack(spacing: 12 * scale) {
-                HStack(spacing: 10 * scale) {
-                    ForEach(picked.prefix(half), id: \.self) { Image(systemName: $0.icon).foregroundStyle($0 == picked.first ? accent : .white.opacity(0.6)) }
-                    Spacer()
-                    ForEach(picked.dropFirst(half), id: \.self) { Image(systemName: $0.icon).foregroundStyle(.white.opacity(0.6)) }
-                }
-                .font(.system(size: 14 * scale)).frame(height: 32 * scale)
-                HStack(spacing: 12 * scale) {
-                    ForEach([a, b].indices, id: \.self) { at in
-                        VStack(alignment: .leading, spacing: 9 * scale) {
-                            Text([a, b][at]).font(.system(size: 14 * scale, weight: .medium))
-                            Capsule().fill(accent).frame(width: 130 * scale, height: 5 * scale)
-                            Capsule().fill(.white.opacity(0.16)).frame(width: 90 * scale, height: 5 * scale)
-                        }
-                        .padding(14 * scale)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .background(RoundedRectangle(cornerRadius: 14 * scale).fill(.white.opacity(0.07)))
+            let picked: [Notch.Panel] = chosen(panels), accent = Color(nsColor: NSColor(hex: color))
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 28 * scale) {
+                    RoundedRectangle(cornerRadius: 12 * scale).fill(LinearGradient(colors: [Color(nsColor: NSColor(hex: "#16324a")), Color(nsColor: NSColor(hex: "#c4694a")), Color(nsColor: NSColor(hex: "#101c2c"))], startPoint: .top, endPoint: .bottom)).frame(width: 132 * scale, height: 132 * scale)
+                    VStack(alignment: .leading, spacing: 10 * scale) {
+                        Text("Low Tide").font(.system(size: 32 * scale, weight: .light))
+                        Text("Harbor Lights").font(.system(size: 15 * scale)).foregroundStyle(quiet)
+                        Capsule().fill(.white.opacity(0.2)).overlay(alignment: .leading) { Capsule().fill(accent).frame(width: 110 * scale) }.frame(height: 3 * scale).padding(.top, 12 * scale)
                     }
                 }
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    ForEach(Array((picked + [.settings]).enumerated()), id: \.element) { at, item in
+                        if at > 0 { Spacer(minLength: 0) }
+                        Image(systemName: item.icon).foregroundStyle(item == picked.first ? accent : quiet)
+                    }
+                }
+                .font(.system(size: 18 * scale, weight: .light))
             }
-            .padding(EdgeInsets(top: 0, leading: 22 * scale, bottom: 20 * scale, trailing: 22 * scale))
-            .frame(width: width * scale, height: 200 * scale)
-            .background(UnevenRoundedRectangle(bottomLeadingRadius: corner * scale, bottomTrailingRadius: corner * scale, style: .continuous).fill(.black))
+            .padding(EdgeInsets(top: 50 * scale, leading: 32 * scale, bottom: 28 * scale, trailing: 32 * scale))
+            .frame(width: 560 * scale, height: 266 * scale)
+            .background(UnevenRoundedRectangle(bottomLeadingRadius: min(corner, 28) * scale, bottomTrailingRadius: min(corner, 28) * scale, style: .continuous).fill(.black))
             .animation(.easeOut(duration: 0.15), value: corner)
         }
     }
@@ -899,6 +894,7 @@ private struct PanelsPage: View {
             Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
         }
         Card(title: "How they open") { Switch("Slide into place", "slidePanels", "Off, they only fade. Reduce Motion turns this off too.") }
+        Card(title: "Control panel") { Switch("See-through", "clearControls", "Off, it's the dark fade it had before.") }
         Card(title: "Tool wheel") {
             Switch("Hold Control and Option", "wheel", "Point at something and let go. Needs Accessibility permission.")
             if wheel {
@@ -1102,30 +1098,25 @@ private struct NotchPage: View {
                 let picked: [Notch.Panel] = chosen(panels)
                 ForEach(picked + Notch.Panel.picks.filter { !picked.contains($0) }, id: \.self) { panel in
                     let at = picked.firstIndex(of: panel)
-                    Line(name: panel.rawValue, note: about(panel)) {
-                        Button { move(picked, at!, -1) } label: { Image(systemName: "chevron.up") }.disabled(at == nil || at == 0).accessibilityLabel("Move \(panel.rawValue) earlier")
-                        Button { move(picked, at!, 1) } label: { Image(systemName: "chevron.down") }.disabled(at == nil || at == picked.count - 1).accessibilityLabel("Move \(panel.rawValue) later")
-                        Toggle(panel.rawValue, isOn: Binding { at != nil } set: { on in
+                    Line(name: panel.name, note: about(panel)) {
+                        Button { move(picked, at!, -1) } label: { Image(systemName: "chevron.up") }.disabled(at == nil || at == 0).accessibilityLabel("Move \(panel.name) earlier")
+                        Button { move(picked, at!, 1) } label: { Image(systemName: "chevron.down") }.disabled(at == nil || at == picked.count - 1).accessibilityLabel("Move \(panel.name) later")
+                        Toggle(panel.name, isOn: Binding { at != nil } set: { on in
                             let next = on ? picked + [panel] : picked.filter { $0 != panel }
                             if !next.isEmpty { panels = next.map(\.rawValue).joined(separator: ",") }
                         }).toggleStyle(.switch).labelsHidden()
                     }
                 }
             }
-            Card(title: "The Now panel") {
-                Choice("Left half", "notchCardA", Notch.Card.allCases.map(\.rawValue), menu: true)
-                Choice("Right half", "notchCardB", Notch.Card.allCases.map(\.rawValue), menu: true)
-                Switch("Lyrics", "notchLyrics", "One line at a time under the song. Ridgeline looks them up on lrclib.net by song and artist.")
-            }
             Card(title: "While it's closed") {
                 Choice("Left of the camera", "notchLeft", Notch.Side.allCases.map(\.rawValue), menu: true)
                 Choice("Right of the camera", "notchRight", Notch.Side.allCases.map(\.rawValue), menu: true)
                 Switch("Say when a new song starts", "notchSongs")
+                Switch("Lyrics", "notchLyrics", "One line at a time under the open song. Ridgeline looks them up on lrclib.net by song and artist.")
             }
             Card(title: "Look") {
                 Shade("Accent", "notchColor", ["#ffe3b8", "#9cc8ff", "#a9e8cf", "#f3b7b4"])
-                Amount("Width when open", "notchWidth", 560...900)
-                Amount("Roundness", "notchCorner", 8...40)
+                Amount("Roundness", "notchCorner", 8...28)
             }
             Card(title: "Dragging a file") { Switch("Offer AirDrop too", "dropSend", "Drop on the left half to keep or convert it, or the right half to send it.") }
             Leagues()
@@ -1149,7 +1140,9 @@ private struct NotchPage: View {
     }
     private func about(_ panel: Notch.Panel) -> String {
         switch panel {
-        case .now: "Two cards side by side, picked below"
+        case .now: "What's playing, with its cover, place and lyrics"
+        case .todo: "Podium's list. What you add or check here changes in Podium too"
+        case .claude: "How much of your plan is used"
         case .mirror: "Your camera, only while it's open"
         case .notes: "A scratchpad that saves as you type"
         case .apps: "Podium, Closet, Vantage and Claude"
