@@ -202,6 +202,7 @@ struct NotchView: View {
         case .now: MusicPanel(media: media, tint: tint)
         case .day: DayPanel(model: model, tint: tint)
         case .todo: TodoPanel(todos: todos, model: model, tint: tint)
+        case .due: DuePanel(due: .shared, tint: tint)
         case .timer: TimerPanel(notch: notch, tint: tint)
         case .notes: NotesPanel(tint: tint, add: todos.add)
         case .files: FilesPanel(notch: notch, tint: tint)

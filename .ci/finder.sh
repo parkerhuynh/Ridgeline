@@ -34,3 +34,12 @@ keys 'keystroke "3" using command down' 2; keys 'keystroke "trips"' 2; keys 'key
 keys 'keystroke "n" using {command down, shift down}' 2; keys 'keystroke "Swiss"'; keys 'key code 36' 2; [ -d "$f/Trips/Alps/Swiss" ] || echo "a folder in the last column WAS NOT made: $(find $f | tr '\n' ' ')" >> "$log"; shot finder-columns-new
 keys 'key code 126 using command down' 2; keys 'keystroke "bags"' 2; shot finder-columns-file
 keys 'key code 123' 2; keys 'keystroke "peak"' 2; shot finder-columns-picture; keys 'keystroke "1" using command down' 2; shot finder-tag-icons; stop columns
+# a photo: the editor, a turned and smaller copy, and one without its background
+animal=$(find "/Library/User Pictures" /System/Library -iname "*.heic" -path "*Animals*" 2>/dev/null | head -1); echo "photo: $animal" >> "$log"; rm -rf /tmp/photos; mkdir /tmp/photos; sips -s format jpeg -Z 1200 "$animal" --out /tmp/photos/Bird.jpg > /dev/null 2>> "$log"; [ -e /tmp/photos/Bird.jpg ] || cp Resources/mountain.jpg /tmp/photos/Bird.jpg
+menu() { /tmp/click right $((285 - w / 2)) $((133 - h)); sleep 1; [ -n "$2" ] && shot "$2"; keys "keystroke \"$1\""; keys 'key code 36' 4; }
+start --show files /tmp/photos; keys 'keystroke "2" using command down' 2; menu "edit photo" photo-menu; shot photo-editor; keys 'keystroke "r" using command down' 3
+/tmp/click drag 512 99 512 230; sleep 1; /tmp/click left $((362 - w / 2)) $((659 - h)); keys 'keystroke "a" using command down'; keys 'keystroke "600"' 2; shot photo-crop; keys 'keystroke "s" using command down' 5
+sips -g pixelWidth -g pixelHeight "/tmp/photos/Bird copy.jpg" 2>&1 | tr '\n' ' ' | grep -E "Width: 600 .*Height: 4[0-9][0-9]" >> "$log" || echo "an edited photo WAS NOT saved smaller: $(sips -g pixelWidth -g pixelHeight /tmp/photos/*.jpg | tr '\n' ' ')" >> "$log"
+used() { echo "$1: $(ps -axo pcpu,rss,comm | grep "Ridgeline$" | tr '\n' ' ')" >> "$log"; }; used "after the editor"
+menu "remove back"; sleep 12; sips -g hasAlpha "/tmp/photos/Bird copy.png" 2>&1 | grep "yes" >> "$log" || echo "a background WAS NOT removed: $(ls /tmp/photos | tr '\n' ' ')" >> "$log"; used "after a background"; keys 'keystroke "1" using command down' 2; shot photo-saved
+keys 'keystroke "z" using command down' 3; [ -e "/tmp/photos/Bird copy.png" ] && echo "undoing a background WAS NOT done" >> "$log"; sleep 15; used "a while later"; stop photo

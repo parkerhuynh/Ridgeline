@@ -9,6 +9,8 @@ enum Outside {
     static var wind = 0.0
     /// Cold enough to shiver.
     static var cold = false
+    /// Below the equator, where the seasons are the other way around.
+    static var south = false
     /// The color of the sun as it goes down, while it does.
     static var evening: NSColor?
     /// What's left of the battery, for the fire. 1 on a Mac without one.

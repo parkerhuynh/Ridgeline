@@ -11,6 +11,7 @@ import SwiftUI
         ("controls", "Control panel", Keys(kVK_ANSI_P, "P")), ("health", "Mac health", Keys(kVK_ANSI_H, "H")), ("board", "Edit widgets", Keys(kVK_ANSI_W, "W")),
         ("notices", "Notifications", Keys(kVK_ANSI_B, "B")), ("translate", "Translate", Keys(kVK_ANSI_L, "L")), ("capture", "Quick capture", Keys(kVK_ANSI_Q, "Q")),
         ("emoji", "Emoji and symbols", Keys(kVK_Space, controlKey | cmdKey, "Space")), ("park", "Park this window", Keys(kVK_ANSI_X, "X")), ("sticky", "Note for this app", Keys(kVK_ANSI_Z, "Z")),
+        ("captions", "Live captions", Keys(kVK_ANSI_O, "O")),
     ] + Snap.allCases.map { ($0.rawValue, $0.rawValue, $0.keys) }
 
     @Published private(set) var chosen: [String: Keys] = (Prefs.store.dictionary(forKey: "shortcuts") as? [String: String] ?? [:]).compactMapValues(Keys.init(text:))
@@ -79,7 +80,7 @@ import SwiftUI
     static func page(_ id: String) -> SettingsPage {
         switch id {
         case "notch": .notch
-        case "talk", "memo": .voice
+        case "talk", "memo", "captions": .voice
         case "mic", "sticky": .tools
         default: Snap(rawValue: id) != nil || id == "park" ? .windows : .panels
         }

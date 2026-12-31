@@ -21,6 +21,8 @@ final class Voice: ObservableObject {
     let dictation = Dictation()
     /// Writes in the notch's scratchpad.
     let memo = Dictation()
+    /// Hold a key to type by voice in any app.
+    let talk = Talk()
     @Published var notebook = Notebook() { didSet { save("voiceBook", notebook) } }
     @Published var voicePrint: VoicePrint? { didSet { save("voicePrint", voicePrint) } }
 
@@ -58,6 +60,9 @@ final class Voice: ObservableObject {
         assistant.voiceID.onLearned = { [weak self] in self?.voicePrint = $0; Prefs.store.set(true, forKey: "voiceOnly") }
         assistant.voiceID.onChange = { [weak self] in self?.assistant.earTaken = $0 }
         dictation.onChange = { [weak self] in self?.assistant.earTaken = $0 }
+        talk.ear.onChange = { [weak self] in self?.assistant.earTaken = $0; self?.talk.heard($0) }
+        talk.starts = { [weak self] in self?.assistant.dismiss() }
+        talk.say = { [weak self] in self?.trouble($0) }
         memo.onChange = { [weak self] on in
             self?.assistant.earTaken = on
             if on, self?.held == nil { DispatchQueue.main.async { self?.memo.stop() } } // let go while macOS was still asking about the microphone
@@ -68,13 +73,13 @@ final class Voice: ObservableObject {
             self?.fresh = false
         }
         memo.key = { if $0 == "enter" { Notes.add("\n") } else if $0 == "backspace" { Notes.takeBack() } }
-        for change in [assistant.objectWillChange, dictation.objectWillChange, memo.objectWillChange] {
+        for change in [assistant.objectWillChange, dictation.objectWillChange, memo.objectWillChange, talk.ear.objectWillChange, talk.objectWillChange] {
             change.sink { [weak self] _ in
                 self?.objectWillChange.send()
                 DispatchQueue.main.async { // once the new value is in
                     guard let self else { return }
                     self.changed()
-                    for one in [self.memo, self.dictation] { if let problem = one.problem { one.problem = nil; self.trouble(problem) } }
+                    for one in [self.memo, self.dictation, self.talk.ear] { if let problem = one.problem { one.problem = nil; self.trouble(problem) } }
                 }
             }.store(in: &watching)
         }
@@ -117,16 +122,19 @@ final class Voice: ObservableObject {
 
     // MARK: What the notch shows
 
-    var isActive: Bool { memo.on || dictation.on || assistant.state != .idle }
-    var isHearing: Bool { memo.on || dictation.on || assistant.state == .listening }
+    var isActive: Bool { memo.on || dictation.on || talk.ear.on || talk.tidying || assistant.state != .idle }
+    var isHearing: Bool { memo.on || dictation.on || talk.ear.on || assistant.state == .listening }
     var words: String {
         if memo.on { return memo.hearing.isEmpty ? "Talk, then let go. It goes in your notes." : memo.hearing }
+        if talk.ear.on { return talk.ear.hearing.isEmpty ? "Talk, then let go. It types where your cursor is." : talk.ear.hearing }
+        if talk.tidying { return "Typing it" }
         if dictation.on { return dictation.hearing.isEmpty ? "Typing what you say. Say “stop dictating” to finish." : dictation.hearing }
         return assistant.caption
     }
     func stop() {
         memo.finish()
         dictation.stop()
+        talk.cancel()
         assistant.dismiss()
     }
 }

@@ -28,5 +28,7 @@ P
 cp /System/Library/Fonts/Supplemental/Arial.ttf /tmp/Letters.ttf
 for one in "csv Scores.xlsx" "json Scores.xlsx" "pdf Book.epub" "txt Book.epub" "woff Letters.ttf"; do start --show convert ${one% *} "/tmp/${one#* }"; kill $pid; wait $pid 2>/dev/null; done
 { echo "sheet: $(tr '\n' '|' < /tmp/Scores.csv)"; tr -d '\n' < /tmp/Scores.json; echo; echo "book: $(tr '\n' ' ' < /tmp/Book.txt)"; ls -l /tmp/Book.pdf /tmp/Letters.*; } >> "$log" 2>&1
+# Live captions for the sound file run.sh made. Without Apple's speech model on the Mac, only the picture is missing words.
+start --show captions /tmp/files/voice.aiff; shot captions; stop captions
 for page in Sky Notch Tools Dock; do start --show settings --page "$page"; shot "settings-$page"; stop settings; done
 defaults delete $id notchLeft; defaults delete $id notchRight

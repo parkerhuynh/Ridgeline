@@ -10,7 +10,7 @@ import VantageCore
     private let model = Model(), media = Media(), away = Away(), lockClock = LockClock(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
     private let edge = Edge(), clips = Clips(), switcher = Switcher(), sheet = Sheet(), mixer = Mixer(), health = Health(), awake = Awake(), notices = Notices(), wheel = Wheel(), blocker = Blocker(), appLock = AppLock(), safeQuit = SafeQuit(), tidy = Tidy()
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
-    private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace()
+    private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace(), captions = Captions()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
     private lazy var noticeCenter = Corner(look: { .black }) { [notices, model] corner in AnyView(CenterView(center: corner, notices: notices, model: model)) }
     private lazy var controls = Corner(look: { Prefs.on("clearControls") ? .clear : .fade }) { [weak self] corner in
@@ -35,6 +35,8 @@ import VantageCore
             Prefs.store.set((had.split(separator: ",").map(String.init) + new).joined(separator: ","), forKey: "notchPanels")
         }
         Prefs.store.set(true, forKey: "panels7")
+        if Prefs.store.object(forKey: "notchPanels") != nil, !Prefs.on("panelsDue"), !Prefs.text("notchPanels").contains("Due") { Prefs.store.set(Prefs.text("notchPanels") + ",Due", forKey: "notchPanels") }
+        Prefs.store.set(true, forKey: "panelsDue")
         if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
         if Prefs.text("wheelActs").contains("App widgets") { Prefs.store.set(Prefs.text("wheelActs").replacingOccurrences(of: "App widgets", with: Act.board.rawValue), forKey: "wheelActs") } // what it was called before 0.7
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
@@ -86,12 +88,15 @@ import VantageCore
         }
         addStatusItem()
         addEditMenu()
+        Due.shared.say = { [weak self] in self?.notch.say($0, "Show", note: $1, icon: "calendar.badge.exclamationmark", $2) }
+        Due.shared.open = { [weak self] in self?.notch.show(.due) }
+        Due.shared.connect = { [weak self] in Due.connecting = true; self?.showSettings(.notch) }
         levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
         dayBar = DayBar { [weak self] in self?.run(.notices) } switches: { [weak self] in self?.run(.controls) }
         BarIcons.hold = { [weak self] in self?.notch.held = $0 }
         news = News(model: model)
         news.say = { [weak self] in self?.notch.say($0, $1, $2) }
-        notices.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        notices.say = { [weak self] in self?.notch.say($0, $1, $2); self?.walls.forEach { $0.stage.hear() } }
         notices.reply = { [weak self] text in
             self?.notch.ask("Reply to \(text.who)", "Send") { line in
                 let sent = await Library.reply(line, to: text.guid)
@@ -105,12 +110,14 @@ import VantageCore
         }
         sheet.opening = { [weak self] in self?.notch.close() }
         notch.opened = { [weak self] in self?.sheet.close() }
+        notch.phone.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notch.updates.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notch.updates.install = { [weak self] in self?.installer.install($0) }
         notch.updates.open = { [weak self] in self?.notch.show(.updates) }
         drowse.say = { [weak self] in self?.notch.say($0, $1, $2) }
         emoji.say = { [weak self] in self?.notch.say($0) }
         clips.say = { [weak self] in self?.notch.say($0) }
+        captions.say = { [weak self] in self?.notch.say($0) }
         blocker.say = { [weak self] in self?.notch.say($0) }
         safeQuit.say = { [weak self] in self?.notch.say($0) }
         wheel.run = { [weak self] in self?.run($0) }
@@ -184,7 +191,10 @@ import VantageCore
                 try? await Task.sleep(for: .seconds(3))
                 NSLog("menu bar after moving the first to the end: \(bar.icons.map(\.name)) \(bar.said)")
             }
+            case "talk": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.voice.talk.land(CommandLine.arguments[at + 2]) } // for the build's own check
+            case "gmail": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Due.shared.connect() } // and this
             case "clean": cleanKeys()
+            case "captions": captions.demo(URL(fileURLWithPath: CommandLine.arguments[at + 2]))
             case "hold": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.keyList.demo() }
             case "pull": for step in 1...40 { DispatchQueue.main.asyncAfter(deadline: .now() + 6 + Double(step) / 20) { self.notch.pull(Double(step) * 3.2) } }; DispatchQueue.main.asyncAfter(deadline: .now() + 11) { self.notch.letGo() }
             case "arrive": DispatchQueue.main.asyncAfter(deadline: .now() + 8.2) { self.walls.forEach { $0.stage.arrive() } }
@@ -195,7 +205,9 @@ import VantageCore
             case "drop": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.drag(.air) }
             case "side": side.held = true; DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.side.show() }
             case "walk": Walk.shared.demo(.accessibility)
-            case "zoom": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
+            case "zoom":
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
+                if let who = CommandLine.arguments.firstIndex(of: "--visitor") { DispatchQueue.main.asyncAfter(deadline: .now() + 11) { self.walls.first?.stage.drop(by: CommandLine.arguments[who + 1]) } }
             case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
             case "charge": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.charge(47) } // these are for the build's own check
             case "low": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.low(9) }
@@ -218,6 +230,7 @@ import VantageCore
         drowse.wakeAll()
         switcher.giveBack()
         mixer.stop()
+        captions.stop()
         Night.set(0)
         if notch.mic.muted { notch.mic.set(false) }
         AppleDock.restore(forget: false)
@@ -232,6 +245,7 @@ import VantageCore
         let now = Date()
         if Front.look() { apply() }
         if now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) < 1 { notch.makeRoom() }
+        captions.match() // a full-screen video is what they're for
         if Front.quiet { return notch.tick() } // only the timer you started carries on
         model.readPodium()
         if now.timeIntervalSince(slowRead) > 1800 {
@@ -248,11 +262,13 @@ import VantageCore
         if Prefs.on("away"), !away.isShown, lockClock.stages.isEmpty, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
         longJobs.tick()
         notch.tick()
+        notch.phone.match()
         drowse.tick()
         lastWindow.tick()
         Files.match()
         notices.tick()
         news.tick()
+        Due.shared.tick()
         notch.loading(news.load)
         blocker.match(focusing: model.podium?.focusStart != nil)
         appLock.tick()
@@ -315,6 +331,7 @@ import VantageCore
     /// Brings what's drawn on the mountain up to date with the wind, the sun and the battery.
     private func lookOutside() {
         Outside.wind = CommandLine.arguments.firstIndex(of: "--wind").flatMap { Double(CommandLine.arguments[$0 + 1]) } ?? (Prefs.on("wind") ? gust(model.weather?.wind ?? 0) : 0)
+        Outside.south = (model.here?.lat ?? 40) < 0
         Outside.cold = CommandLine.arguments.contains("--cold") || (model.peek?.now ?? 60) < 28
         Outside.evening = light.map(Outside.color)
         for wall in walls { wall.stage.turn(Date(), light: light) }
@@ -450,7 +467,9 @@ import VantageCore
         case .scores: notch.show(.scores)
         case .wifi: notch.show(.wifi)
         case .phone: notch.show(.phone)
+        case .due: notch.show(.due)
         case .talk: voice.assistant.wake()
+        case .captions: captions.toggle()
         case .lock: showAway()
         case .settings: openSettings()
         case .browse: Files.open()
@@ -537,6 +556,8 @@ import VantageCore
         keys.match(13, "emoji", Prefs.on("emojiKey")) { [weak self] in self?.run(.emoji) }
         keys.match(14, "park", Prefs.on("park") && Prefs.on("parkKey")) { [weak self] in self?.run(.park) }
         keys.match(15, "sticky", Prefs.on("stickies") && Prefs.on("stickyKey")) { [weak self] in self?.run(.sticky) }
+        keys.match(20, "captions", Prefs.on("captionKey")) { [weak self] in self?.run(.captions) }
+        captions.match()
         dimmer.match()
         keyList.match()
         stickies.match()
@@ -556,6 +577,7 @@ import VantageCore
         let middle = Calendar.current.startOfDay(for: Date())
         Night.match(sunrise: model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), sunset: model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600))
         voice.match(quietly: testing || Front.quiet)
+        voice.talk.match()
         let (desktop, line, hours, today) = paint()
         campsite.match(walls.first, on: desktop.wall == .mountain && line?.climber == true)
         if away.isShown || !lockClock.stages.isEmpty {
@@ -762,7 +784,9 @@ import VantageCore
 
     @objc private func openStartup() { run(.startup) }
     @objc private func openRemover() { run(.remover) }
+    @objc private func showPhone() { settings?.close(); Prefs.store.set(true, forKey: "phoneSync"); Prefs.store.set(false, forKey: "phoneSeen"); notch.phone.match(); notch.show(.phone) }
     @objc private func editWidgets() { settings?.close(); notch.close(); home.edit(nil) }
+    @objc private func forgetPhones() { notch.phone.forget(); notch.say("Connected phones are forgotten") }
     @objc private func arrangeBar() { tidy.arrange(true) }
     @objc private func arrangedBar() { tidy.arrange(false) }
     @objc private func flip(_ item: NSMenuItem) {

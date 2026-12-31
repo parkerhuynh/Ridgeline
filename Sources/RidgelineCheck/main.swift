@@ -205,6 +205,36 @@ let press = Keys(18, Keys.control | Keys.shift, "1,")
 check(Keys(text: press.text) == press && press.shown == "⌃⇧1," && press.words == "Control Shift 1," && Keys(text: "1,2") == nil && Keys(text: "a,1,B") == nil, "keeping a shortcut")
 check(Keys(45, "N").works && !Keys(45, Keys.shift, "N").works && Keys(96, 0, "F5").works && !Keys(3, 0, "F").works, "what can be a shortcut")
 
+// voice typing
+check(tidied("um so I I think, uh, the the plan is very very good . new\n line") == "So I think the plan is very very good. new\nLine", "tidied: \(tidied("um so I I think, uh, the the plan is very very good . new\n line"))")
+check(tidied("call five five five") == "Call five five five" && tidied(" um. ") == "" && tidied("the umbrella is a hummer") == "The umbrella is a hummer", "words that only look like ums stay")
+check(isFaithful("Let's meet Wednesday at three.", to: "let's meet Tuesday no wait Wednesday at three") && !isFaithful("Paris is the capital of France.", to: "what is the capital of France") && !isFaithful("I do want it", to: "I do not want it") && !isFaithful("", to: "hi"), "a cleaned-up version says the same")
+// due dates; the email was sent on Tuesday 29 December 2026, however long ago that is now
+func due(_ subject: String, _ body: String) -> [(title: String, date: Date, timed: Bool)] { deadlines(subject: subject, body: body, sent: at(29, 10), calendar: calendar) }
+func jan(_ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date { calendar.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour, minute: minute))! }
+let essay = due("Re: History essay", "Hi all,\nThe essay is due January 8 at 11:59 PM.\nThanks\nOn Mon, someone wrote:\nThe old one was due January 4.")
+check(essay.count == 1 && essay[0].title == "History essay" && essay[0].timed && essay[0].date == jan(8, 23, 59), "an essay: \(essay)")
+let friday = due("Lab", "Please turn it in by Friday."), tomorrow = due("RSVP by tomorrow", "")
+check(friday.count == 1 && friday[0].date == jan(1) && !friday[0].timed, "Friday counts from when it was sent: \(friday)")
+check(tomorrow.count == 1 && tomorrow[0].date == at(30, 0), "tomorrow counts from when it was sent: \(tomorrow)")
+let two = due("This week", "Lab report 3 is due January 6\nReading log due January 7")
+check(two.map(\.title) == ["Lab report 3", "Reading log"] && two.map(\.date) == [jan(6), jan(7)], "two in one email: \(two)")
+let ways = [("Due Friday, January 8, 2027", jan(8), false), ("Submit by 5 PM on 1/8", jan(8, 17), true), ("due 8 January at noon", jan(8, 12), true), ("Due 2027-01-08 by midnight", jan(8, 23, 59), true), ("due at 4:30 p.m.", at(29, 16, 30), true), ("Due Jan. 8th (Friday)", jan(8), false), ("Due tonight at 11:59pm", at(29, 23, 59), true), ("Due Tuesday", at(29, 0), false)]
+for (words, date, timed) in ways { check(due(words, "").first.map { $0.date == date && $0.timed == timed } == true && due(words, "").count == 1, "reading \"\(words)\": \(due(words, ""))") }
+check(due("Closed", "The office is closed on January 6 due to snow. See you January 7.").isEmpty && due("Hi", "Lunch on January 6?").isEmpty && due("Old", "It was due December 1.").isEmpty, "not deadlines")
+check(isDue("Chem HW 4") && isDue("Final exam") && isDue("Taxes due") && !isDue("Debate practice") && !isDue("Closed due to snow"), "calendar titles")
+let thing = DueItem(id: "a", title: "Essay due", date: jan(8, 16), timed: true, from: "School", link: nil), day = DueItem(id: "b", title: "Essay", date: jan(8), timed: false, from: "Teacher", link: nil)
+check(nudge(thing, now: jan(7, 16), calendar: calendar) == nil && nudge(thing, now: jan(7, 17), calendar: calendar) == .before && nudge(thing, now: jan(8, 15), calendar: calendar) == .last && nudge(thing, now: jan(8, 16), calendar: calendar) == nil, "reminders with a time")
+check(nudge(day, now: jan(8, 7), calendar: calendar) == .before && nudge(day, now: jan(8, 8), calendar: calendar) == .last && nudge(day, now: jan(9), calendar: calendar) == nil, "reminders without one")
+check(merged([thing], [day, DueItem(id: "c", title: "Lab", date: jan(2), timed: false, from: "", link: nil)], calendar: calendar).map(\.id) == ["c", "a"], "the same thing shows once")
+// email
+let post = Data("Subject: =?UTF-8?Q?Caf=C3=A9_?=\r\n =?utf-8?b?ZXNzYXk=?=\r\nFrom: \"Ms. Lee\" <lee@x.com>\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: multipart/alternative; boundary=b2\r\n\r\n--b2\r\nContent-Type: text/html\r\n\r\n<p>no</p>\r\n--b2\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nIt is due Jan=\r\nuary 8 =E2=80=93 ok\r\n--b2--\r\n--b1--\r\n".utf8)
+let read = letter(post)
+check(read.subject == "Café essay" && read.from == "Ms. Lee" && read.words.trimmingCharacters(in: .newlines) == "It is due January 8 – ok", "an email: \(read)")
+check(letter(Data("Subject: x\r\nContent-Type: text/html\r\n\r\n<style>p{}</style><p>Due&nbsp;Friday</p><p>Bye &amp; thanks</p>".utf8)).words.contains("Due Friday\n"), "an email in HTML")
+let reply = Data("* 1 FETCH (UID 7 BODY[] {8}\r\na\r\nr2 OK FLAGS ())\r\nr2 OK done\r\n".utf8)
+let answered = mailAnswer(reply, tag: "r2")
+check(answered?.lines.count == 1 && answered?.lines[0].blocks == [Data("a\r\nr2 OK".utf8)] && answered?.end == "OK done" && mailAnswer(reply.dropLast(3), tag: "r2") == nil && mailAnswer(reply.prefix(30), tag: "r2") == nil, "a mail server's answer")
 let house = FileManager.default.temporaryDirectory.appendingPathComponent("ridgeline-\(UUID().uuidString)")
 for folder in ["MEGA", "Elsewhere/Dropbox", "Library/CloudStorage/GoogleDrive-a@b.co", "Library/CloudStorage/GoogleDrive-c@d.co", "Library/CloudStorage/Box-Box", ".dropbox"] { try FileManager.default.createDirectory(at: house.appendingPathComponent(folder), withIntermediateDirectories: true) }
 try Data(#"{"personal":{"path":"\#(house.path)/Elsewhere/Dropbox","host":1},"business":{"path":"/nowhere"}}"#.utf8).write(to: house.appendingPathComponent(".dropbox/info.json"))
@@ -230,5 +260,35 @@ check(zone("tokyo")?.identifier == "Asia/Tokyo" && zone(" New York ")?.identifie
 check(daysUntil(at(30, 1), from: at(29, 23), calendar: calendar) == 1 && daysUntil(at(29, 1), from: at(29, 23), calendar: calendar) == 0 && daysUntil(at(27, 1), from: at(29, 1), calendar: calendar) == -2, "days until")
 check(Checked.read("x milk\n\n eggs \nxylophone").map(\.done) == [true, false, false] && Checked.write(Checked.read("x milk\neggs")) == "x milk\neggs", "a checklist")
 check(siteAddress(" nytimes.com/games ")?.absoluteString == "https://nytimes.com/games" && siteAddress("http://a.com")?.scheme == "https" && siteAddress("file:///etc/passwd") == nil && siteAddress("hello there") == nil && siteAddress("https://") == nil, "website addresses")
+
+func year(_ month: Int, south: Bool = false) -> Year { Year(calendar.date(from: DateComponents(year: 2026, month: month, day: 15))!, south: south, calendar: calendar) }
+check([12, 1, 2, 3, 6, 9, 11].map { year($0) } == [.winter, .winter, .winter, .spring, .summer, .autumn, .autumn] && year(12, south: true) == .summer && year(4, south: true) == .autumn, "the season at camp")
+
+let ten: (String) -> Bool = { $0.count <= 10 }
+var caption = CaptionLines()
+caption.live = "one two three"
+check(caption.last(2, fits: ten).map(\.words) == ["one two", "three"], "captions break at spaces")
+caption.settle("one two three.", fits: ten)
+let before = caption.last(3, fits: ten)
+caption.live = "Four five"
+let after = caption.last(3, fits: ten)
+check(after.map { $0.words.trimmingCharacters(in: .whitespaces) } == ["one two", "three.", "Four five"] && before.map(\.id) == Array(after.map(\.id).prefix(2)), "full caption lines stay put: \(after)")
+caption.settle(" 今日はとても良い天気ですね", fits: ten)
+check(caption.last(9, fits: ten).map(\.words).joined() == "one twothree. 今日はとても良い天気ですね" && caption.last(9, fits: ten).allSatisfy { ten($0.words) } && CaptionLines().last(2, fits: ten).isEmpty, "captions without spaces: \(caption.last(9, fits: ten))")
+
+let frame = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
+check(cropped(frame, (0, 0), by: CGSize(width: 9, height: -9)) == CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5), "moving a crop stays in the picture")
+let squeezed = cropped(frame, (-1, 1), by: CGSize(width: 9, height: 9))
+check(abs(squeezed.width - 0.02) < 1e-9 && abs(squeezed.maxX - 0.7) < 1e-9 && squeezed.maxY == 1 && squeezed.minY == 0.2, "a crop never closes up")
+check(grip(CGRect(x: 0, y: 0, width: 100, height: 100), at: CGPoint(x: 97, y: 50), within: 18) == (1, 0) && dots(CGRect(x: 0.999, y: 0, width: 0.001, height: 1), wide: 10, high: 3) == CGRect(x: 9, y: 0, width: 1, height: 3), "taking hold of an edge")
+
+// what the page on your phone sends
+let sent = Data("POST /drop?x=0.25&y=7 HTTP/1.1\r\nHost: mac.local\r\nX-Key: abc\r\nContent-Length: 5\r\n\r\nhello".utf8)
+if case .ready(let one, let start) = PhoneRequest.read(sent) {
+    check(one.method == "POST" && one.path == "/drop" && one.place == CGPoint(x: 0.25, y: 1) && one.headers["x-key"] == "abc" && one.length == 5 && String(decoding: sent.dropFirst(start), as: UTF8.self) == "hello", "a request from the phone")
+} else { check(false, "reading a request from the phone") }
+check(PhoneRequest.read(sent.prefix(40)) == .more && PhoneRequest.read(Data(repeating: 65, count: 20_000)) == .bad && PhoneRequest.read(Data("POST / HTTP/1.1\r\nContent-Length: -4\r\n\r\n".utf8)) == .bad, "requests that aren't whole, or aren't requests")
+check(phoneName("IMG%201.jpg") == "IMG 1.jpg" && phoneName("..%2F..%2F.zshrc") == "-..-.zshrc" && phoneName(".hidden") == "hidden" && phoneName(nil) == "From phone" && phoneName(String(repeating: "a", count: 400) + ".png").hasSuffix("a.png"), "names from the phone stay in their folder")
+check(phoneLink(" https://example.com/a \n") != nil && phoneLink("file:///etc/passwd") == nil && phoneLink("see https://example.com") == nil && phoneLink("https://") == nil, "only web links are links")
 
 print("All checks passed")

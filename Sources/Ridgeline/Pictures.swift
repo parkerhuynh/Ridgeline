@@ -20,16 +20,19 @@ enum Pictures {
     }
     /// What was only needed to make the pictures goes back to macOS, which otherwise leaves it with Ridgeline for good.
     static func tidySoon() {
-        tidy?.cancel()
-        let next = DispatchWorkItem { malloc_zone_pressure_relief(nil, 0) }
-        tidy = next
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: next)
+        guard !tidying else { return } // never put off, or a new picture every few seconds would mean it never happens
+        tidying = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { tidying = false; malloc_zone_pressure_relief(nil, 0) }
     }
-    private static var tidy: DispatchWorkItem?
+    private static var tidying = false
+    private static func surface(_ width: Int, _ height: Int) -> IOSurface? {
+        let art = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA])
+        art?.setAttachment(CGColorSpace.sRGB, forKey: kIOSurfaceColorSpace as String)
+        return art
+    }
     private static func draw(_ key: String, _ make: () -> CGImage?) -> IOSurface? {
-        guard let picture = make(), let art = IOSurface(properties: [.width: picture.width, .height: picture.height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]) else { return nil }
+        guard let picture = make(), let art = surface(picture.width, picture.height) else { return nil }
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
-        art.setAttachment(CGColorSpace.sRGB, forKey: kIOSurfaceColorSpace as String)
         art.lock(options: [], seed: nil)
         defer { art.unlock(options: [], seed: nil) }
         guard let context = CGContext(data: art.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: art.bytesPerRow, space: space,
@@ -96,7 +99,7 @@ enum Pictures {
             "inputRVector": CIVector(x: 2.05 * color.redComponent, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 2.05 * pow(color.greenComponent, 2), z: 0, w: 0),
             "inputBVector": CIVector(x: 0, y: 0, z: 2.05 * pow(color.blueComponent, 2), w: 0),
         ])
-        return CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent)
+        return mixer.createCGImage(bright, from: bright.extent)
     }
 
     private static var clouds: [String: CGImage] = [:]
@@ -107,15 +110,45 @@ enum Pictures {
     /// The clouds a panel came out of, once it has.
     static func forgetClouds() { clouds = [:] }
 
+    private static let mixer = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false]) // one for all: each keeps its own memory
+
     /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky. `scale` makes a sheet smaller when the screen can't show all of it.
-    static func sprite(_ name: String, _ sky: Sky, scale: Double = 1) -> CGImage? {
+    static func sprite(_ name: String, _ sky: Sky, scale: Double = 1, dim: Double = 1, change: ((String, CIImage) -> CIImage)? = nil) -> CGImage? {
         guard let picture = load(name + ".webp") else { return nil }
-        let (gain, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
-        let bright = CIImage(cgImage: picture).applyingFilter("CIColorMatrix", parameters: [
+        return mixer.createCGImage(lit(name, picture, sky, scale, dim, change), from: CGRect(x: 0, y: 0, width: (Double(picture.width) * scale).rounded(), height: (Double(picture.height) * scale).rounded())) ?? picture
+    }
+    private static func lit(_ name: String, _ picture: CGImage, _ sky: Sky, _ scale: Double, _ dim: Double, _ change: ((String, CIImage) -> CIImage)?) -> CIImage {
+        let (full, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
+        let plain = CIImage(cgImage: picture), gain = full * dim
+        let bright = (change?(name, plain) ?? plain).applyingFilter("CIColorMatrix", parameters: [
             "inputRVector": CIVector(x: gain * r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: gain * b, w: 0),
         ])
-        let sized = scale < 1 ? bright.transformed(by: CGAffineTransform(scaleX: scale, y: scale), highQualityDownsample: true) : bright
-        return CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(sized, from: CGRect(x: 0, y: 0, width: (Double(picture.width) * scale).rounded(), height: (Double(picture.height) * scale).rounded())) ?? picture
+        return scale < 1 ? bright.transformed(by: CGAffineTransform(scaleX: scale, y: scale), highQualityDownsample: true) : bright
+    }
+
+    /// The climber in what they're wearing today.
+    static func climber(_ name: String, _ sky: Sky, _ outfit: Wear, scale: Double = 1) -> CGImage? {
+        sprite(name, sky, scale: scale, change: outfit == Wear() ? nil : { outfit.dress($0, $1) { load($0 + ".webp") } })
+    }
+
+    /// The same, straight into memory the screen draws from: these are up to 100 MB each, so there's no copy in between. Works on any thread; `art` is told about it on the main one.
+    static func sheet(_ name: String, _ sky: Sky, _ outfit: Wear) -> IOSurface? {
+        defer { malloc_zone_pressure_relief(nil, 0) } // what opening them took, up to 400 MB, goes back right away
+        return autoreleasepool {
+            defer { mixer.clearCaches() }
+            guard let picture = load(name + ".webp"), let art = surface(picture.width, picture.height) else { return nil }
+            let change = outfit == Wear() ? nil : { (name: String, plain: CIImage) in outfit.dress(name, plain) { load($0 + ".webp") } }
+            mixer.render(lit(name, picture, sky, 1, 1, change), to: art, bounds: CGRect(x: 0, y: 0, width: picture.width, height: picture.height), colorSpace: nil)
+            return art
+        }
+    }
+    static func sheet(_ key: String, _ make: () -> IOSurface?) -> IOSurface? {
+        if let art = shown[key]?.art { return art }
+        shown = shown.filter { $0.value.art != nil }
+        tidySoon()
+        let art = make()
+        shown[key] = Held(art: art)
+        return art
     }
 
     private static func pixels(_ name: String) -> [UInt8]? {

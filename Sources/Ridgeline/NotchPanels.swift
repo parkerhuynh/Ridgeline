@@ -145,19 +145,22 @@ struct TranslatePanel: View {
     }
 }
 
-// MARK: To your phone
+// MARK: To and from your phone
 
-/// What you're looking at, sent to your phone by AirDrop.
+/// What you're looking at, sent to your phone by AirDrop. Beside it, the code for sending things back.
 struct PhonePanel: View {
     @ObservedObject var notch: Notch
     let tint: Color
     @State private var page: URL?
     var body: some View {
-        VStack(spacing: 0) {
-            row("safari", "This page", page?.absoluteString ?? "Open one in Safari, Chrome, Arc, Brave or Edge", page.map { [$0] })
-            row("list.clipboard", "What you copied", copied.words, copied.items)
-            row("pencil", "This note", Notes.current.isEmpty ? "Your scratchpad is empty" : Notes.current.replacingOccurrences(of: "\n", with: " "), Notes.current.isEmpty ? nil : saved("Note.txt", Data(Notes.current.utf8)).map { [$0] })
-            row("tent", "Files in the notch", notch.files.isEmpty ? "Drop some on the notch first" : notch.files.map(\.lastPathComponent).joined(separator: ", "), notch.files.isEmpty ? nil : notch.files)
+        HStack(spacing: 20) {
+            VStack(spacing: 0) {
+                row("safari", "This page", page?.absoluteString ?? "Open a page first", page.map { [$0] })
+                row("list.clipboard", "What you copied", copied.words, copied.items)
+                row("pencil", "This note", Notes.current.isEmpty ? "Your scratchpad is empty" : Notes.current.replacingOccurrences(of: "\n", with: " "), Notes.current.isEmpty ? nil : saved("Note.txt", Data(Notes.current.utf8)).map { [$0] })
+                row("tent", "Files in the notch", notch.files.isEmpty ? "Drop some on the notch first" : notch.files.map(\.lastPathComponent).joined(separator: ", "), notch.files.isEmpty ? nil : notch.files)
+            }
+            PhoneCode(phone: notch.phone, tint: tint)
         }
         .task { page = await Blocker.page() }
     }

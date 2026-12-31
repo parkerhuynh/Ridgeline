@@ -18,10 +18,12 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Sky:** dawn, day, dusk and night follow the real sunrise and sunset. Snow falls when it's snowing where you are. Rain and storms roll in when it's raining. The moon has tonight's real phase. Aurora shows on the lock screen at night, or every night.
 - **The mountain:** the Southern Alps, Fuji, the Matterhorn or Half Dome. Now and then an eagle glides past or a goat crosses the ridge.
 - **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. The climber sits on rocks along the way, and dresses and leans for the weather outside. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
+- **Camp:** click the climber to see camp up close. A dog lives there (pick its breed, coat and name; click it to pet it, or click the snow to throw a stick). Snowballs, footprints, the season outside, a fox, an owl or a deer after dark, and a hammock, telescope, radio and string lights. In a storm everyone waits in the tent. Pick the climber's jacket, pack and hat, or let them follow the season.
 - **The real world outside:** tonight's real stars from where you are, with a constellation's name when you point at it. Sunset climbs to the summit and warms the panels. The snow, flag, flames and smoke blow with the real wind. The campfire is your battery, and the view flies up the mountain when you unlock.
 - **Your tasks:** a shooting star follows each one you finish in Podium.
 - **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and the mountain dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween.
 - **More in the notch:** updates for your other apps, translation, scores, a Wi-Fi doctor, sending things to your phone, answering messages, and one line before it rains. Drag a file up to keep, convert or AirDrop it.
+- **From your iPhone:** drag photos, files and links onto the Mac with a finger. Press **Show the Code** in Settings > Notch, or **Connect** in the notch's Phone panel, and scan it with your iPhone's camera. The page that opens shows a small Mac: drag what you picked onto it, and it moves on the real screen until you let go. No app and no account.
 - **Emoji and symbols:** Control Command Space, in place of Apple's.
 - **Folders at the edge:** rest the pointer at the middle of the left edge.
 - **Apps:** what opens with your Mac, smart sleep for ones you aren't using, and an uninstaller that finds what's left behind.
@@ -31,10 +33,13 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump.
 - **Voice:** say "Hey Vantage" or press Control-Option-A. It answers, opens things, controls the Mac and takes notes, and Vantage doesn't have to be open. Teach it your voice in Settings > Voice and it only answers you. Quit Vantage if you use this, or both will answer.
+- **Live captions:** Control-Option-O puts words on the screen for any video, class or call, worked out on this Mac and never kept. Point at them to pick the languages, translate, or listen to the room instead. Drag them anywhere.
+- **Voice typing:** hold Right Option in any app, talk and let go. The words land where your cursor is, without the ums. Say "new line" or "scratch that" along the way. Settings > Voice changes the key.
+- **Due dates:** a list in the notch of what's due in the next 30 days, from your calendar and, if you connect it, your Gmail. It reminds you the day before and on the day. Check one off and it's gone.
 - **Notch:** one thing at a time: what's playing, your day, Podium's to-dos, timer, notes, files, Claude's limits, a mirror and links to your apps, with a row of icons to move between them. Click it or press Control-Option-N. It is the black of the camera notch, grows out of it like a drop and closes when the pointer leaves. A to-do you check off or add there changes in Podium too. Every setting is behind its gear, and Settings > Notch picks what else is in it and where. The volume and brightness keys show a level inside it. It also says when headphones connect, something is about to start or a download is coming in.
 - **Lock screen clock:** your clock over Apple's when you lock the Mac, and full screen after five minutes away or from the menu, with widgets if you like. Font, weight, size, color, position and more are in Settings.
 - **Dock:** what's pinned in Apple's Dock plus what's running, in one row of see-through icons, or full color ones if you prefer. Drag an icon to move it. Rest the pointer on an app to see its windows, or right-click it to hide it, close its windows or quit it. Push the pointer to the bottom edge to bring the dock over your windows; it can also stay hidden until then. Downloads and Trash are at the end.
-- **Files:** Ridgeline's own file windows take the place of Finder's. Recents is at the top of the sidebar, then your favorites, then iCloud Drive, Dropbox and any other cloud folders on your Mac. Icons, a list you can sort with folders that open in place, or columns with a preview. Finder's own color tags: right-click a file, or drop it on a color in the sidebar. Tabs (Command T, or the +), search, Space for a quick look, the usual shortcuts, and undo. Right-click something in the Trash to put it back where it was. Network drives nearby, or any server's address, are under Connect to Server (Command K). Settings > Dock gives you Finder back.
+- **Files:** Ridgeline's own file windows take the place of Finder's. Recents is at the top of the sidebar, then your favorites, then iCloud Drive, Dropbox and any other cloud folders on your Mac. Icons, a list you can sort with folders that open in place, or columns with a preview. Finder's own color tags: right-click a file, or drop it on a color in the sidebar. Right-click a photo to crop, turn or resize it or remove its background, as a copy. Tabs (Command T, or the +), search, Space for a quick look, the usual shortcuts, and undo. Right-click something in the Trash to put it back where it was. Network drives nearby, or any server's address, are under Connect to Server (Command K). Settings > Dock gives you Finder back.
 - **Folders:** the ones on your desktop become lamps, lit while something from the last day is inside.
 - **Windows:** Rectangle's shortcuts for halves, corners, thirds and more, or drag a window to an edge. They're listed in Settings > Windows. While Rectangle is open, Ridgeline leaves windows to it. Command-Tab shows pictures of your windows.
 - **Parked windows:** hold a window at the right edge a moment and it waits there as a sliver until you click it. All of them come back when Ridgeline quits.
@@ -67,6 +72,7 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 | N | Notch |
 | A | Voice |
 | S (hold) | Voice memo, into the notch's notes |
+| Right Option alone (hold) | Voice typing, in any app |
 | V, then 1 to 5 | Clipboard shelf |
 | W | Edit the widgets on your desktop |
 | P | Control panel |
@@ -74,6 +80,7 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 | B | Notifications |
 | L | Translate what's selected |
 | Q | Quick capture, onto your calendar or into notes |
+| O | Live captions |
 | M | Mute the microphone |
 | X | Park the window you're in |
 | Z | The note for the app you're in |
@@ -82,6 +89,7 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 
 ## Limits
 
+- Sending from your iPhone needs both devices on the same Wi-Fi, and some school and hotel networks keep devices apart. What you send goes straight to your Mac, but it isn't encrypted on the way, so use it on Wi-Fi you trust. It stays off until you press Connect, and never listens on Wi-Fi without a password. An iPhone can't drag past its own screen, so the drag starts on that page, not in Photos.
 - On Apple's lock screen, Ridgeline covers the clock and picture. The password box and the icons at the top right stay Apple's. The full-screen clock you open from the menu doesn't lock the Mac.
 - Dropbox and other clouds need their own app on the Mac, and macOS asks once before Ridgeline can look in each. Color tags are the seven colors; a tag without one stays on its file but isn't shown. Recents, tags and searching inside folders come from Spotlight, so they only know what it does. Finder's own windows are swapped only when you open one from inside Finder, and that one can still show for a moment. Put Back knows only what Finder or Ridgeline wrote down when it went in the Trash.
 - Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So do **Close Windows** in the dock's menu and moving windows.
@@ -91,7 +99,9 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 
 - The file converter covers pictures, sound, video, PDFs and text documents. A Word file becomes a PDF with a close, not exact, layout, and a PDF becomes a Word file with its words but not its layout. PowerPoint, Keynote, Pages, Numbers and Excel files need Apple's free apps.
 - Clock, notifications, notes and messages: Apple's clock can only shrink, not go away. Reading notifications, Notes and Messages needs Full Disk Access.
+- Live captions need macOS 26, and you pick the spoken language yourself. Older Macs use Apple's dictation model, which leaves out some punctuation. Each language downloads once.
 - The stars are the ones bright enough to see by eye. Planets aren't drawn. Without your location, they're placed by your time zone.
+- Due dates go by words such as "due", "deadline" and "turn in" near a date, so an unusual email can be missed. Google doesn't offer app passwords on most school and work accounts.
 - "Say when a long job is done" goes by an app's own progress or by how long it worked hard, so it can miss some.
 - Closing distracting sites works in Safari and in Chrome and its relatives, not in Firefox.
 
@@ -104,9 +114,9 @@ Ridgeline takes you to each settings page when you install it, and again when so
 | Accessibility | Moving windows, the tool wheel, the volume and brightness bar, cleaning mode, Command-Tab |
 | Screen Recording | Pictures of windows |
 | Full Disk Access | Notifications, and finding notes and messages |
-| Microphone, Speech Recognition | Voice and memos |
+| Microphone, Speech Recognition | Voice, voice typing, memos, and captions of the room |
 | Camera | The mirror |
-| System Audio Recording | Sound for each app |
+| System Audio Recording | Sound for each app, and live captions |
 | Location | Weather and sunset where you are |
 | Bluetooth, Calendar, Desktop folder | Headphone batteries, events, lamp folders |
 | Finder (Automation) | Swapping Finder's windows for Ridgeline's |
@@ -124,6 +134,7 @@ Ridgeline looks for a new version when it opens and every half hour, downloads i
 Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. Podium's are too, except its to-do list when you check one off or add one in the notch. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. A bug report stays in Downloads until you send it; look at its picture first, because it shows your screen. Claude's questions and your answers pass through a folder on this Mac only. These go online:
 
 - your Mac's location to about a kilometer, or a city's, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
+- your Gmail address and app password, to Gmail only, if you connect it for due dates. The inbox is opened read-only, and what it finds stays on this Mac
 - the check for new versions, to GitHub
 - a song's name and artist, to [LRCLIB](https://lrclib.net), if lyrics are on
 - the websites you put on your desktop
