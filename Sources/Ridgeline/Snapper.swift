@@ -29,6 +29,19 @@ import SwiftUI
         return true
     }
 
+    /// Whether another app has this shortcut as well. Asking for it alone only works when nobody holds it, so Ridgeline lets go of its own for that moment.
+    static func isShared(_ id: UInt32, _ key: Int, _ modifiers: Int) -> Bool {
+        let held = refs.removeValue(forKey: id)
+        if let held { UnregisterEventHotKey(held) }
+        let name = EventHotKeyID(signature: 0x5249_4447, id: id)
+        var ref: EventHotKeyRef?
+        let answer = RegisterEventHotKey(UInt32(key), UInt32(modifiers), name, GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &ref)
+        if let ref { UnregisterEventHotKey(ref) }
+        ref = nil
+        if held != nil, RegisterEventHotKey(UInt32(key), UInt32(modifiers), name, GetApplicationEventTarget(), 0, &ref) == noErr { refs[id] = ref }
+        return answer == OSStatus(eventHotKeyExistsErr)
+    }
+
     static func clear(_ id: UInt32) {
         if let ref = refs.removeValue(forKey: id) { UnregisterEventHotKey(ref) }
         actions[id] = nil
@@ -37,31 +50,31 @@ import SwiftUI
 }
 
 extension Snap {
-    /// Rectangle's own shortcuts: the key, its extra modifier, and how to write it.
-    var shortcut: (key: Int, extra: Int, shown: String) {
+    /// Rectangle's own shortcuts, to begin with.
+    var keys: Keys {
         switch self {
-        case .leftHalf: (kVK_LeftArrow, 0, "⌃⌥←")
-        case .rightHalf: (kVK_RightArrow, 0, "⌃⌥→")
-        case .topHalf: (kVK_UpArrow, 0, "⌃⌥↑")
-        case .bottomHalf: (kVK_DownArrow, 0, "⌃⌥↓")
-        case .topLeft: (kVK_ANSI_U, 0, "⌃⌥U")
-        case .topRight: (kVK_ANSI_I, 0, "⌃⌥I")
-        case .bottomLeft: (kVK_ANSI_J, 0, "⌃⌥J")
-        case .bottomRight: (kVK_ANSI_K, 0, "⌃⌥K")
-        case .firstThird: (kVK_ANSI_D, 0, "⌃⌥D")
-        case .centerThird: (kVK_ANSI_F, 0, "⌃⌥F")
-        case .lastThird: (kVK_ANSI_G, 0, "⌃⌥G")
-        case .firstTwoThirds: (kVK_ANSI_E, 0, "⌃⌥E")
-        case .centerTwoThirds: (kVK_ANSI_R, 0, "⌃⌥R")
-        case .lastTwoThirds: (kVK_ANSI_T, 0, "⌃⌥T")
-        case .maximize: (kVK_Return, 0, "⌃⌥↩")
-        case .maximizeHeight: (kVK_UpArrow, shiftKey, "⌃⌥⇧↑")
-        case .center: (kVK_ANSI_C, 0, "⌃⌥C")
-        case .larger: (kVK_ANSI_Equal, 0, "⌃⌥=")
-        case .smaller: (kVK_ANSI_Minus, 0, "⌃⌥-")
-        case .restore: (kVK_Delete, 0, "⌃⌥⌫")
-        case .previousDisplay: (kVK_LeftArrow, cmdKey, "⌃⌥⌘←")
-        case .nextDisplay: (kVK_RightArrow, cmdKey, "⌃⌥⌘→")
+        case .leftHalf: Keys(kVK_LeftArrow, "←")
+        case .rightHalf: Keys(kVK_RightArrow, "→")
+        case .topHalf: Keys(kVK_UpArrow, "↑")
+        case .bottomHalf: Keys(kVK_DownArrow, "↓")
+        case .topLeft: Keys(kVK_ANSI_U, "U")
+        case .topRight: Keys(kVK_ANSI_I, "I")
+        case .bottomLeft: Keys(kVK_ANSI_J, "J")
+        case .bottomRight: Keys(kVK_ANSI_K, "K")
+        case .firstThird: Keys(kVK_ANSI_D, "D")
+        case .centerThird: Keys(kVK_ANSI_F, "F")
+        case .lastThird: Keys(kVK_ANSI_G, "G")
+        case .firstTwoThirds: Keys(kVK_ANSI_E, "E")
+        case .centerTwoThirds: Keys(kVK_ANSI_R, "R")
+        case .lastTwoThirds: Keys(kVK_ANSI_T, "T")
+        case .maximize: Keys(kVK_Return, "↩")
+        case .maximizeHeight: Keys(kVK_UpArrow, controlKey | optionKey | shiftKey, "↑")
+        case .center: Keys(kVK_ANSI_C, "C")
+        case .larger: Keys(kVK_ANSI_Equal, "=")
+        case .smaller: Keys(kVK_ANSI_Minus, "-")
+        case .restore: Keys(kVK_Delete, "⌫")
+        case .previousDisplay: Keys(kVK_LeftArrow, controlKey | optionKey | cmdKey, "←")
+        case .nextDisplay: Keys(kVK_RightArrow, controlKey | optionKey | cmdKey, "→")
         }
     }
 }
@@ -144,7 +157,7 @@ struct AppWindow: Hashable {
 @MainActor final class Snapper {
     private struct Past { var original: CGRect, placed: CGRect, last: Snap, step: Int }
     private var past: [AppWindow: Past] = [:]
-    private var keysOn = false, monitor: Any?
+    private var monitor: Any?
     private var atEdge = false // dragging without the permission, to say so at an edge
     private var held: (window: AppWindow, start: CGRect, moving: Bool)?, looked = false, target: (snap: Snap, screen: NSScreen)?
     private lazy var ghost = makeGhost()
@@ -170,15 +183,7 @@ struct AppWindow: Hashable {
             let name = rival.localizedName ?? "Another app"
             tell("\(name) is open, so it's moving your windows", "Quit It") { rival.terminate() }
         }
-        if keys != keysOn {
-            keysOn = keys
-            for (index, snap) in Snap.allCases.enumerated() {
-                let id = UInt32(100 + index), shortcut = snap.shortcut
-                if !keys { HotKeys.clear(id) } else if !HotKeys.set(id, shortcut.key, controlKey | optionKey | shortcut.extra, { [weak self] in self?.press(snap) }) {
-                    NSLog("macOS wouldn't give Ridgeline \(shortcut.shown)")
-                }
-            }
-        }
+        for (index, snap) in Snap.allCases.enumerated() { Shortcuts.shared.match(UInt32(100 + index), snap.rawValue, keys) { [weak self] in self?.press(snap) } }
         if drag, monitor == nil {
             // Watching the pointer needs no permission; looking at the window under it does.
             monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in self?.pointer(event.type) }

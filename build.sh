@@ -40,6 +40,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down. It passes their sound straight to your speakers and records nothing.</string>
 <key>NSLocationUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>Ridgeline shows what is on your network drives in its file windows.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Ridgeline finds network drives nearby when you connect to one.</string>
+<key>NSBonjourServices</key><array><string>_smb._tcp</string><string>_afpovertcp._tcp</string></array>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Ridgeline turns Bluetooth on and off when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Ridgeline puts today's events on the mountain ridge. Your calendar stays on this Mac.</string>

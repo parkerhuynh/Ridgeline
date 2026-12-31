@@ -166,6 +166,11 @@ let inFolder: Set = ["a.txt", "a 2.txt", "b copy.txt", "My.app", ".zshrc", "c"]
 check(freeName("new.txt", taken: inFolder.contains) == "new.txt" && freeName("a.txt", taken: inFolder.contains) == "a 3.txt" && freeName("b.txt", copy: true, taken: inFolder.contains) == "b copy 2.txt" && freeName("a.txt", copy: true, taken: inFolder.contains) == "a copy.txt" && freeName("My.app", folder: true, taken: inFolder.contains) == "My.app 2" && freeName(".zshrc", taken: inFolder.contains) == ".zshrc 2" && freeName("c", taken: inFolder.contains) == "c 2", "free names")
 func at(_ path: String) -> URL { URL(fileURLWithPath: path) }
 check(!fits(at("/a/b"), in: at("/a/b")) && !fits(at("/a/b"), in: at("/a/b/c")) && fits(at("/a/b"), in: at("/a/bc")) && fits(at("/a/b"), in: at("/a")), "a folder can't go inside itself")
+let kept = keysKept(in: ["KeyboardShortcuts_open": #"{"carbonModifiers":6144,"carbonKeyCode":35}"#, "leftHalf": ["keyCode": 123, "modifierFlags": 786_432], "name": "x", "n": 4])
+check(kept.count == 2 && kept.contains { $0.same(Keys(35, "P")) } && kept.contains { $0.same(Keys(123, "←")) }, "another app's shortcuts: \(kept)")
+let trashStore = (try? NSData(data: Data(base64Encoded: "7dlBSsNAGMXxN2nEgArxBtm4tegJQulGEBeKB7DqrlJpE3CZnWftLfzqPLFIBbfS/w9mXvLNhITMIoGRlCb904VU6bvVx9G9S82RssI5ipZiXAAA4N8b5ag23/uz+O6f8EqAvZPK6d10kn/yf58UrXUOOZPrhbPcmltvHbfOIWdyvXCWzspZOxtn6xxy+iFT8fXwzsrpO6fG2bLAAAAAAAAA2FubPYBDPajRpc7V6U3d1XzxOJsvZtq95f9j9ms3u+5X3TJGTnWvlZ61jH6slzga61brOOvjbP1Z3XX9ja8/iBFXWRgAAAAAAAAAAAAAAP7iAw==")!).decompressed(using: .zlib)) as Data? ?? Data() // a real one, packed
+check(trashedFrom(trashStore) == ["a 2.txt": "Users/me/Résumés/a.txt"] && trashedFrom(Data()).isEmpty && trashedFrom(trashStore.prefix(4500)).isEmpty, "where the Trash's things came from")
+check(serverAddress("nas/Music")?.absoluteString == "smb://nas/Music" && serverAddress("\\\\pc\\My Files")?.absoluteString == "smb://pc/My%20Files" && serverAddress("file:///etc") == nil && serverAddress(" ") == nil, "server addresses")
 let windows = finderWindows("S\tfile:///tmp/a%20b/c.txt\nW\tfile:///tmp/a%20b/\r\nW\tmissing value\n")
 check(windows.folders.map(\.path) == ["/tmp/a b"] && windows.picked.map(\.path) == ["/tmp/a b/c.txt"] && finderWindows("").folders.isEmpty, "Finder's windows: \(windows)")
 // the real sky: from Greenwich on 1 January 2000 at noon the sky's own clock reads 280.46 degrees
@@ -196,6 +201,9 @@ check(ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"ExitP
 let theirs: [String: Any] = ["model": "x", "hooks": ["Stop": [["hooks": [["type": "command", "command": "mine"]]]]]]
 let both = hooked(theirs, "Stop", "ours", on: true, timeout: 5), again = hooked(both, "Stop", "ours", on: true, timeout: 5)
 check(((both["hooks"] as? [String: Any])?["Stop"] as? [Any])?.count == 2 && NSDictionary(dictionary: both).isEqual(to: again) && NSDictionary(dictionary: hooked(both, "Stop", "ours", on: false, timeout: 5)).isEqual(to: theirs), "Claude Code's other hooks stay")
+let press = Keys(18, Keys.control | Keys.shift, "1,")
+check(Keys(text: press.text) == press && press.shown == "⌃⇧1," && press.words == "Control Shift 1," && Keys(text: "1,2") == nil && Keys(text: "a,1,B") == nil, "keeping a shortcut")
+check(Keys(45, "N").works && !Keys(45, Keys.shift, "N").works && Keys(96, 0, "F5").works && !Keys(3, 0, "F").works, "what can be a shortcut")
 
 // what the page on your phone sends
 let sent = Data("POST /drop?x=0.25&y=7 HTTP/1.1\r\nHost: mac.local\r\nX-Key: abc\r\nContent-Length: 5\r\n\r\nhello".utf8)

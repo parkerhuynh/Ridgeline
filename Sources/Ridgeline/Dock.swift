@@ -126,7 +126,7 @@ struct DockItem: Identifiable, Equatable {
 
     /// Touching the bottom edge brings the dock above your windows; leaving it sends it back to the desktop.
     private func pointerMoved() {
-        guard !raised, panel.isVisible, let screen = NSScreen.screens.first else { return }
+        guard !raised, !Front.quiet, panel.isVisible, let screen = NSScreen.screens.first else { return }
         let pointer = NSEvent.mouseLocation
         guard panel.frame.minX...panel.frame.maxX ~= pointer.x, screen.frame.minY - 1...screen.frame.minY + 2 ~= pointer.y else { return }
         panel.level = .popUpMenu
@@ -508,10 +508,12 @@ enum AppleDock {
     }
 
     /// `forget` is false when the app quits, so the Dock hides again next time.
-    static func restore(forget: Bool) {
-        guard let before = UserDefaults.standard.dictionary(forKey: saved) else { return }
-        apply(before.compactMapValues { $0 as? NSNumber })
+    @discardableResult static func restore(forget: Bool) -> Bool {
+        guard let before = UserDefaults.standard.dictionary(forKey: saved) else { return false }
+        let changed = before["keys"] as? [String] != [] // an empty list means it's already back
+        if changed { apply(before.compactMapValues { $0 as? NSNumber }) }
         if forget { UserDefaults.standard.removeObject(forKey: saved) } else { UserDefaults.standard.set(["keys": [String]()], forKey: saved) }
+        return changed
     }
 
     private static func apply(_ next: [String: NSNumber]) {

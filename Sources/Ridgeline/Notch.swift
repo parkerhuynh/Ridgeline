@@ -47,6 +47,19 @@ import SwiftUI
     func loading(_ next: News.Load?) { if next != load { load = next; changes += 1; fit() } }
     @Published private(set) var converting = false
     @Published var page = SettingsPage.sky
+    /// How much of the top it may take. An app's menus and icons go first, and in full screen there's nothing beside the camera.
+    enum Room { case all, camera, none }
+    var room = Room.all { didSet { if room != oldValue { withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { changes += 1 }; fit() } } }
+    /// Looks at what's beside it, which may have moved.
+    func makeRoom() {
+        guard Prefs.on("notch"), let screen = Self.screen else { return }
+        let real = screen.safeAreaInsets.top > 0
+        if Front.fills { return room = real ? .camera : .none }
+        let taken = Front.bar(on: screen), middle = screen.frame.width / 2
+        func hits(_ half: CGFloat) -> Bool { taken.contains { $0.upperBound > middle - half + 1 && $0.lowerBound < middle + half - 1 } }
+        room = !real && hits(cutout.width / 2) ? .none : hits(cutout.width / 2 + (load == nil ? wings : 115)) ? .camera : .all
+    }
+    var opened: () -> Void = {}
     var settings: () -> AnyView = { AnyView(EmptyView()) }
     let model: Model, media: Media, voice: Voice, mic = Mic(), todos = Todos(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor(), phone = PhoneLink()
     @Published var hovering = false { didSet { if hovering != oldValue { fit() } } }
@@ -108,8 +121,11 @@ import SwiftUI
         if voice.isActive { return CGSize(width: voice.words.count > 60 ? 460 : max(cutout.width + 130, 370), height: cutout.height + (voice.words.count > 150 ? 104 : voice.words.count > 110 ? 80 : 60)) }
         if notice != nil { return CGSize(width: max(cutout.width + 130, 370), height: cutout.height + 60) }
         if ear != nil { return CGSize(width: cutout.width + 230, height: cutout.height) }
-        let long = sides.map(\.count).max() ?? 0, wings: CGFloat = long == 0 && !micSays ? 0 : long < 3 ? 48 : long < 6 ? 70 : long < 9 ? 92 : 132
-        return CGSize(width: cutout.width + wings * 2 + (hovering ? 12 : 0), height: cutout.height + (hovering ? 4 : 0))
+        return CGSize(width: cutout.width + (room == .all ? wings * 2 : 0) + (hovering ? 12 : 0), height: cutout.height + (hovering ? 4 : 0))
+    }
+    private var wings: CGFloat {
+        let long = beside.map(\.count).max() ?? 0
+        return long == 0 && !micWants ? 0 : long < 3 ? 48 : long < 6 ? 70 : long < 9 ? 92 : 132
     }
 
     /// The window is only ever as big as what it shows, so it never covers anything else. It grows before the shape does and shrinks after.
@@ -131,6 +147,12 @@ import SwiftUI
             closing = shrink
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: shrink)
         } else { panel.setFrame(next, display: true) }
+        if room == .none, isIdle, flash == nil {
+            let leave = DispatchWorkItem { [weak self] in if let self, self.room == .none, self.isIdle, self.flash == nil { self.panel.orderOut(nil) } }
+            closing?.cancel()
+            closing = leave
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: leave)
+        }
         panel.orderFrontRegardless()
     }
 
@@ -153,6 +175,7 @@ import SwiftUI
 
     func show(_ next: Panel) {
         if question != nil { answered() }
+        opened()
         grow { [weak self] in self?.open = next; self?.notice = nil }
         if next == .notes || next == .translate { panel.makeKey() } // so you can type right away
         panel.becomesKeyOnlyIfNeeded = next != .todo // its field doesn't ask for the keyboard by itself
@@ -294,6 +317,13 @@ import SwiftUI
 
     private var shape: [String] = [], song = ""
     func tick() {
+        if let ends, ends <= Date() {
+            self.ends = nil
+            paused = 480
+            NSSound(named: "Glass")?.play()
+            say("Time")
+        }
+        guard !Front.quiet else { return }
         todos.changed = { [weak self] in self?.fit() }
         if let all = model.podium?.todos { todos.read(all) }
         mic.tick()
@@ -304,12 +334,6 @@ import SwiftUI
         if saved != limitsRead {
             limitsRead = saved
             limits = (try? Data(contentsOf: ClaudeLine.answer)).flatMap(ClaudeLimits.init) ?? (saved == nil ? nil : limits)
-        }
-        if let ends, ends <= Date() {
-            self.ends = nil
-            paused = 480
-            NSSound(named: "Glass")?.play()
-            say("Time")
         }
         if let track = media.track, track.player != nil, track.playing, track.title != song {
             if Prefs.on("notchSongs"), !song.isEmpty, open == nil { say(track.title, note: track.artist, icon: "cover") }
@@ -322,7 +346,8 @@ import SwiftUI
     }
 
     /// What each side of the closed notch says. Empty when there's nothing to say, so the notch stays small.
-    var sides: [String] { ["notchLeft", "notchRight"].map { words(kind($0)) } }
+    var sides: [String] { room == .all ? beside : ["", ""] }
+    private var beside: [String] { ["notchLeft", "notchRight"].map { words(kind($0)) } }
 
     /// What a side holds. A running timer takes the right one when it has no place of its own.
     func kind(_ key: String) -> Side {
@@ -376,7 +401,7 @@ import SwiftUI
 
     struct Ear: Equatable { let icon: String, words: String, value: String }
     @Published private var flash: Ear? // the charger, for a moment
-    var ear: Ear? { flash ?? load.map { Ear(icon: "arrow.down", words: $0.name, value: "\(Int($0.part * 100))%") } }
+    var ear: Ear? { flash ?? (room == .all ? load : nil).map { Ear(icon: "arrow.down", words: $0.name, value: "\(Int($0.part * 100))%") } }
     private var plugged: Bool?
     private func watchCharger() {
         guard let now = Battery.now else { return }
@@ -387,7 +412,8 @@ import SwiftUI
     }
 
     /// While an app is listening, or you've turned the microphone off.
-    var micSays: Bool { mic.muted || (mic.inUse && Prefs.on("micLight")) }
+    var micSays: Bool { room == .all && micWants }
+    private var micWants: Bool { mic.muted || (mic.inUse && Prefs.on("micLight")) }
 
     func flipMic() {
         let all = mic.set(!mic.muted)

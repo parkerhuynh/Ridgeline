@@ -407,7 +407,7 @@ private struct VoiceTile: View {
         Button { voice.assistant.wake() } label: {
             VStack(spacing: tile.at(6)) {
                 Wave(motion: voice.isActive ? .playing : voice.assistantOn ? .quiet : .still, progress: nil, seed: "Vantage", size: size) { _ in }.frame(width: 260 * size, height: 40 * size).allowsHitTesting(false)
-                if tile.sort != .voice || tile.on("hint") { Text(!voice.assistantOn ? "Voice is off" : voice.wakeWord ? "“Hey Vantage”" : "⌃⌥A to talk").foregroundStyle(tile.soft) }
+                if tile.sort != .voice || tile.on("hint") { Text(!voice.assistantOn ? "Voice is off" : voice.wakeWord ? "“Hey Vantage”" : "\(Shortcuts.keys("talk").shown) to talk").foregroundStyle(tile.soft) }
             }
             .contentShape(Rectangle())
         }
