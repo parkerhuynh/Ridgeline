@@ -137,7 +137,7 @@ struct TranslatePanel: View {
     private func go() {
         guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let from = NLLanguageRecognizer.dominantLanguage(for: words)?.rawValue
-        guard from.map({ Locale.Language(identifier: $0).languageCode }) != Locale.Language(identifier: to).languageCode else { answer = ""; return said = "That's already \(name(to))" }
+        guard from.flatMap({ Locale.Language(identifier: $0).languageCode }) != Locale.Language(identifier: to).languageCode else { answer = ""; return said = "That's already \(name(to))" }
         answer = ""
         said = "Translating…"
         let next = TranslationSession.Configuration(source: from.map(Locale.Language.init(identifier:)), target: Locale.Language(identifier: to))
