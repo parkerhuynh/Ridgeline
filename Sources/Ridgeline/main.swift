@@ -30,6 +30,12 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--stills" {
     exit(0)
 }
 
+// `Ridgeline --restore` puts back what Ridgeline changed on this Mac. Lifeline runs it when Ridgeline has crashed.
+if CommandLine.arguments.last == "--restore" {
+    MainActor.assumeIsolated { Lifeline.restore() }
+    exit(0)
+}
+
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 NSApplication.shared.delegate = delegate
 NSApplication.shared.setActivationPolicy(.accessory)

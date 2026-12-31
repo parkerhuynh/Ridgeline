@@ -50,6 +50,7 @@ struct FrontWindow: Equatable {
     }
 
     private func look() {
+        guard !Front.quiet else { return }
         let mine = Set(shades.map(\.windowNumber)), windows = FrontWindow.all().filter { !mine.contains($0.number) }
         guard let front = FrontWindow.now(except: mine) else { if !shades.isEmpty { fade(0) }; return }
         // Another window can come between without the front one changing, so the whole order counts.

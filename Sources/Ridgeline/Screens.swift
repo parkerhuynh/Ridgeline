@@ -25,8 +25,19 @@ final class WallpaperWindow: NSWindow {
         solid.frame = CGRect(x: 0, y: screen.visibleFrame.maxY - screen.frame.minY, width: screen.frame.width, height: screen.frame.maxY - screen.visibleFrame.maxY)
         solid.backgroundColor = .black
         contentView?.layer?.addSublayer(solid)
-        setFrame(screen.frame, display: true)
-        orderFront(nil)
+        setFrame(screen.frame, display: true) // it's shown once there's something on it
+    }
+
+    private var hidden: DispatchWorkItem?
+    /// Off screen for a while, not just for the moment it takes to look at another window.
+    func rest(_ on: Bool) {
+        guard on != (hidden != nil) else { return }
+        hidden?.cancel()
+        hidden = nil
+        guard on else { return stage.setAway(false) }
+        let work = DispatchWorkItem { [weak self] in self?.stage.setAway(true) }
+        hidden = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
     }
 
     /// The sky darkens softly behind Apple's menu bar, which is otherwise untouched.
@@ -38,6 +49,7 @@ private func host(_ stage: Stage, _ screen: NSScreen) -> NSView {
     view.layer = CALayer()
     view.wantsLayer = true
     stage.fill(screen.frame.size, scale: screen.backingScaleFactor)
+    stage.covered = max(screen.safeAreaInsets.top, screen.frame.maxY - screen.visibleFrame.maxY)
     view.layer?.addSublayer(stage.root)
     return view
 }
@@ -198,7 +210,7 @@ private final class AwayWindow: NSWindow {
         last = scenery
         // Drawing it takes a good part of a second, so it waits until things have settled, such as after opening.
         soon?.cancel()
-        let next = DispatchWorkItem { MainActor.assumeIsolated { draw(scenery) } }
+        let next = DispatchWorkItem { MainActor.assumeIsolated { autoreleasepool { draw(scenery) }; Pictures.tidySoon() } }
         soon = next
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: next)
     }

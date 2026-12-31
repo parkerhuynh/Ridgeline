@@ -22,6 +22,7 @@ import SwiftUI
     }
 
     private func look() {
+        guard !Front.quiet else { return }
         let board = NSPasteboard.general
         guard board.changeCount != seen else {
             if Prefs.on("clipClears"), Date().timeIntervalSince(copied) > Prefs.number("clipMinutes") * 60, board.types?.isEmpty == false { board.clearContents(); seen = board.changeCount }
