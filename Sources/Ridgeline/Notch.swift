@@ -150,14 +150,14 @@ import SwiftUI
         if monitor == nil {
             monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { if self?.held == false { self?.close() } } }
         }
-        (entered, left) = (false, nil)
+        (entered, gone) = (false, nil)
         watch?.invalidate()
         watch = .scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } } // rests while a menu is open
     }
 
     // MARK: The pointer leaving
 
-    private var watch: Timer?, entered = false, left: Date?
+    private var watch: Timer?, entered = false, gone: Date?
     /// Stays open and out of the pointer's way, for moving icons in the menu bar.
     var held = false { didSet { panel.ignoresMouseEvents = held } }
 
@@ -168,10 +168,10 @@ import SwiftUI
         panel.level = picking ? .normal : Self.level
         guard let screen = NSScreen.screens.first else { return }
         let area = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height + 2).insetBy(dx: -12, dy: -12)
-        if area.contains(NSEvent.mouseLocation) { (entered, left) = (true, nil); return }
+        if area.contains(NSEvent.mouseLocation) { (entered, gone) = (true, nil); return }
         let typing = panel.isKeyWindow && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 3
-        guard entered, !held, !picking, !typing, NSEvent.pressedMouseButtons == 0 else { left = nil; return }
-        if let left { if Date().timeIntervalSince(left) > 0.3 { close() } } else { left = Date() }
+        guard entered, !held, !picking, !typing, NSEvent.pressedMouseButtons == 0 else { gone = nil; return }
+        if let gone { if Date().timeIntervalSince(gone) > 0.3 { close() } } else { gone = Date() }
     }
 
     func close() {
