@@ -154,6 +154,8 @@ check(Checkup().verdict.fix == .turnOn && Checkup(signal: -50).verdict.fix == .r
 let ping = pinged("5 packets transmitted, 4 packets received, 20.0% packet loss\nround-trip min/avg/max/stddev = 2.1/3.5/6.0/1.2 ms")
 check(ping.time == 3.5 && ping.lost == 0.2 && pinged("").lost == 1, "ping")
 check(captured("essay outline friday 4pm").title == "essay outline" && captured("call mom at 3:30 pm").date != nil && captured("call mom at 3:30 pm").title == "call mom" && captured("buy 3 eggs tomorrow").date == nil && captured("read").title == "read", "capture: \(captured("essay outline friday 4pm"))")
+let dueNote = captured("essay is due January 8 at 11:59 PM"), dueParts = dueNote.date.map { Calendar.current.dateComponents([.month, .day, .hour, .minute], from: $0) }
+check(dueNote.title == "essay" && dueParts?.month == 1 && dueParts?.day == 8 && dueParts?.hour == 23 && dueParts?.minute == 59, "capture with due: \(dueNote)")
 check(switchedOff("disabled services = {\n\t\t\"com.a.b\" => disabled\n\t\t\"com.c\" => enabled\n\t\t\"com.d\" => true\n}") == ["com.a.b", "com.d"], "startup")
 let cells = rows(sheet: Data(#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t>x</t></is></c></row><row r="3"><c r="B3" s="1"><v>46386</v></c><c r="C3"><v>2.5</v></c></row></sheetData></worksheet>"#.utf8),
                  strings: Data("<sst><si><r><t>Hel</t></r><r><t>lo</t></r></si></sst>".utf8), styles: Data(#"<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>"#.utf8))
