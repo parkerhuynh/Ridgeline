@@ -90,8 +90,29 @@ private struct Backdrop<V: View>: View {
 
 /// Everything behind, out of focus.
 struct Frost: NSViewRepresentable {
+    /// How much of macOS's own dark tint stays. Less lets more of what's behind through.
+    var tint: Float = 1
+
+    private final class Thin: NSVisualEffectView {
+        var tint: Float = 1
+        override func updateLayer() { super.updateLayer(); thin() }
+        override func layout() { super.layout(); thin() }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); DispatchQueue.main.async { [weak self] in self?.thin() } }
+        /// The blur is one layer and the tints lie over it, so the tints can fade without the blur going sharp.
+        private func thin() {
+            guard tint < 1 else { return }
+            func each(_ layer: CALayer) {
+                for one in layer.sublayers ?? [] {
+                    if !String(describing: type(of: one)).contains("Backdrop"), one.sublayers?.isEmpty != false { one.opacity = tint }
+                    each(one)
+                }
+            }
+            if let layer { each(layer) }
+        }
+    }
     func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
+        let view = Thin()
+        view.tint = tint
         view.material = .fullScreenUI
         view.blendingMode = .behindWindow
         view.state = .active

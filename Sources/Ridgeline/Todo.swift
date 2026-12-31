@@ -156,7 +156,7 @@ struct TodoPanel: View {
                     TextField("Add a to-do", text: $words, prompt: Text(todos.said.isEmpty ? "Add a to-do" : todos.said).foregroundColor(todos.said.isEmpty ? quiet : tint)).textFieldStyle(.plain).font(.system(size: 17)).focused($typing).onSubmit(add)
                     if !words.trimmingCharacters(in: .whitespaces).isEmpty { Button("Add", action: add).buttonStyle(Plain(tint: tint, strong: true)) }
                 }
-                .frame(height: 44).fall(3)
+                .frame(height: 44).contentShape(Rectangle()).onTapGesture { typing = true }.fall(3)
             }
         }
     }

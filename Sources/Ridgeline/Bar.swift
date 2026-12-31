@@ -119,7 +119,7 @@ import SwiftUI
                     // Apple keeps the time and the switches where they are. One with no width isn't showing.
                     guard !["com.apple.menuextra.clock", "com.apple.menuextra.controlcenter"].contains(id), (6..<400).contains(place.width), place.minY < 40, place.maxX <= wide else { return nil }
                     let label = Self.value(item, kAXDescriptionAttribute) as? String ?? ""
-                    return Icon(id: "\(bundle) \(id.isEmpty ? "\(at)" : id)", name: bundle.hasPrefix("com.apple.") && !label.isEmpty ? label : name, bundle: bundle, frame: place)
+                    return Icon(id: "\(bundle.isEmpty ? name : bundle) \(id.isEmpty ? "\(at)" : id)", name: bundle.hasPrefix("com.apple.") && !label.isEmpty ? label : name, bundle: bundle, frame: place)
                 }
             }.sorted { $0.frame.minX < $1.frame.minX }
         }.value
@@ -155,6 +155,7 @@ import SwiftUI
             try? await Task.sleep(for: .seconds(0.7))
             await settle()
             var want = Set(all.filter(Self.isHidden).map(\.id))
+            tell("wanted \(want)")
             if hidden { want.insert(id) } else { want.remove(id) }
             // The bar can shift under the pointer and give it the wrong icon. Whatever isn't where it should be goes back.
             for _ in 0..<4 {
@@ -162,6 +163,7 @@ import SwiftUI
                 guard let one = wrong.first(where: { $0.id == id }) ?? wrong.first, let line = Tidy.line else { break }
                 await Self.drag(one, to: want.contains(one.id) ? line.minX - 2 : (Tidy.tucked ?? line).maxX + 4)
                 await settle()
+                tell("dragged \(one.name) from \(one.frame.midX)")
             }
             if let one = all.first(where: { $0.id == id }), Self.isHidden(one) != hidden { said = "macOS keeps \(one.name) where it is" }
             if !all.contains(where: { Self.isHidden($0) && $0.bundle != Bundle.main.bundleIdentifier }) { Prefs.store.set(false, forKey: "barHides") }
@@ -171,6 +173,12 @@ import SwiftUI
             Self.hold(false)
             moving = false
         }
+    }
+
+    /// Only for the build's own check.
+    private func tell(_ what: String) {
+        guard CommandLine.arguments.contains("--test") else { return }
+        NSLog("\(what): \(all.map { "\($0.name) \(Int($0.frame.minX))-\(Int($0.frame.maxX))" }), line \(Tidy.line.map { "\(Int($0.minX))-\(Int($0.maxX))" } ?? "none")")
     }
 
     /// Looks until nothing has moved for a moment.

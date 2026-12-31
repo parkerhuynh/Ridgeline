@@ -8,7 +8,7 @@ import SwiftUI
     static let all: [(id: String, name: String, keys: Keys)] = [
         ("launcher", "Search everything", Keys(kVK_Space, "Space")), ("notch", "Open the notch", Keys(kVK_ANSI_N, "N")), ("mic", "Microphone off and on", Keys(kVK_ANSI_M, "M")),
         ("talk", "Ask and command", Keys(kVK_ANSI_A, "A")), ("memo", "Hold to write a note", Keys(kVK_ANSI_S, "S")), ("clips", "Clipboard", Keys(kVK_ANSI_V, "V")),
-        ("controls", "Control panel", Keys(kVK_ANSI_P, "P")), ("health", "Mac health", Keys(kVK_ANSI_H, "H")), ("board", "App widgets", Keys(kVK_ANSI_W, "W")),
+        ("controls", "Control panel", Keys(kVK_ANSI_P, "P")), ("health", "Mac health", Keys(kVK_ANSI_H, "H")), ("board", "Edit widgets", Keys(kVK_ANSI_W, "W")),
         ("notices", "Notifications", Keys(kVK_ANSI_B, "B")), ("translate", "Translate", Keys(kVK_ANSI_L, "L")), ("capture", "Quick capture", Keys(kVK_ANSI_Q, "Q")),
         ("emoji", "Emoji and symbols", Keys(kVK_Space, controlKey | cmdKey, "Space")), ("park", "Park this window", Keys(kVK_ANSI_X, "X")), ("sticky", "Note for this app", Keys(kVK_ANSI_Z, "Z")),
     ] + Snap.allCases.map { ($0.rawValue, $0.rawValue, $0.keys) }

@@ -17,7 +17,7 @@ import VantageCore
         guard let self else { return AnyView(EmptyView()) }
         return AnyView(ControlsView(corner: corner, mixer: mixer, mic: notch.mic, awake: awake, media: media) { [weak self] act in corner.close(); self?.run(act) })
     }
-    private var notch: Notch!, installer: Installer!
+    private var notch: Notch!, home: HomeScreen!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
     private var dockLook: [Bool] = []
     private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
@@ -36,6 +36,7 @@ import VantageCore
         }
         Prefs.store.set(true, forKey: "panels7")
         if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
+        if Prefs.text("wheelActs").contains("App widgets") { Prefs.store.set(Prefs.text("wheelActs").replacingOccurrences(of: "App widgets", with: Act.board.rawValue), forKey: "wheelActs") } // what it was called before 0.7
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
         // The desktop comes first. Everything else waits until it's on screen.
         walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
@@ -47,12 +48,19 @@ import VantageCore
 
     /// The rest of Ridgeline, once the desktop can be seen.
     private func furnish() {
-        panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
-                  "wave": desktopPanel(WaveWidget(media: media, voice: voice)), "focus": desktopPanel(FocusWidget(model: model))]
+        panels = ["focus": desktopPanel(FocusWidget(model: model))]
         panels["focus"]?.ignoresMouseEvents = true
         dock = Dock()
         launcher = Launcher()
         notch = Notch(model: model, media: media, voice: voice)
+        home = HomeScreen(model: model, media: media, voice: voice, notices: notices, notch: notch)
+        home.lift = { [weak self] in self.flatMap { Prefs.on("dock") ? $0.dock.lift : 0 } ?? 0 }
+        home.cover = { [weak self] on in
+            guard let self else { return }
+            if on { self.sheet.close(); self.notch.close(); self.campsite.zoom(false) }
+            self.walls.forEach { $0.level = NSWindow.Level(rawValue: on ? 1 : Int(CGWindowLevelForKey(.desktopWindow))) }
+            self.dock.floor = on ? NSWindow.Level(rawValue: 2) : desktopLevel
+        }
         Files.say = { [weak self] in self?.notch.say($0, $1, $2) }
         Files.onHold { [weak self] in self?.notch.hold($0); self?.notch.show(.files) }
         snapper.say = { [weak self] in self?.notch.say($0, $1, $2) }
@@ -413,7 +421,7 @@ import VantageCore
         case .clips: sheet.toggle("clips", .foot, keys: { [weak self] in self?.clips.key($0, close) ?? false }) { ClipsView(clips: clips, close: close) }
         case .controls: sheet.close(); noticeCenter.close(); controls.toggle()
         case .health: sheet.toggle("health", .whole) { HealthView(health: health, run: { [weak self] act in close(); self?.run(act) }) }
-        case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
+        case .board: home.toggle()
         case .notices: sheet.close(); controls.close(); noticeCenter.toggle()
         case .day: sheet.toggle("day", .corner) { DayView(model: model).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34)) }
         case .left: snapper.press(.leftHalf)
@@ -522,7 +530,7 @@ import VantageCore
         keys.match(6, "clips", Prefs.on("clips")) { [weak self] in self?.run(.clips) }
         keys.match(7, "controls", Prefs.on("controlsKey")) { [weak self] in self?.run(.controls) }
         keys.match(8, "health", Prefs.on("healthKey")) { [weak self] in self?.run(.health) }
-        keys.match(9, "board", Prefs.on("boardKey")) { [weak self] in self?.run(.board) }
+        keys.match(9, "board", Prefs.on("widgetsKey")) { [weak self] in self?.run(.board) }
         keys.match(10, "notices", Prefs.on("noticesKey")) { [weak self] in self?.run(.notices) }
         keys.match(11, "translate", Prefs.on("translateKey")) { [weak self] in self?.run(.translate) }
         keys.match(12, "capture", Prefs.on("captureKey")) { [weak self] in self?.run(.capture) }
@@ -557,10 +565,8 @@ import VantageCore
                 stage.setClock(hours, today)
             }
         }
-        let near = campsite.isNear, hide = near || (focusing && Prefs.on("focusHides"))
-        show("podium", Prefs.on("podium") && !hide)
-        show("closet", Prefs.on("closet") && !hide)
-        show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing && !near)
+        let near = campsite.isNear
+        home.match(!near, focusing: focusing)
         show("focus", focusing && !near)
         let look = ["dockExtras", "dockAway"].map(Prefs.on) + [Prefs.text("dockIcons") == "Full color"]
         if near || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
@@ -652,6 +658,7 @@ import VantageCore
     }
 
     @objc private func layOut() {
+        home.finish()
         walls.forEach { $0.close() }
         walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
         placeWidgets()
@@ -663,14 +670,9 @@ import VantageCore
 
     private func placeWidgets() {
         dock.refresh()
+        home.sync()
         guard let area = NSScreen.screens.first?.visibleFrame else { return }
-        let low = area.minY + 28 + (Prefs.on("dock") ? dock.lift : 0)
-        for (name, frame) in ["podium": NSRect(x: area.minX + 40, y: low, width: 340, height: 320),
-                              "closet": NSRect(x: area.maxX - 440, y: low, width: 400, height: 240),
-                              "wave": NSRect(x: area.midX - 160, y: area.minY + 88, width: 320, height: 110),
-                              "focus": NSRect(x: area.midX - 300, y: area.minY + 96, width: 600, height: 90)] where panels[name]?.frame != frame {
-            panels[name]?.setFrame(frame, display: true)
-        }
+        panels["focus"]?.setFrame(NSRect(x: area.midX - 300, y: area.minY + 96, width: 600, height: 90), display: true)
     }
 
     // MARK: Menu bar
@@ -760,10 +762,9 @@ import VantageCore
 
     @objc private func openStartup() { run(.startup) }
     @objc private func openRemover() { run(.remover) }
+    @objc private func editWidgets() { settings?.close(); notch.close(); home.edit(nil) }
     @objc private func arrangeBar() { tidy.arrange(true) }
     @objc private func arrangedBar() { tidy.arrange(false) }
-    @objc private func showWidgetSettings() { settings?.close(); settings = nil; showSettings(.widgets) }
-
     @objc private func flip(_ item: NSMenuItem) {
         guard let key = item.representedObject as? String else { return }
         Prefs.store.set(!Prefs.on(key), forKey: key)
@@ -831,7 +832,7 @@ import VantageCore
     /// The dock and the widgets as they look right now, for the picture at the top of their settings.
     private func pieces(_ page: SettingsPage) -> [DeskPiece] {
         guard let screen = NSScreen.screens.first?.frame, screen.width > 0 else { return [] }
-        return ([dock.window] + onShow.sorted().compactMap { panels[$0] }).compactMap { window in
+        return ([dock.window] + home.windows).compactMap { window in
             guard window.isVisible, let view = window.contentView, let picture = view.pictured() else { return nil }
             let f = window.frame
             return DeskPiece(picture: picture, frame: CGRect(x: (f.minX - screen.minX) / screen.width, y: (screen.maxY - f.maxY) / screen.height, width: f.width / screen.width, height: f.height / screen.height))

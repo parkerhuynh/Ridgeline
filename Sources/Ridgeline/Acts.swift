@@ -4,7 +4,7 @@ import SwiftUI
 /// Things Ridgeline can do, for the wheel, the launcher and the menu bar.
 enum Act: String, CaseIterable {
     case mic = "Mute the microphone", clips = "Clipboard", left = "Left half", words = "Copy words off the screen", podium = "Open Podium", notes = "Notes", warmth = "Night warmth", clean = "Clean the keyboard",
-         right = "Right half", fill = "Fill the screen", controls = "Control panel", board = "App widgets", health = "Mac health", notices = "Notifications", day = "Calendar", color = "Pick a color", awake = "Keep awake",
+         right = "Right half", fill = "Fill the screen", controls = "Control panel", board = "Edit widgets", health = "Mac health", notices = "Notifications", day = "Calendar", color = "Pick a color", awake = "Keep awake",
          talk = "Talk to Vantage", timer = "Speech timer", mirror = "Mirror", files = "Files in the tent", lock = "Show the lock screen", settings = "Ridgeline settings",
          capture = "Quick capture", emoji = "Emoji and symbols", side = "Folders at the edge", startup = "What opens with my Mac", remover = "Uninstall an app", updates = "App updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi doctor", phone = "Send to my phone", browse = "File windows", shot = "Picture of the screen",
          dim = "Dim the rest", park = "Park this window", sticky = "Note for this app", sweep = "Clear out Downloads", report = "Report a bug", tour = "Short tour", news = "What's new"
@@ -12,7 +12,7 @@ enum Act: String, CaseIterable {
     var icon: String {
         switch self {
         case .mic: "mic.slash"; case .clips: "list.clipboard"; case .left: "rectangle.lefthalf.filled"; case .right: "rectangle.righthalf.filled"; case .fill: "rectangle.fill"; case .words: "text.viewfinder"
-        case .podium: "clock"; case .notes: "pencil"; case .warmth: "moon"; case .clean: "keyboard"; case .controls: "switch.2"; case .board: "square.grid.3x3"; case .health: "heart"; case .notices: "bell"
+        case .podium: "clock"; case .notes: "pencil"; case .warmth: "moon"; case .clean: "keyboard"; case .controls: "switch.2"; case .board: "square.on.square.dashed"; case .health: "heart"; case .notices: "bell"
         case .day: "calendar"; case .color: "eyedropper"; case .awake: "cup.and.saucer"; case .talk: "waveform"; case .timer: "timer"; case .mirror: "person.crop.square"; case .files: "tent"; case .lock: "lock"; case .settings: "gearshape"
         case .capture: "square.and.pencil"; case .emoji: "face.smiling"; case .side: "sidebar.left"; case .startup: "power"; case .remover: "trash"; case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"; case .browse: "folder"; case .shot: "camera.viewfinder"
         case .dim: "circle.lefthalf.filled"; case .park: "rectangle.righthalf.inset.filled.arrow.right"; case .sticky: "note.text"; case .sweep: "arrow.down.circle.dotted"; case .report: "ladybug"; case .tour: "map"; case .news: "sparkles"

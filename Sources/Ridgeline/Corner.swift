@@ -123,7 +123,7 @@ private struct CornerView: View {
             Group {
                 switch look {
                 case .black: shape.fill(.black)
-                case .clear: ZStack { Frost(); LinearGradient(colors: [Color(nsColor: NSColor(hex: "#141e30")).opacity(0.22), Color(nsColor: NSColor(hex: "#0c1422")).opacity(0.34)], startPoint: .top, endPoint: .bottom) }.mask { shape }
+                case .clear: ZStack { Frost(tint: 0.6); LinearGradient(colors: [Color(nsColor: NSColor(hex: "#141e30")).opacity(0.28), Color(nsColor: NSColor(hex: "#0c1422")).opacity(0.4)], startPoint: .top, endPoint: .bottom) }.mask { shape }
                 case .fade:
                     let dark = Color(nsColor: NSColor(hex: "#04080f"))
                     LinearGradient(stops: [.init(color: dark.opacity(0), location: 0), .init(color: dark.opacity(0.9), location: 0.34), .init(color: dark.opacity(0.96), location: 1)], startPoint: .leading, endPoint: .trailing)
