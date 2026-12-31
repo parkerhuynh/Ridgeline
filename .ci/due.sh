@@ -28,7 +28,7 @@ sed 's/^/mail: /' /tmp/gmail.txt >> "$log"; grep -qE "SELECT|STORE" /tmp/gmail.t
 defaults read $id dueKept > /dev/null 2>&1 || echo "the mail WAS NOT read" >> "$log"
 for page in Notch Voice; do start --show settings --page $page; shot "due-$page"; stop "$page"; done
 start --show settings --find "Deadlines in my Gmail"; shot due-find; stop find
-start --show gmail; shot due-connect; stop connect
+start --show gmail; sleep 5; shot due-connect; stop connect
 # what keeping the list costs: seconds of processor in 30 seconds, off and on
 for on in NO YES; do "$app" --test --mail 9143 -due $on >> "$log" 2>&1 & pid=$!; sleep 25; a=$(ps -o time= -p $pid); sleep 30; echo "cost due=$on: $a to $(ps -o time= -p $pid), $(ps -o rss= -p $pid) KB" >> "$log"; kill $pid; wait $pid 2>/dev/null; done; kill $server
 echo -n "Hello." > /tmp/typed.txt; open -e /tmp/typed.txt; sleep 4; osascript -e 'tell application "System Events" to key code 125 using command down'
