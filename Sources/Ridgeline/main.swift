@@ -36,6 +36,14 @@ if CommandLine.arguments.last == "--restore" {
     exit(0)
 }
 
+// `Ridgeline --cut photo to` takes the background out of one photo and quits. Photo.cutOut runs it.
+if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--cut" {
+    var photo = try Photo(URL(fileURLWithPath: CommandLine.arguments[2]))
+    try photo.cut()
+    try photo.save(URL(fileURLWithPath: CommandLine.arguments[3]))
+    exit(0)
+}
+
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 NSApplication.shared.delegate = delegate
 NSApplication.shared.setActivationPolicy(.accessory)

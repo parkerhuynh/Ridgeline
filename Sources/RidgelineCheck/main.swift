@@ -276,4 +276,10 @@ check(after.map { $0.words.trimmingCharacters(in: .whitespaces) } == ["one two",
 caption.settle(" 今日はとても良い天気ですね", fits: ten)
 check(caption.last(9, fits: ten).map(\.words).joined() == "one twothree. 今日はとても良い天気ですね" && caption.last(9, fits: ten).allSatisfy { ten($0.words) } && CaptionLines().last(2, fits: ten).isEmpty, "captions without spaces: \(caption.last(9, fits: ten))")
 
+let frame = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
+check(cropped(frame, (0, 0), by: CGSize(width: 9, height: -9)) == CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5), "moving a crop stays in the picture")
+let squeezed = cropped(frame, (-1, 1), by: CGSize(width: 9, height: 9))
+check(abs(squeezed.width - 0.02) < 1e-9 && abs(squeezed.maxX - 0.7) < 1e-9 && squeezed.maxY == 1 && squeezed.minY == 0.2, "a crop never closes up")
+check(grip(CGRect(x: 0, y: 0, width: 100, height: 100), at: CGPoint(x: 97, y: 50), within: 18) == (1, 0) && dots(CGRect(x: 0.999, y: 0, width: 0.001, height: 1), wide: 10, high: 3) == CGRect(x: 9, y: 0, width: 1, height: 3), "taking hold of an edge")
+
 print("All checks passed")

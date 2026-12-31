@@ -196,6 +196,11 @@ private final class WideScroll: NSScrollView {
         }
         add("Quick Look") { [weak self] in (self?.view?.window as? FilesWindow)?.preview() }
         add("Get Info") { Files.info(urls) }
+        if files.allSatisfy(Photo.opens) {
+            menu.addItem(.separator())
+            if files.count == 1 { add("Edit Photo") { PhotoWindow.open(entry.url) { make in browser.edit("Saving", [entry.url]) { _ in try make() } } } }
+            add("Remove Background") { browser.edit("Removing the background from", urls) { var photo = try Photo($0); try photo.cutOut(); return photo } }
+        }
         menu.addItem(.separator())
         if files.count == 1 { add("Rename") { browser.renaming = entry.url } }
         add("Copy") { browser.copy() }
