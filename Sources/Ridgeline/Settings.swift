@@ -712,6 +712,7 @@ private struct PowerPage: View {
             Switch("Glow when the battery is low", "glowLow", "At 10 percent, and again at 5.")
         }
         Card(title: "Volume and brightness") { NeedsAccess(); Switch("Show the level in the notch", "levels", "In place of Apple's boxes, and only while you press the keys.") }
+        Card(title: "Games and videos") { Switch("Pause for games and videos", "gameMode", "While one fills the screen, everything Ridgeline draws and looks up waits. Your timer and shortcuts still work.") }
         Card(title: "Night warmth") {
             Switch("Warm the screen after sunset", "night")
             if night {

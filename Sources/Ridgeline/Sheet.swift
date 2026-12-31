@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor final class Sheet {
     enum Shade { case whole, corner, foot, tall }
     private(set) var showing = ""
+    var opening: () -> Void = {}
     private var panel: SheetPanel?, mist = Mist()
 
     private final class SheetPanel: KeyPanel {
@@ -19,6 +20,7 @@ import SwiftUI
     func toggle<V: View>(_ name: String, _ shade: Shade, keys: @escaping (NSEvent) -> Bool = { _ in false }, @ViewBuilder _ view: () -> V) {
         if showing == name { return close() }
         close()
+        opening()
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.screens.first else { return }
         let next = SheetPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -50,7 +52,7 @@ import SwiftUI
         showing = ""
         last.ignoresMouseEvents = true
         if Mist.on { mist.leaving = true; withAnimation(.easeIn(duration: 0.4)) { mist.part = 0 } }
-        NSAnimationContext.runAnimationGroup({ $0.duration = Mist.on ? 0.42 : 0.16; last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
+        NSAnimationContext.runAnimationGroup({ $0.duration = Mist.on ? 0.42 : 0.16; last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil); Pictures.forgetClouds() })
     }
 }
 

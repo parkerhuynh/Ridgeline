@@ -1,29 +1,42 @@
 import AppKit
 import CoreImage
 import ImageIO
+import IOSurface
 import RidgelineCore
 
 /// The mountain photo, its cutout, and the versions of the cutout lit for each sky.
 enum Pictures {
     static let folder = Bundle.main.resourceURL ?? URL(fileURLWithPath: "Resources")
-    private static var photos: [String: CGImage] = [:]
-    static func mountain(_ peak: Peak) -> CGImage? { photo("mountain\(peak.file).jpg") }
-    private static func photo(_ name: String) -> CGImage? {
-        if photos[name] == nil { photos[name] = load(name) }
-        return photos[name]
+    static func mountain(_ peak: Peak) -> CGImage? { load("mountain\(peak.file).jpg") }
+
+    private struct Held { weak var art: IOSurface? }
+    private static var shown: [String: Held] = [:]
+    /// A picture ready for the screen, kept only while something shows it. macOS draws straight from this memory, where a CGImage would be there twice.
+    static func art(_ key: String, _ make: () -> CGImage?) -> IOSurface? {
+        if let art = shown[key]?.art { return art }
+        shown = shown.filter { $0.value.art != nil }
+        guard let picture = autoreleasepool(invoking: make), let art = IOSurface(properties: [.width: picture.width, .height: picture.height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]) else { return nil }
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        art.setAttachment(CGColorSpace.sRGB, forKey: kIOSurfaceColorSpace as String)
+        art.lock(options: [], seed: nil)
+        defer { art.unlock(options: [], seed: nil) }
+        guard let context = CGContext(data: art.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: art.bytesPerRow, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        context.setBlendMode(.copy)
+        context.interpolationQuality = .none
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        shown[key] = Held(art: art)
+        return art
     }
-    private static var lit: [String: CGImage] = [:]
 
     private static func load(_ name: String) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(folder.appendingPathComponent(name) as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
     }
 
-    /// Brightens or dims the cutout, then lays a colored light over the snow. Each version is made once.
+    /// Brightens or dims the cutout, then lays a colored light over the snow.
     static func peak(_ mountain: Peak, for sky: Sky, focus: Bool, rain: Bool = false) -> CGImage? {
-        let key = (focus ? "focus" : rain ? "rain" : sky.rawValue) + mountain.file
-        if let done = lit[key] { return done }
-        guard let peak = photo("peak\(mountain.file).webp") else { return nil }
+        guard let peak = load("peak\(mountain.file).webp") else { return nil }
         typealias Stop = (at: CGFloat, color: CGColor)
         let (gain, from, to, stops): (CGFloat, CGPoint, CGPoint, [Stop]) = switch (focus, sky) {
         case (false, _) where rain: (0.78, .zero, CGPoint(x: 0, y: 1), [(0, cgColor("#5b6775", 0.35)), (1, cgColor("#5b6775", 0.35))])
@@ -37,7 +50,7 @@ enum Pictures {
         case (_, .night): (0.82, CGPoint(x: 0, y: 0.4), CGPoint(x: 1, y: 0.6),
                            [(0.48, cgColor("#bed2ff", 0)), (0.66, cgColor("#bed2ff", 0.4)), (0.9, cgColor("#bed2ff", 0))])
         }
-        if stops.isEmpty { lit[key] = peak; return peak }
+        if stops.isEmpty { return peak }
 
         let plain = CIContext(options: [.workingColorSpace: NSNull()])
         let input = CIImage(cgImage: peak)
@@ -56,23 +69,17 @@ enum Pictures {
         context.drawLinearGradient(light, start: place(from), end: place(to), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         context.setBlendMode(.destinationIn) // the light stays on the mountain
         context.draw(peak, in: area)
-        lit[key] = context.makeImage()
-        return lit[key]
+        return context.makeImage()
     }
 
-    private static var sunlitNow: (key: String, picture: CGImage)?
     /// The cutout in low sun of one color.
     static func sunlit(_ mountain: Peak, _ color: NSColor) -> CGImage? {
-        let key = "\(mountain) \(color)"
-        if let now = sunlitNow, now.key == key { return now.picture }
-        guard let peak = photo("peak\(mountain.file).webp") else { return nil }
+        guard let peak = load("peak\(mountain.file).webp") else { return nil }
         let bright = CIImage(cgImage: peak).applyingFilter("CIColorMatrix", parameters: [
             "inputRVector": CIVector(x: 2.05 * color.redComponent, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 2.05 * pow(color.greenComponent, 2), z: 0, w: 0),
             "inputBVector": CIVector(x: 0, y: 0, z: 2.05 * pow(color.blueComponent, 2), w: 0),
         ])
-        guard let made = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent) else { return nil }
-        sunlitNow = (key, made)
-        return made
+        return CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent)
     }
 
     private static var clouds: [String: CGImage] = [:]
@@ -80,21 +87,18 @@ enum Pictures {
         if clouds[name] == nil { clouds[name] = load(name + ".webp") }
         return clouds[name]
     }
+    /// The clouds a panel came out of, once it has.
+    static func forgetClouds() { clouds = [:] }
 
-    private static var sprites: [String: CGImage] = [:]
-
-    /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky.
-    static func sprite(_ name: String, _ sky: Sky, keep: Bool = true) -> CGImage? {
-        let key = "\(name) \(sky)"
-        if let done = sprites[key] { return done }
+    /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky. `scale` makes a sheet smaller when the screen can't show all of it.
+    static func sprite(_ name: String, _ sky: Sky, scale: Double = 1) -> CGImage? {
         guard let picture = load(name + ".webp") else { return nil }
         let (gain, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
         let bright = CIImage(cgImage: picture).applyingFilter("CIColorMatrix", parameters: [
             "inputRVector": CIVector(x: gain * r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: gain * b, w: 0),
         ])
-        guard let made = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent) else { return picture }
-        if keep { sprites[key] = made }
-        return made
+        let sized = scale < 1 ? bright.transformed(by: CGAffineTransform(scaleX: scale, y: scale), highQualityDownsample: true) : bright
+        return CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(sized, from: CGRect(x: 0, y: 0, width: (Double(picture.width) * scale).rounded(), height: (Double(picture.height) * scale).rounded())) ?? picture
     }
 
     private static func pixels(_ name: String) -> [UInt8]? {
@@ -172,7 +176,8 @@ enum Pictures {
     }()
 
     static let rainTall = 2000.0, rainLean = 320.0
-    static let farRain = rain(400, length: 34, width: 0.9, alpha: 0.32), nearRain = rain(110, length: 62, width: 1.5, alpha: 0.45)
+    static func farRain() -> CGImage? { rain(400, length: 34, width: 0.9, alpha: 0.32) }
+    static func nearRain() -> CGImage? { rain(110, length: 62, width: 1.5, alpha: 0.45) }
 
     /// A square of slanted drops. Ones that cross the bottom carry on at the top, so copies join without a seam.
     private static func rain(_ count: Int, length: CGFloat, width: CGFloat, alpha: CGFloat) -> CGImage? {

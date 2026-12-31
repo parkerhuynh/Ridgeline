@@ -27,6 +27,15 @@ import VantageCore
         Prefs.store.set(true, forKey: "panels5")
         if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
+        // The desktop comes first. Everything else waits until it's on screen.
+        walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
+        paint()
+        CATransaction.flush()
+        DispatchQueue.main.async { self.furnish() }
+    }
+
+    /// The rest of Ridgeline, once the desktop can be seen.
+    private func furnish() {
         panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
                   "wave": desktopPanel(WaveWidget(media: media, voice: voice)), "focus": desktopPanel(FocusWidget(model: model))]
         panels["focus"]?.ignoresMouseEvents = true
@@ -75,6 +84,8 @@ import VantageCore
                 }
             }
         }
+        sheet.opening = { [weak self] in self?.notch.close() }
+        notch.opened = { [weak self] in self?.sheet.close() }
         notch.updates.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notch.updates.install = { [weak self] in self?.installer.install($0) }
         notch.updates.open = { [weak self] in self?.notch.show(.updates) }
@@ -91,7 +102,9 @@ import VantageCore
         if !testing || CommandLine.arguments.contains("--lifeline") { Lifeline.hold() }
         if AppleDock.hidden { AppleDock.hide() }
         city = Prefs.text("city")
-        layOut()
+        placeWidgets()
+        notch.layOut()
+        apply()
 
         let center = NotificationCenter.default, workspace = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(layOut), name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -100,6 +113,7 @@ import VantageCore
         center.addObserver(self, selector: #selector(somethingChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         center.addObserver(self, selector: #selector(somethingChanged), name: .powerChanged, object: nil)
         workspace.addObserver(self, selector: #selector(somethingChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] { workspace.addObserver(self, selector: #selector(frontChanged), name: name, object: nil) }
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         func app(_ note: Notification) -> NSRunningApplication? { note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication }
@@ -164,6 +178,7 @@ import VantageCore
     }
 
     func applicationWillTerminate(_: Notification) {
+        guard notch != nil else { return }
         parking.empty()
         notch.claude.stop()
         updater.install()
@@ -182,6 +197,9 @@ import VantageCore
 
     @objc private func tick() {
         let now = Date()
+        if Front.look() { apply() }
+        if now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) < 1 { notch.makeRoom() }
+        if Front.quiet { return notch.tick() } // only the timer you started carries on
         model.readPodium()
         if now.timeIntervalSince(slowRead) > 1800 {
             slowRead = now
@@ -215,6 +233,10 @@ import VantageCore
 
     /// Settings, power and window notices can arrive on any thread.
     @objc nonisolated private func somethingChanged() { Task { @MainActor in apply() } }
+    /// The new app's menus take a moment to come up.
+    @objc private func frontChanged() {
+        for wait in [0.1, 0.7] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in if Front.look() { self?.apply() }; self?.notch.makeRoom() } }
+    }
     @objc private func appsChanged() {
         if !campsite.isNear { placeWidgets() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Shortcuts.shared.lookAgain() } // once it has taken its shortcuts
@@ -274,7 +296,7 @@ import VantageCore
     private var gazed = Date.distantPast
     /// Names the constellation under the pointer, on open desktop only.
     private func gaze() {
-        guard Prefs.on("realStars"), Date().timeIntervalSince(gazed) > 0.08 else { return }
+        guard Prefs.on("realStars"), !Front.quiet, Date().timeIntervalSince(gazed) > 0.08 else { return }
         gazed = Date()
         let at = NSEvent.mouseLocation
         for wall in walls {
@@ -423,12 +445,31 @@ import VantageCore
         }
     }
 
+    /// The desktop itself.
+    @discardableResult private func paint() -> (Scenery, RidgeLine?, String, String) {
+        time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
+        let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
+        let desktop = scenery(locked: false), still = isStill || !(desktop.rain > 0 || desktop.snow > 0) && restsOnBattery, line = ridge // rain and snow keep falling on battery
+        let moved = ridgeHeights != desktop.peak.edge
+        ridgeHeights = desktop.peak.edge
+        for wall in walls {
+            if moved { wall.stage.redraw() }
+            wall.setBar(Prefs.text("barLook"))
+            wall.stage.show(desktop)
+            wall.stage.setClock(hours, today)
+            wall.stage.setRidge(line)
+            wall.stage.setFog(foggy)
+            let seen = wall.occlusionState.contains(.visible) && !Front.quiet
+            wall.stage.setPaused(still || !seen)
+            wall.rest(!seen)
+        }
+        return (desktop, line, hours, today)
+    }
+
     /// Makes everything on screen match the settings and the moment. Safe to call often: unchanged parts do nothing.
     private func apply() {
         showStatusItem()
         if city != Prefs.text("city") { city = Prefs.text("city"); slowRead = .distantPast }
-        time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
-        let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
         AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue) && ($0 != .snapDrag || Snapper.allowed && !Snapper.rivalIsOpen)) } // Apple's own edges stay on until Ridgeline can move windows
         Takeover.match(Prefs.on("ownFiles") && (!testing || CommandLine.arguments.contains("--takeover")))
         snapper.match()
@@ -467,19 +508,8 @@ import VantageCore
         if !testing || CommandLine.arguments.contains("lamps") { Folders.match() }
         let middle = Calendar.current.startOfDay(for: Date())
         Night.match(sunrise: model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), sunset: model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600))
-        voice.match(quietly: testing)
-        let desktop = scenery(locked: false), still = isStill || !(desktop.rain > 0 || desktop.snow > 0) && restsOnBattery, line = ridge // rain and snow keep falling on battery
-        let moved = ridgeHeights != desktop.peak.edge
-        ridgeHeights = desktop.peak.edge
-        for wall in walls {
-            if moved { wall.stage.redraw() }
-            wall.setBar(Prefs.text("barLook"))
-            wall.stage.show(desktop)
-            wall.stage.setClock(hours, today)
-            wall.stage.setRidge(line)
-            wall.stage.setFog(foggy)
-            wall.stage.setPaused(still || !wall.occlusionState.contains(.visible))
-        }
+        voice.match(quietly: testing || Front.quiet)
+        let (desktop, line, hours, today) = paint()
         campsite.match(walls.first, on: desktop.wall == .mountain && line?.climber == true)
         if away.isShown || !lockClock.stages.isEmpty {
             let locked = scenery(locked: true)
@@ -624,7 +654,7 @@ import VantageCore
     }
 
     /// Opening Ridgeline again while it's running goes to its settings, whatever is hidden.
-    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { showSettings(nil); return false }
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { if notch != nil { showSettings(nil) }; return false }
 
     /// Folders that macOS sends here instead of to Finder.
     func application(_: NSApplication, open urls: [URL]) { for (at, folder) in urls.filter(\.isFileURL).enumerated() { Files.open(folder, anew: at > 0) } }

@@ -29,6 +29,18 @@ final class WallpaperWindow: NSWindow {
         orderFront(nil)
     }
 
+    private var hidden: DispatchWorkItem?
+    /// Off screen for a while, not just for the moment it takes to look at another window.
+    func rest(_ on: Bool) {
+        guard on != (hidden != nil) else { return }
+        hidden?.cancel()
+        hidden = nil
+        guard on else { return stage.setAway(false) }
+        let work = DispatchWorkItem { [weak self] in self?.stage.setAway(true) }
+        hidden = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+    }
+
     /// The sky darkens softly behind Apple's menu bar, which is otherwise untouched.
     func setBar(_ look: String) { fade.isHidden = look != "Dark"; solid.isHidden = look != "Solid" }
 }
@@ -38,6 +50,7 @@ private func host(_ stage: Stage, _ screen: NSScreen) -> NSView {
     view.layer = CALayer()
     view.wantsLayer = true
     stage.fill(screen.frame.size, scale: screen.backingScaleFactor)
+    stage.covered = max(screen.safeAreaInsets.top, screen.frame.maxY - screen.visibleFrame.maxY)
     view.layer?.addSublayer(stage.root)
     return view
 }

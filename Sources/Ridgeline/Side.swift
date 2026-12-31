@@ -26,7 +26,7 @@ import SwiftUI
     /// The middle of the left edge, so the corners and the menu bar stay free. Dragging waits longer, because the edge also snaps windows.
     private func moved(_ dragging: Bool) {
         let p = NSEvent.mouseLocation
-        guard !shown, let screen = NSScreen.screens.min(by: { $0.frame.minX < $1.frame.minX }), p.x <= screen.frame.minX + 1, abs(p.y - screen.frame.midY) < screen.frame.height * 0.3 else { waiting?.cancel(); waiting = nil; return }
+        guard !shown, !Front.fills, let screen = NSScreen.screens.min(by: { $0.frame.minX < $1.frame.minX }), p.x <= screen.frame.minX + 1, abs(p.y - screen.frame.midY) < screen.frame.height * 0.3 else { waiting?.cancel(); waiting = nil; return }
         guard waiting == nil, !dragging || NSPasteboard(name: .drag).types?.contains(.fileURL) == true && NSPasteboard(name: .drag).changeCount != dragged else { return }
         let work = DispatchWorkItem { [weak self] in self?.waiting = nil; if NSEvent.mouseLocation.x <= screen.frame.minX + 1 { self?.show(on: screen) } }
         waiting = work

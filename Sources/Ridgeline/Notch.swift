@@ -47,6 +47,21 @@ import SwiftUI
     func loading(_ next: News.Load?) { if next != load { load = next; changes += 1; fit() } }
     @Published private(set) var converting = false
     @Published var page = SettingsPage.sky
+    /// How much of the top it may take. An app's menus and icons go first, and in full screen there's nothing beside the camera.
+    enum Room { case all, camera, none }
+    var room = Room.all { didSet { if room != oldValue { withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { changes += 1 }; fit() } } }
+    /// Whether there's anything to see but the notch itself.
+    private var isBusy: Bool { open != nil || pull != nil || claude.asking != nil || dragging != nil || question != nil || level != nil || voice.isActive || notice != nil }
+    /// Looks at what's beside it, which may have moved.
+    func makeRoom() {
+        guard Prefs.on("notch"), let screen = Self.screen else { return }
+        let real = screen.safeAreaInsets.top > 0
+        if Front.fills { return room = real ? .camera : .none }
+        let taken = Front.bar(on: screen), middle = screen.frame.width / 2
+        func hits(_ half: CGFloat) -> Bool { taken.contains { $0.upperBound > middle - half + 1 && $0.lowerBound < middle + half - 1 } }
+        room = !real && hits(cutout.width / 2) ? .none : hits(cutout.width / 2 + wings) ? .camera : .all
+    }
+    var opened: () -> Void = {}
     var settings: () -> AnyView = { AnyView(EmptyView()) }
     let model: Model, media: Media, voice: Voice, mic = Mic(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor()
     private var panel: KeyPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
@@ -107,9 +122,9 @@ import SwiftUI
         if level != nil { return CGSize(width: max(cutout.width + 90, 290), height: cutout.height + 40) }
         if voice.isActive { return CGSize(width: max(cutout.width + 250, 460), height: cutout.height + (voice.words.count > 120 ? 104 : voice.words.count > 55 ? 76 : 58)) }
         if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
-        let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? (sides.contains { $0.count > 8 } ? 132 : 78) : 0
-        return CGSize(width: cutout.width + wings * 2, height: cutout.height)
+        return CGSize(width: cutout.width + (room == .all ? wings * 2 : 0), height: cutout.height)
     }
+    private var wings: CGFloat { micWants || beside.contains { !$0.isEmpty } ? (beside.contains { $0.count > 8 } ? 132 : 78) : 0 }
 
     /// The window is only ever as big as what it shows, so it never covers anything else. It grows before the shape does and shrinks after.
     private func fit() {
@@ -130,6 +145,12 @@ import SwiftUI
             closing = shrink
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: shrink)
         } else { panel.setFrame(next, display: true) }
+        if room == .none, !isBusy {
+            let leave = DispatchWorkItem { [weak self] in if let self, self.room == .none, !self.isBusy { self.panel.orderOut(nil) } }
+            closing?.cancel()
+            closing = leave
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: leave)
+        }
         panel.orderFrontRegardless()
     }
 
@@ -152,6 +173,7 @@ import SwiftUI
 
     func show(_ next: Panel) {
         if question != nil { answered() }
+        opened()
         grow { [weak self] in self?.open = next; self?.notice = nil }
         if next == .notes || next == .translate { panel.makeKey() } // so you can type right away
         if next == .now || next == .timer { model.objectWillChange.send() }
@@ -292,6 +314,13 @@ import SwiftUI
 
     private var shape: [String] = [], song = ""
     func tick() {
+        if let ends, ends <= Date() {
+            self.ends = nil
+            paused = 480
+            NSSound(named: "Glass")?.play()
+            say("Time")
+        }
+        guard !Front.quiet else { return }
         mic.tick()
         updates.tick()
         let showing = ["notchLeft", "notchRight"].map(Prefs.text)
@@ -300,12 +329,6 @@ import SwiftUI
         if saved != limitsRead {
             limitsRead = saved
             limits = (try? Data(contentsOf: ClaudeLine.answer)).flatMap(ClaudeLimits.init) ?? (saved == nil ? nil : limits)
-        }
-        if let ends, ends <= Date() {
-            self.ends = nil
-            paused = 480
-            NSSound(named: "Glass")?.play()
-            say("Time")
         }
         if let track = media.track, track.player != nil, track.playing, track.title != song {
             if Prefs.on("notchSongs"), !song.isEmpty, open == nil { say("\(track.title), \(track.artist)") }
@@ -316,7 +339,8 @@ import SwiftUI
     }
 
     /// What each side of the closed notch says. Empty when there's nothing to say, so the notch stays small.
-    var sides: [String] { load.map { ["↓", "\(Int($0.part * 100))%"] } ?? ["notchLeft", "notchRight"].map { words(kind($0)) } }
+    var sides: [String] { room == .all ? beside : ["", ""] }
+    private var beside: [String] { load.map { ["↓", "\(Int($0.part * 100))%"] } ?? ["notchLeft", "notchRight"].map { words(kind($0)) } }
 
     /// What a side holds. A running timer takes the right one when it has no place of its own.
     func kind(_ key: String) -> Side {
@@ -366,7 +390,8 @@ import SwiftUI
     // MARK: Microphone
 
     /// While an app is listening, or you've turned the microphone off.
-    var micSays: Bool { mic.muted || (mic.inUse && Prefs.on("micLight")) }
+    var micSays: Bool { room == .all && micWants }
+    private var micWants: Bool { mic.muted || (mic.inUse && Prefs.on("micLight")) }
 
     func flipMic() {
         let all = mic.set(!mic.muted)

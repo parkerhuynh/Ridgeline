@@ -29,11 +29,11 @@ final class NightSky {
     static let heavens = Heavens((try? String(contentsOf: Pictures.folder.appendingPathComponent("stars.txt"), encoding: .utf8)) ?? "")
     static let size = CGSize(width: 1440, height: 680)
     let layer = CALayer()
-    private let stars = CALayer(), lines = CAShapeLayer(), name = CATextLayer(), spot: Spot, sharp: CGFloat
+    private let stars = CALayer(), lines = CAShapeLayer(), name = CATextLayer(), spot: Spot, sharp: CGFloat, open: Double
     private var minute = -1, turn = 0.0, shown: String?
 
-    init(_ spot: Spot, clear: Double, sharp: CGFloat) {
-        (self.spot, self.sharp) = (spot, min(max(sharp, 0.5), 3))
+    init(_ spot: Spot, clear: Double, sharp: CGFloat, open: Double = 0) {
+        (self.spot, self.sharp, self.open) = (spot, min(max(sharp, 0.5), 3), open)
         layer.frame = CGRect(origin: .zero, size: Self.size)
         stars.frame = layer.bounds
         stars.opacity = Float(clear)
@@ -112,7 +112,7 @@ final class NightSky {
             CATransaction.setDisableActions(true)
             lines.path = path
             name.string = next
-            name.frame = CGRect(x: min(max(across.reduce(0, +) / CGFloat(max(across.count, 1)), 100), 1340) - 100, y: min(low, 560) + 12, width: 200, height: 20)
+            name.frame = CGRect(x: min(max(across.reduce(0, +) / CGFloat(max(across.count, 1)), 100), 1340) - 100, y: max(min(low, 560) + 12, open), width: 200, height: 20)
             CATransaction.commit()
         }
         CATransaction.begin()
@@ -148,7 +148,7 @@ final class LastLight {
         edge.startPoint = CGPoint(x: 0.5, y: (y - 70) / 900)
         edge.endPoint = CGPoint(x: 0.42, y: (y + 60) / 900)
         layer.opacity = Float(blend([(0, [0.2]), (0.35, [0.85]), (0.9, [1]), (1, [0])], next)[0])
-        if Int(next * 6) != step { step = Int(next * 6); layer.contents = Pictures.sunlit(peak, Outside.color(next)) }
+        if Int(next * 6) != step { step = Int(next * 6); let color = Outside.color(next); layer.contents = Pictures.art("sunlit \(peak) \(color)") { Pictures.sunlit(peak, color) } }
         CATransaction.commit()
     }
 }

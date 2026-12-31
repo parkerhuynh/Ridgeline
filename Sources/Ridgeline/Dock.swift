@@ -124,7 +124,7 @@ struct DockItem: Identifiable, Equatable {
 
     /// Touching the bottom edge brings the dock above your windows; leaving it sends it back to the desktop.
     private func pointerMoved() {
-        guard !raised, panel.isVisible, let screen = NSScreen.screens.first else { return }
+        guard !raised, !Front.quiet, panel.isVisible, let screen = NSScreen.screens.first else { return }
         let pointer = NSEvent.mouseLocation
         guard panel.frame.minX...panel.frame.maxX ~= pointer.x, screen.frame.minY - 1...screen.frame.minY + 2 ~= pointer.y else { return }
         panel.level = .popUpMenu
