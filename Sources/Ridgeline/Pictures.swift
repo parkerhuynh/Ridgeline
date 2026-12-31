@@ -82,6 +82,49 @@ enum Pictures {
         return made
     }
 
+    private static func pixels(_ name: String) -> [UInt8]? {
+        guard let picture = load(name + ".webp") else { return nil }
+        var data = [UInt8](repeating: 0, count: picture.width * picture.height * 4)
+        data.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        }
+        return data
+    }
+    private static let moonColor = pixels("moon"), moonShape = pixels("moon-shape")
+    private static var moonNow: (phase: Double, picture: CGImage)?
+
+    /// NASA's map of the near side and the real heights of its craters, lit by the sun from where it is tonight. The dark part keeps the faint light Earth sends back.
+    static func moon(_ phase: Double) -> CGImage? {
+        if let now = moonNow, now.phase == phase { return now.picture }
+        let side = 512, turn = phase * 2 * .pi
+        guard let color = moonColor, let shape = moonShape, color.count == side * side * 4, shape.count == color.count else { return nil }
+        let sun = (x: Float(sin(turn)), y: Float(0.03), z: Float(-cos(turn))), all = 1 - expf(-1.7 * 1.25)
+        var out = [UInt8](repeating: 0, count: color.count)
+        for row in 0..<side { for column in 0..<side {
+            let i = (row * side + column) * 4, x = (Float(column) + 0.5) / Float(side) * 2 - 1, y = 1 - (Float(row) + 0.5) / Float(side) * 2, far = (x * x + y * y).squareRoot()
+            let cover = min(max((1 - far) * Float(side) / 2 + 0.5, 0), 1)
+            guard cover > 0 else { continue }
+            let z = max(1 - far * far, 0).squareRoot(), rim = min(z / 0.25, 1) // right at the edge the heights are seen too flat to trust
+            func bump(_ c: Int, _ plain: Float) -> Float { plain + (Float(shape[i + c]) / 127.5 - 1 - plain) * rim }
+            let straight = max(bump(0, x) * sun.x + bump(1, y) * sun.y + bump(2, z) * sun.z, 0), day = min(max((x * sun.x + y * sun.y + z * sun.z) * 9 + 0.35, 0), 1)
+            // Moon dust sends light back the way it came, so a full moon is as bright at its edge as in its middle.
+            let light = straight / (straight + max(z, 0.02)) * 2 * day * 0.8 + straight * 0.2
+            let gray = (Float(color[i]) + Float(color[i + 1]) + Float(color[i + 2])) / 765
+            for (c, tint, earth) in [(0, Float(1.05), Float(0.03)), (1, 1, 0.04), (2, 0.93, 0.058)] {
+                let dust = powf((gray * 0.55 + Float(color[i + c]) / 255 * 0.45) / 0.62, 1.35)
+                out[i + c] = UInt8(min((1 - expf(-1.7 * 1.02 * dust * (light * tint + earth))) / all, 1) * cover * 255)
+            }
+            out[i + 3] = UInt8(cover * 255)
+        } }
+        guard let picture = CGDataProvider(data: Data(out) as CFData).flatMap({
+            CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        }) else { return nil }
+        moonNow = (phase, picture)
+        return picture
+    }
+
     /// Curtains of light, small on purpose: stretching the picture is what makes them soft.
     static let aurora: CGImage? = {
         let (width, height) = (240, 100)

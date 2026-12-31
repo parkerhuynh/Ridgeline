@@ -5,11 +5,12 @@ import SwiftUI
 
 /// The black shape around the camera. Closed, it can show a little on each side. Open, it holds the panels you picked.
 @MainActor final class Notch: ObservableObject {
-    enum Panel: String, CaseIterable { case now = "Now", mirror = "Mirror", notes = "Notes", apps = "Apps", files = "Files", timer = "Timer", day = "Day", updates = "Updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi", phone = "Phone"
+    enum Panel: String, CaseIterable { case now = "Now", mirror = "Mirror", notes = "Notes", apps = "Apps", files = "Files", timer = "Timer", day = "Day", updates = "Updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi", phone = "Phone", settings = "Settings"
+        static let picks = allCases.filter { $0 != .settings } // Settings is always there, behind the gear
         var icon: String {
             switch self {
             case .now: "play.circle"; case .mirror: "person.crop.square"; case .notes: "pencil"; case .apps: "square.grid.2x2"; case .files: "tent"; case .timer: "timer"; case .day: "calendar"
-            case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"
+            case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"; case .settings: "gearshape"
             }
         }
     }
@@ -43,6 +44,8 @@ import SwiftUI
     @Published private(set) var load: News.Load? // a download coming in
     func loading(_ next: News.Load?) { if next != load { load = next; changes += 1; fit() } }
     @Published private(set) var converting = false
+    @Published var page = SettingsPage.sky
+    var settings: () -> AnyView = { AnyView(EmptyView()) }
     let model: Model, media: Media, voice: Voice, mic = Mic(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor()
     private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 
@@ -53,7 +56,7 @@ import SwiftUI
         files = (Prefs.store.stringArray(forKey: "shelf") ?? []).map(URL.init(fileURLWithPath:))
         panel = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
+        panel.level = Self.level
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -63,7 +66,10 @@ import SwiftUI
         panel.becomesKeyOnlyIfNeeded = true
         panel.contentView = ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic, voice: voice).font(.system(size: 13)).foregroundStyle(bright)
             .buttonStyle(.plain).environment(\.colorScheme, .dark))
+        // A window to choose files from, or a question, belongs in front of the notch.
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if NSApp.modalWindow != nil { self?.panel.level = .normal } } }
     }
+    private static let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
 
     // MARK: Size
 
@@ -78,16 +84,20 @@ import SwiftUI
     }
 
     var width: CGFloat { max(Prefs.number("notchWidth"), 520) }
-    var panels: [Panel] { chosen(Prefs.text("notchPanels")) }
+    var panels: [Panel] { chosen(Prefs.text("notchPanels")).filter { $0 != .settings } }
+    /// How wide the open panel is.
+    var across: CGFloat { open == .settings ? Self.settingsSize.width : width }
+    private static let settingsSize = CGSize(width: 880, height: 580)
 
     var size: CGSize {
+        if open == .settings { return CGSize(width: Self.settingsSize.width, height: cutout.height + min(Self.settingsSize.height, (NSScreen.screens.first?.visibleFrame.height ?? 900) - 40)) }
         if let open {
             let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230, .updates: 262, .translate: 230, .scores: 250, .wifi: 214, .phone: 230]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
         if dragging != nil { return CGSize(width: max(cutout.width + 260, 460), height: cutout.height + 134) }
         if question != nil { return CGSize(width: max(cutout.width + 330, 520), height: cutout.height + 60) }
-        if level != nil { return CGSize(width: cutout.width, height: cutout.height + 158) }
+        if level != nil { return CGSize(width: max(cutout.width + 90, 290), height: cutout.height + 40) }
         if voice.isActive { return CGSize(width: max(cutout.width + 250, 460), height: cutout.height + (voice.words.count > 120 ? 104 : voice.words.count > 55 ? 76 : 58)) }
         if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
         let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? (sides.contains { $0.count > 8 } ? 132 : 78) : 0
@@ -99,7 +109,7 @@ import SwiftUI
         guard Prefs.on("notch"), let screen = NSScreen.screens.first else { return panel.orderOut(nil) }
         closing?.cancel()
         func frame(_ size: CGSize) -> NSRect {
-            let size = CGSize(width: size.width + 40, height: size.height + (open == nil ? 0 : 40)) // room for the soft edge
+            let size = CGSize(width: size.width + 40, height: size.height + (open == nil ? 0 : 20)) // room for the curves at the top, and a little bounce
             return NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height)
         }
         let next = frame(size), now = panel.frame
@@ -123,11 +133,11 @@ import SwiftUI
     private func grow(_ change: @escaping () -> Void) {
         guard Prefs.on("notch"), let screen = NSScreen.screens.first else { return change() }
         closing?.cancel()
-        let room = CGSize(width: max(width, 520) + 40, height: cutout.height + 342)
+        let room = CGSize(width: max(width, Self.settingsSize.width) + 40, height: cutout.height + Self.settingsSize.height + 20)
         panel.setFrame(NSRect(x: screen.frame.midX - room.width / 2, y: screen.frame.maxY - room.height, width: room.width, height: room.height), display: true)
         panel.orderFrontRegardless()
         DispatchQueue.main.async { [weak self] in
-            withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.44, dampingFraction: 0.8)) { change() }
+            withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.82)) { change() }
             self?.fit()
         }
     }
@@ -138,13 +148,37 @@ import SwiftUI
         if next == .notes || next == .translate { panel.makeKey() } // so you can type right away
         if next == .now || next == .timer { model.objectWillChange.send() }
         if monitor == nil {
-            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
+            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { if self?.held == false { self?.close() } } }
         }
+        (entered, left) = (false, nil)
+        watch?.invalidate()
+        watch = .scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.look() } } // rests while a menu is open
+    }
+
+    // MARK: The pointer leaving
+
+    private var watch: Timer?, entered = false, left: Date?
+    /// Stays open and out of the pointer's way, for moving icons in the menu bar.
+    var held = false { didSet { panel.ignoresMouseEvents = held } }
+
+    /// Closes once the pointer has been and gone. Opened with a shortcut, it waits until the pointer first comes by.
+    private func look() {
+        guard open != nil else { watch?.invalidate(); return }
+        let picking = NSColorPanel.sharedColorPanelExists && NSColorPanel.shared.isVisible
+        panel.level = picking ? .normal : Self.level
+        guard let screen = NSScreen.screens.first else { return }
+        let area = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height + 2).insetBy(dx: -12, dy: -12)
+        if area.contains(NSEvent.mouseLocation) { (entered, left) = (true, nil); return }
+        let typing = panel.isKeyWindow && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 3
+        guard entered, !held, !picking, !typing, NSEvent.pressedMouseButtons == 0 else { left = nil; return }
+        if let left { if Date().timeIntervalSince(left) > 0.3 { close() } } else { left = Date() }
     }
 
     func close() {
         if question != nil { answered() }
         guard open != nil else { return }
+        watch?.invalidate()
+        if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.orderOut(nil) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         if panel.isKeyWindow { panel.orderOut(nil) } // gives the keyboard back
@@ -154,11 +188,10 @@ import SwiftUI
 
     func hovered(_ over: Bool) {
         leaving?.cancel()
-        let opens = Prefs.text("notchOpens") == "When I point at it"
-        guard over ? opens && open == nil : opens && open != nil && !panel.isKeyWindow else { return }
-        let work = DispatchWorkItem { [weak self] in over ? self?.toggle() : self?.close() }
+        guard over, open == nil, Prefs.text("notchOpens") == "When I point at it" else { return }
+        let work = DispatchWorkItem { [weak self] in if self?.open == nil { self?.toggle() } }
         leaving = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (over ? 0.12 : 0.6), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
 
     /// One line that drops down, then goes away by itself.
@@ -170,7 +203,7 @@ import SwiftUI
         DispatchQueue.main.asyncAfter(deadline: .now() + (button == nil ? 4 : 8)) { [weak self] in if self?.notice == next { self?.hush() } }
     }
 
-    /// The notch grows down around an upright level, and goes back a moment after the last press.
+    /// The notch grows down around the level, and goes back a moment after the last press.
     func show(_ next: Level) {
         if level == nil, open == nil { grow { [weak self] in self?.level = next } } else { withAnimation(.easeOut(duration: 0.12)) { level = next } }
         levelEnds?.cancel()

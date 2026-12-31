@@ -33,6 +33,7 @@ import VantageCore
         dock = Dock()
         launcher = Launcher()
         notch = Notch(model: model, media: media, voice: voice)
+        notch.settings = { [weak self] in AnyView(self.map { $0.settingsView($0.notch.page, inNotch: true) }) }
         addVoice()
         campsite.files = { [weak self] in self?.notch.files ?? [] }
         campsite.hold = { [weak self] in self?.notch.hold($0); self?.notch.say($0.count == 1 ? "\($0[0].lastPathComponent) is in the tent" : "\($0.count) files are in the tent") }
@@ -212,6 +213,8 @@ import VantageCore
         notch.say(news.words)
     }
 
+    private var trail: Bool { !Prefs.on("climber") || Prefs.on("trail") } // without a climber the line is all there is
+
     private var ridge: RidgeLine? {
         if focusing, let start = model.podium?.focusStart {
             return RidgeLine(done: Date().timeIntervalSince(start) / (max(Prefs.number("focusMinutes"), 1) * 60), color: "#f1ecff", glow: "#b9a5ff",
@@ -223,7 +226,7 @@ import VantageCore
         if Prefs.on("flag"), let p = model.podium, p.goal > 0, p.hours >= p.goal { goal = "\(p.goal.formatted()) hours" }
         let pace = Prefs.on("climber") ? Pace(rawValue: Prefs.text("climbPace")) ?? .day : .day
         return RidgeLine(done: climbed(Date(), pace: pace, from: from, to: to), marks: pace == .day ? model.events : [], color: Prefs.text("ridgeColor"), // events belong to today's hours
-                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, flag: goal)
+                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, trail: trail, flag: goal)
     }
 
     /// Fog for the first 15 minutes after the Mac is first used in the morning.
@@ -553,12 +556,18 @@ import VantageCore
     @objc private func openLauncher() { launcher.toggle() }
 
     @objc private func openSettings() { showSettings(nil) }
+    private func settingsView(_ page: SettingsPage, inNotch: Bool) -> SettingsView {
+        SettingsView(page: page, updater: updater, voice: voice, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) }, restart: { [weak self] in self?.restartToUpdate() },
+                     choosePhoto: { [weak self] in self?.choosePhoto() }, showLock: { [weak self] in self?.notch.close(); self?.showAway() }, inNotch: inNotch, picked: { [weak self] in self?.notch.page = $0 })
+    }
+
+    /// Everything is set from the notch. With the notch turned off, the same pages come in a window.
     private func showSettings(_ page: SettingsPage?) {
+        let named = CommandLine.arguments.firstIndex(of: "--page").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }.flatMap(SettingsPage.init)
+        if let next = page ?? (settings == nil ? named : nil) { notch.page = next }
+        guard !Prefs.on("notch") else { return notch.show(.settings) }
         if settings == nil {
-            let named = CommandLine.arguments.firstIndex(of: "--page").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
-            let view = SettingsView(page: page ?? named.flatMap(SettingsPage.init) ?? .sky, updater: updater, voice: voice, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) },
-                                    restart: { [weak self] in self?.restartToUpdate() },
-                                    choosePhoto: { [weak self] in self?.choosePhoto() }, showLock: { [weak self] in self?.showAway() })
+            let view = settingsView(notch.page, inNotch: false)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Ridgeline Settings"
             window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
@@ -584,7 +593,7 @@ import VantageCore
         switch page {
         case .focus: return (picture, RidgeLine(done: 0.6, color: "#f1ecff", glow: "#b9a5ff", climber: Prefs.on("climber"), lamp: true, solid: true))
         case .ridge: return (picture, Prefs.on("ridge") ? RidgeLine(done: 0.6, marks: Prefs.on("ridgeEvents") ? (model.events.isEmpty ? sample : model.events) : [], color: Prefs.text("ridgeColor"),
-                                                                                   climber: Prefs.on("climber"), lamp: picture.sky != .day) : nil)
+                                                                                   climber: Prefs.on("climber"), lamp: picture.sky != .day, trail: trail) : nil)
         default: return (picture, nil)
         }
     }

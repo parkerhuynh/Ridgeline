@@ -3,7 +3,7 @@ import Metal
 
 /// Snow, petals, leaves and lanterns. The graphics chip draws every one of them from a single small picture in one go (GPU instancing),
 /// and works out where each belongs from its number and the time, so nothing is stored or moved here.
-final class Flurry: CAMetalLayer {
+final class Flurry: Live {
     /// One depth of the fall: near things are larger and faster. Laid out as the shader reads it.
     struct Depth {
         var count: Int
@@ -13,86 +13,32 @@ final class Flurry: CAMetalLayer {
     private struct Kind { var size, speed, alpha, drift, sway, spin, tumble, up, top, height, tall, pictures: Float }
     private struct World { var size: SIMD2<Float>, time: Float }
 
-    private static let chip = MTLCreateSystemDefaultDevice(), queue = chip?.makeCommandQueue()
-    private static let line = DispatchQueue(label: "flurry", qos: .utility)
-    private static let look: MTLRenderPipelineState? = {
-        guard let chip, let code = try? chip.makeLibrary(source: shader, options: nil) else { return nil }
-        let look = MTLRenderPipelineDescriptor()
-        look.vertexFunction = code.makeFunction(name: "place")
-        look.fragmentFunction = code.makeFunction(name: "paint")
-        let color = look.colorAttachments[0]!
-        color.pixelFormat = .bgra8Unorm
-        color.isBlendingEnabled = true
-        (color.sourceRGBBlendFactor, color.sourceAlphaBlendFactor) = (.one, .one)
-        (color.destinationRGBBlendFactor, color.destinationAlphaBlendFactor) = (.oneMinusSourceAlpha, .oneMinusSourceAlpha)
-        return try? chip.makeRenderPipelineState(descriptor: look)
-    }()
+    private static let look = style(shader, "place", "paint")
 
-    private var kinds: [(Kind, Int)] = [], sheet: MTLTexture?, link: CADisplayLink?
-    private let free = DispatchSemaphore(value: 1)
+    private var kinds: [(Kind, Int)] = [], sheet: MTLTexture?
 
     /// Falls from `top` for `height`, or rises that far with `up`. The pictures must all be one size.
     init?(_ pictures: [CGImage?], _ depths: [Depth], up: Bool = false, top: Double = -40, height: Double = 980) {
         let pictures = pictures.compactMap { $0 }
         guard Self.look != nil, let first = pictures.first, let sheet = Self.sheet(pictures) else { return nil }
-        super.init()
+        super.init(CGRect(origin: .zero, size: Stage.size), sharp: 1.5)
         self.sheet = sheet
         kinds = depths.map { (Kind(size: $0.size, speed: $0.speed, alpha: $0.alpha, drift: $0.drift, sway: $0.sway, spin: $0.spin, tumble: $0.tumble, up: up ? 1 : 0,
                                    top: Float(top), height: Float(height), tall: Float(first.height) / Float(first.width), pictures: Float(pictures.count)), $0.count) }
-        device = Self.chip
-        pixelFormat = .bgra8Unorm
-        colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-        isOpaque = false
-        framebufferOnly = true
-        frame = CGRect(origin: .zero, size: Stage.size)
-        drawableSize = CGSize(width: Stage.size.width * 1.5, height: Stage.size.height * 1.5)
-        actions = ["contents": NSNull()]
-        let link = MainActor.assumeIsolated { NSScreen.main?.displayLink(target: Pull(self), selector: #selector(Pull.pull)) }
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
-        link?.add(to: .main, forMode: .common)
-        self.link = link
     }
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { nil }
-    deinit { link?.invalidate() }
 
-    /// The link holds on to what it calls, so it calls this and not the layer.
-    private final class Pull: NSObject {
-        weak var layer: Flurry?
-        init(_ layer: Flurry) { self.layer = layer }
-        @objc func pull() { layer?.draw() }
-    }
-
-    /// Keeps one frame while the scenery is still.
-    var resting = false { didSet { link?.isPaused = resting; if resting { draw() } } }
-
-    private func draw() {
-        // Never waits for the screen: if the last frame is still being made, this one is skipped.
-        guard let sheet, free.wait(timeout: .now()) == .success else { return }
-        // The layer's own clock, so it stops and goes on with the scene around it.
-        let world = World(size: SIMD2(Float(Stage.size.width), Float(Stage.size.height)), time: Float(convertTime(CACurrentMediaTime(), from: nil).truncatingRemainder(dividingBy: 20000)))
-        let kinds = self.kinds, free = self.free
-        Self.line.async { [weak self] in
-            defer { free.signal() }
-            var world = world
-            guard let look = Self.look, let frame = self?.nextDrawable(), let work = Self.queue?.makeCommandBuffer() else { return }
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = frame.texture
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-            pass.colorAttachments[0].storeAction = .store
-            guard let brush = work.makeRenderCommandEncoder(descriptor: pass) else { return }
-            brush.setRenderPipelineState(look)
-            brush.setVertexBytes(&world, length: MemoryLayout<World>.stride, index: 0)
-            brush.setFragmentTexture(sheet, index: 0)
-            for (kind, count) in kinds where count > 0 {
-                var kind = kind
-                brush.setVertexBytes(&kind, length: MemoryLayout<Kind>.stride, index: 1)
-                brush.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
-            }
-            brush.endEncoding()
-            work.present(frame)
-            work.commit()
+    override func paint(_ brush: MTLRenderCommandEncoder, _ time: Float) {
+        guard let look = Self.look, let sheet else { return }
+        var world = World(size: SIMD2(Float(Stage.size.width), Float(Stage.size.height)), time: time)
+        brush.setRenderPipelineState(look)
+        brush.setVertexBytes(&world, length: MemoryLayout<World>.stride, index: 0)
+        brush.setFragmentTexture(sheet, index: 0)
+        for (kind, count) in kinds where count > 0 {
+            var kind = kind
+            brush.setVertexBytes(&kind, length: MemoryLayout<Kind>.stride, index: 1)
+            brush.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
         }
     }
 

@@ -21,7 +21,7 @@ final class Camp {
     }
 
     let layer = CALayer()
-    private let fire = Campfire(tall: 30, small: true), tent = CALayer(), glow = CALayer(), halo = CAGradientLayer(), body = CALayer(), lamp = CAGradientLayer()
+    private let fire = Campfire(wide: 17, small: true), tent = CALayer(), glow = CALayer(), halo = CAGradientLayer(), body = CALayer(), lamp = CAGradientLayer()
     private var x: Double?, line: RidgeLine?, sky: Sky?, wet = false, busy: DispatchWorkItem?, drinks = Date()
     private static let meter = 16.26 // points on the picture
     var still = false { didSet { if still != oldValue { idle(); fire.burn(!still) } } }
@@ -189,13 +189,16 @@ final class Camp {
     }
 }
 
-/// The flames in front of the tent. They were worked out once as real burning gas, and play in a loop: 120 pictures, 12 across.
+/// The fire in front of the tent. The gas burns for real on the graphics chip, see Live.swift, with a picture of it for when everything holds still.
 final class Campfire {
-    /// Its position is the middle of the logs.
+    /// Its position is where the coals lie.
     let layer = CALayer(), pit = CALayer()
-    private let flames = CALayer(), warmth = CAGradientLayer()
+    private let picture = CALayer(), warmth = CAGradientLayer(), back = CALayer(), front = CALayer(), wide: Double, small: Bool
 
-    init(tall: Double, small: Bool = false) {
+    /// `between` goes inside the flames: the logs and stones nearest to you.
+    init(wide: Double, small: Bool = false, between: CALayer? = nil) {
+        (self.wide, self.small) = (wide, small)
+        let tall = wide * 1.75
         warmth.type = .radial
         warmth.colors = [cgColor("#ff8a34", 0.42), cgColor("#ff7a2a", 0.13), cgColor("#ff7a2a", 0)]
         warmth.locations = [0, 0.35, 1]
@@ -203,24 +206,23 @@ final class Campfire {
         warmth.endPoint = CGPoint(x: 1, y: 1)
         warmth.frame = CGRect(x: -tall, y: -tall * 1.15, width: tall * 2, height: tall * 1.8)
         pit.frame = CGRect(x: -10, y: -10, width: 20, height: 15) // up close the logs are already in the picture
-        flames.contents = Pictures.cloud(small ? "flames-small" : "flames")
-        flames.frame = CGRect(x: -tall * 0.3, y: -tall, width: tall * 0.6, height: tall)
-        flames.contentsRect = Self.shot(20)
-        (small ? [warmth, pit, flames] : [warmth, flames]).forEach(layer.addSublayer)
+        picture.contents = Pictures.cloud("flame")
+        picture.frame = CGRect(x: -wide / 2, y: -tall, width: wide, height: tall)
+        back.addSublayer(picture)
+        ([warmth] + (small ? [pit] : []) + [back] + [between].compactMap { $0 } + [front]).forEach(layer.addSublayer)
     }
-    private static func shot(_ at: Int) -> CGRect { CGRect(x: Double(at % 12) / 12, y: Double(at / 12) / 10, width: 1.0 / 12, height: 0.1) }
 
     func burn(_ on: Bool) {
-        flames.removeAllAnimations()
         warmth.removeAllAnimations()
+        for part in [back, front] { part.sublayers?.filter { $0 is Flame }.forEach { $0.removeFromSuperlayer() } }
+        picture.isHidden = false
         guard on else { return }
-        let film = CAKeyframeAnimation(keyPath: "contentsRect")
-        film.values = (0..<120).map { NSValue(rect: Self.shot($0)) }
-        film.calculationMode = .discrete
-        film.duration = 4
-        film.repeatCount = .infinity
-        flames.add(film, forKey: "film")
         Self.flicker(warmth, from: 0.65, to: 1)
+        guard let flame = Flame(wide: wide, sharp: small ? 3 : 2, sparks: small ? 6 : 34) else { return }
+        picture.isHidden = true
+        back.addSublayer(flame)
+        // Some of the flames come out on your side of the logs.
+        if !small, let near = Flame(wide: wide * 0.64, sharp: 2, strength: 0.8, mirrored: true) { near.position.y -= 4; front.addSublayer(near) }
     }
 
     /// Uneven, the way firelight is.
@@ -256,13 +258,29 @@ final class CloseUp {
         let back = add(Stage.still(Scenery(sky: sky), size: CGSize(width: 180, height: 112)), CGRect(x: -760, y: -330, width: 2592, height: 1620))
         back.opacity = 0.85
         let ground = CGRect(x: 0, y: 300, width: 1440, height: 600)
-        _ = add(Pictures.sprite("close_dark", sky, keep: false), ground)
+        let dark = Pictures.sprite("close_dark", sky, keep: false)
+        _ = add(dark, ground)
         // The same view by firelight, with the lamp in the tent after dark. It flickers with the flames.
-        let glow = add(Pictures.sprite(lit ? "close_lit" : "close_fire", sky, keep: false), ground)
+        let bright = Pictures.sprite(lit ? "close_lit" : "close_fire", sky, keep: false), glow = add(bright, ground)
         glow.opacity = lit ? 0.92 : 0.6
         if !still { Campfire.flicker(glow, from: lit ? 0.8 : 0.42, to: lit ? 1 : 0.7) }
-        let fire = Campfire(tall: 265)
-        fire.layer.position = CGPoint(x: 740, y: 744)
+        // The nearest logs and stones again, in front of the flames.
+        let near = CALayer(), shape = CALayer(), at = CGPoint(x: 739, y: 748)
+        near.bounds = CGRect(origin: .zero, size: ground.size)
+        near.anchorPoint = .zero
+        near.position = CGPoint(x: ground.minX - at.x, y: ground.minY - at.y)
+        shape.frame = near.bounds
+        shape.contents = Pictures.cloud("close-front")
+        near.mask = shape
+        for (contents, opacity) in [(dark, Float(1)), (bright, 0.75)] {
+            let part = CALayer()
+            part.frame = near.bounds
+            part.contents = contents
+            part.opacity = opacity
+            near.addSublayer(part)
+        }
+        let fire = Campfire(wide: 150, between: near)
+        fire.layer.position = at
         fire.burn(!still)
         layer.addSublayer(fire.layer)
         guard !home || !still else { return }
