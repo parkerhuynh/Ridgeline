@@ -42,6 +42,32 @@ struct TourView: View {
     }
 }
 
+/// What came with this version, from the same notes as its release page.
+struct NewsView: View {
+    let close: () -> Void
+    private let parts = news((try? String(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/NOTES.md"), encoding: .utf8)) ?? "")
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("What's new").font(.system(size: 42, weight: .light))
+            Text("Ridgeline \(Updater.current)").font(.system(size: 18)).foregroundStyle(quiet).padding(.top, 6)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                        VStack(alignment: .leading, spacing: 8) {
+                            if !part.title.isEmpty { Text(part.title).font(.system(size: 20, weight: .medium)).foregroundStyle(warm) }
+                            ForEach(part.lines, id: \.self) { Text($0).font(.system(size: 16)).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize).frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true).padding(.top, 30)
+            HStack { Spacer(); Button("Done", action: close).buttonStyle(Pill(fill: warm, ink: ink)).keyboardShortcut(.defaultAction) }.padding(.top, 30)
+        }
+        .frame(width: 640)
+    }
+}
+
 @MainActor final class TourPlace: ObservableObject {
     @Published private(set) var at = 0
     private(set) var back = false

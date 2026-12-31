@@ -12,6 +12,7 @@ import VantageCore
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
     private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
+    private lazy var noticeCenter = NoticeCenter(notices: notices, model: model)
     private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
     private var dockLook: [Bool] = []
@@ -135,6 +136,7 @@ import VantageCore
         wild.tolerance = 600 // so it's a surprise
         NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in MainActor.assumeIsolated { self?.gaze() } }
         tick()
+        showNews()
         askForPermissions()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
@@ -143,6 +145,18 @@ import VantageCore
             case "settings": openSettings()
             case "files": Files.open(CommandLine.arguments.indices.contains(at + 2) ? URL(fileURLWithPath: CommandLine.arguments[at + 2]) : nil)
             case "launcher": openLauncher()
+            case "hidebar": Task { // and this
+                let bar = BarIcons()
+                @MainActor func say(_ when: String) { NSLog("\(when): \(bar.all.map { "\($0.name)\(BarIcons.isHidden($0) ? " hidden" : "")" })") }
+                @MainActor func wait() async { while bar.moving { try? await Task.sleep(for: .seconds(0.5)) }; try? await Task.sleep(for: .seconds(1)) }
+                await bar.look(); say("bar before")
+                guard let one = bar.all.first(where: { $0.name == CommandLine.arguments.last }) else { return NSLog("that icon WAS NOT there") }
+                bar.hide(one.id, true); await wait(); say("bar after hiding")
+                if let now = bar.all.first(where: { $0.id == one.id }), !BarIcons.isHidden(now) { NSLog("the icon WAS NOT hidden") }
+                try? await Task.sleep(for: .seconds(5))
+                bar.hide(one.id, false); await wait(); say("bar after showing")
+                if bar.all.first(where: { $0.id == one.id }).map(BarIcons.isHidden) != false { NSLog("the icon DID NOT come back") }
+            }
             case "movebar": Task { // for the build's own check
                 let bar = BarIcons()
                 await bar.look()
@@ -257,10 +271,11 @@ import VantageCore
         let rise = model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), set = model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600)
         let snowing = Prefs.text("snow") == "Always" || (Prefs.text("snow") == "When it snows" && isSnow(model.weather?.code ?? 0))
         let aurora = Prefs.text("aurora"), weather = rain(model.weather?.code ?? 0), wet = Prefs.text("rain")
+        let lit = !locked && focusing && Prefs.text("focusLook") == "Northern lights"
         let raining = !snowing && (wet == "Always" || wet == "Always, with lightning" || (wet == "When it rains" && weather.falling))
         return Scenery(wall: Wall(rawValue: Prefs.text("wall")) ?? .mountain, peak: Peak(rawValue: Prefs.text("peak")) ?? .first, sky: Sky(rawValue: Prefs.text("sky")) ?? sky(at: now, sunrise: rise, sunset: set),
                        focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
-                       aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
+                       aurora: lit || aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
                        rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
                        season: locked || focusing ? nil : dressed(now),
                        phase: Prefs.on("moonPhase") ? (moonPhase(now) * 60).rounded() / 60 : 0.5,
@@ -350,6 +365,15 @@ import VantageCore
     }
     private let opened = Date()
 
+    /// Once, the first time a new version runs. A Mac that never had Ridgeline gets the tour instead.
+    private func showNews() {
+        let last = Prefs.store.string(forKey: "lastVersion")
+        guard last != Updater.current else { return }
+        Prefs.store.set(Updater.current, forKey: "lastVersion")
+        guard last != nil || Prefs.on("toured") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in if self?.sheet.showing == "" { self?.run(.news) } }
+    }
+
     /// Takes you to each settings page that still needs you, then says if Vantage doesn't know you yet.
     private func askForPermissions() {
         guard !testing else { return }
@@ -363,7 +387,8 @@ import VantageCore
             guard let self, self.voice.assistantOn, self.voice.assistant.isUnsure else { return }
             self.notch.say("Vantage doesn't know your voice yet", "Teach it") { [weak self] in self?.showSettings(.voice) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { walk.beginIfNeeded() }
+        @MainActor func begin() { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in if self?.sheet.showing == "news" { begin() } else { walk.beginIfNeeded() } } }
+        begin()
         guard !Prefs.on("toured") else { return }
         Prefs.store.set(true, forKey: "toured")
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.notch.say("See what's new in a short tour", "Show Me") { self?.run(.tour) } }
@@ -378,7 +403,7 @@ import VantageCore
         case .controls: sheet.toggle("controls", .corner) { ScrollView(showsIndicators: false) { ControlsView(mixer: mixer, mic: notch.mic, awake: awake, media: media, run: { [weak self] act in close(); self?.run(act) }) }.fixedSize(horizontal: true, vertical: false) }
         case .health: sheet.toggle("health", .whole) { HealthView(health: health, run: { [weak self] act in close(); self?.run(act) }) }
         case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
-        case .notices: sheet.toggle("notices", .corner) { NoticesView(notices: notices, model: model, close: close) }
+        case .notices: sheet.close(); noticeCenter.toggle()
         case .day: sheet.toggle("day", .corner) { DayView(model: model).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34)) }
         case .left: snapper.press(.leftHalf)
         case .right: snapper.press(.rightHalf)
@@ -415,6 +440,7 @@ import VantageCore
         case .sticky: Prefs.store.set(true, forKey: "stickies"); stickies.match(); stickies.toggle()
         case .sweep: sweep.begin(); sheet.toggle("sweep", .whole, keys: { [weak self] in self?.sweep.key($0) ?? false }) { SweepView(sweep: sweep) }
         case .report: report()
+        case .news: sheet.toggle("news", .whole) { NewsView(close: close) }
         case .tour: tourPlace.start(); sheet.toggle("tour", .whole, keys: { [weak self] in self?.tourKey($0) ?? false }) { TourView(run: { [weak self] act in close(); self?.run(act) }, close: close, place: tourPlace) }
         case .shot: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app"))
         }
@@ -452,10 +478,12 @@ import VantageCore
         let desktop = scenery(locked: false), still = isStill || !(desktop.rain > 0 || desktop.snow > 0) && restsOnBattery, line = ridge // rain and snow keep falling on battery
         let moved = ridgeHeights != desktop.peak.edge
         ridgeHeights = desktop.peak.edge
+        let picks = Self.skyKeys.map { "\(Prefs.store.object(forKey: $0) ?? "")" }, seconds = blend(from: lastDesktop, to: desktop, picked: picks != lastPicks)
+        (lastPicks, lastDesktop) = (picks, desktop)
         for wall in walls {
             if moved { wall.stage.redraw() }
             wall.setBar(Prefs.text("barLook"))
-            wall.stage.show(desktop)
+            wall.stage.show(desktop, over: seconds)
             wall.stage.setClock(hours, today)
             wall.stage.setRidge(line)
             wall.stage.setFog(foggy)
@@ -534,6 +562,16 @@ import VantageCore
             plain.wind = 0 // or every gust would draw it again
             LockPicture.match(plain)
         } else { LockPicture.restore() }
+    }
+
+    private static let skyKeys = ["wall", "peak", "sky", "snow", "rain", "moonPhase", "snowAmount", "aurora", "stars", "moon", "mist", "realStars", "lastLight", "wind", "focus", "focusSky", "focusLook", "city"] + Season.allCases.map(\.key)
+    private var lastPicks: [String] = [], lastDesktop: Scenery?
+    /// The sun and the weather change slowly, as they do outside. What you pick yourself shows right away.
+    private func blend(from old: Scenery?, to new: Scenery, picked: Bool) -> Double {
+        if let at = CommandLine.arguments.firstIndex(of: "--blend") { return Double(CommandLine.arguments[at + 1]) ?? 90 }
+        guard let old, !picked else { return 1.2 }
+        if old.focus != new.focus { return 4 }
+        return old.sky != new.sky || (old.rain > 0) != (new.rain > 0) || (old.snow > 0) != (new.snow > 0) ? 90 : 12
     }
 
     // MARK: Voice
@@ -686,7 +724,7 @@ import VantageCore
         add("Search Everything  \(Shortcuts.keys("launcher").shown)", #selector(openLauncher))
         menu.addItem(.separator())
         for (act, id) in [(Act.board, "board"), (.controls, "controls"), (.health, "health"), (.notices, "notices"), (.clips, "clips")] { add("\(act.rawValue)  \(Shortcuts.keys(id).shown)", #selector(pickAct), value: act.rawValue) }
-        for act in [Act.tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
+        for act in [Act.news, .tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))
@@ -731,7 +769,7 @@ import VantageCore
 
     @objc private func openSettings() { showSettings(nil) }
     private func settingsView(_ page: SettingsPage, inNotch: Bool) -> SettingsView {
-        SettingsView(page: page, updater: updater, voice: voice, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) }, restart: { [weak self] in self?.restartToUpdate() },
+        SettingsView(page: page, updater: updater, voice: voice, look: { [weak self] in self?.preview($0) ?? (Scenery(), nil) }, pieces: { [weak self] in self?.pieces($0) ?? [] }, restart: { [weak self] in self?.restartToUpdate() },
                      choosePhoto: { [weak self] in self?.choosePhoto() }, showLock: { [weak self] in self?.notch.close(); self?.showAway() }, inNotch: inNotch, picked: { [weak self] in self?.notch.page = $0 })
     }
 
@@ -762,6 +800,7 @@ import VantageCore
     private func preview(_ page: SettingsPage) -> (Scenery, RidgeLine?) {
         var picture = scenery(locked: page == .lock)
         picture.focus = page == .focus && Prefs.on("focusSky")
+        if picture.focus { picture.aurora = Prefs.text("focusLook") == "Northern lights" }
         picture.clock = page == .clock || page == .lock ? .chosen : nil
         let sample: [RidgeLine.Mark] = [.init(at: 0.32, title: "Class", time: "12:10 PM"), .init(at: 0.53, title: "Debate practice", time: "3:30 PM"), .init(at: 0.72, title: "Dinner", time: "6:30 PM")]
         switch page {
@@ -769,6 +808,16 @@ import VantageCore
         case .ridge: return (picture, Prefs.on("ridge") ? RidgeLine(done: 0.6, marks: Prefs.on("ridgeEvents") ? (model.events.isEmpty ? sample : model.events) : [], color: Prefs.text("ridgeColor"),
                                                                                    climber: Prefs.on("climber"), lamp: picture.sky != .day, trail: trail) : nil)
         default: return (picture, nil)
+        }
+    }
+
+    /// The dock and the widgets as they look right now, for the picture at the top of their settings.
+    private func pieces(_ page: SettingsPage) -> [DeskPiece] {
+        guard let screen = NSScreen.screens.first?.frame, screen.width > 0 else { return [] }
+        return ([dock.window] + onShow.sorted().compactMap { panels[$0] }).compactMap { window in
+            guard window.isVisible, let view = window.contentView, let picture = view.pictured() else { return nil }
+            let f = window.frame
+            return DeskPiece(picture: picture, frame: CGRect(x: (f.minX - screen.minX) / screen.width, y: (screen.maxY - f.maxY) / screen.height, width: f.width / screen.width, height: f.height / screen.height))
         }
     }
 

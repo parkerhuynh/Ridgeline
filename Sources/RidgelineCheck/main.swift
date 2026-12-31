@@ -180,6 +180,8 @@ check(sample.stars.count == 1 && sample.stars[0].bright == -1.4 && sample.figure
 check(lastLight(sunset, sunset: sunset) == 0.8 && lastLight(at(29, 12), sunset: sunset) == nil && blend([(0, [0, 10]), (1, [10, 20])], 0.5) == [5, 15] && blend([(0.2, [1]), (0.4, [2])], 0) == [1], "last light")
 check(gust(-1) == 0 && gust(99) == 1 && pulled(0) == 0 && pulled(14 + 25 * 4.4) == 25 && pulled(9999) == 60, "wind, and pulling out a timer")
 check(shortcut("N", modifiers: 0) == "⌘N" && shortcut("S", modifiers: 7) == "⌃⌥⇧⌘S" && shortcut("F5", modifiers: 8) == "F5", "writing shortcuts")
+let told = news("- First\n\n**The climber**\n- He waves.\n- He sits.\n\nRidgeline updates itself.\n")
+check(told.map(\.title) == ["", "The climber"] && told.last?.lines == ["He waves.", "He sits."], "what's new, without the download line")
 let wants = ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","cwd":"/Users/x/chem-notes","tool_input":{"command":"npm test","description":"Runs the tests"}}"#.utf8))
 check(wants?.question == "Can Claude run this?" && wants?.detail == "npm test" && wants?.project == "chem-notes" && wants?.about == "Runs the tests", "what Claude asks")
 check(ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"ExitPlanMode"}"#.utf8)) == nil && ClaudeAsk(Data("{}".utf8)) == nil, "what Claude has to ask itself")

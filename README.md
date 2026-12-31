@@ -9,7 +9,7 @@ A live desktop for Mac, built around one mountain. Needs macOS 14 or later.
 3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to Ridgeline. You do this once per download.
 4. Ridgeline opens the settings page for each permission it uses, one after the other, with a card that says what to switch on. Skip any you don't want.
 
-Everything is in the mountain icon in the menu bar.
+Everything is in the mountain icon in the menu bar. Hide the icon in Settings > Menu Bar, and right-click the notch for the same menu. After each update, What's new shows once.
 
 To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to Applications. If `swift` is missing, run `xcode-select --install` first.
 

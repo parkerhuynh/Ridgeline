@@ -115,10 +115,11 @@ final class Camp {
             stride(from: near - 24, through: near + 24, by: 4).min { abs(y($0) - y($0 - 8)) < abs(y($1) - y($1 - 8)) }!
         }
         stones.sublayers?.forEach { $0.removeFromSuperlayer() }
+        let rock = sky.flatMap { Pictures.sprite("rock", $0) }
         for at in rocks {
             let stone = CALayer(), area = Self.rock
             stone.frame = CGRect(x: at + area.minX * Self.meter, y: y(at) - area.maxY * Self.meter, width: area.width * Self.meter, height: area.height * Self.meter)
-            stone.contents = sky.flatMap { art("rock", $0) }
+            stone.contents = rock
             stones.addSublayer(stone)
         }
         line = nil
@@ -140,16 +141,21 @@ final class Camp {
     /// Lets go of the climber's pictures while nobody can see them.
     var away = false { didSet { if away != oldValue { away ? body.contents = nil : dress() } } }
 
-    func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool) {
+    func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool, over seconds: Double = 0) {
         guard let next, next.climber else { layer.isHidden = true; line = nil; x = nil; return }
         layer.isHidden = false
         wanted = Air(rain: rain, snow: snow, wind: next.wind, cold: next.cold)
         if sky != newSky {
             sky = newSky
-            tent.contents = art("tent_dark", newSky)
-            fire.pit.contents = art("pit", newSky)
-            glow.contents = art("tent_lit", newSky)
-            stones.sublayers?.forEach { $0.contents = art("rock", newSky) }
+            let pictures = Dictionary(uniqueKeysWithValues: ["tent_dark", "pit", "tent_lit", "rock"].map { ($0, Pictures.sprite($0, newSky)) }) // small, so they can stay as they are and blend
+            for (part, name) in [(tent, "tent_dark"), (fire.pit, "pit"), (glow, "tent_lit")] + (stones.sublayers ?? []).map({ ($0, "rock") }) {
+                let blend = CABasicAnimation(keyPath: "contents")
+                blend.fromValue = part.contents
+                part.contents = pictures[name] ?? nil
+                blend.toValue = part.contents
+                blend.duration = seconds
+                if seconds > 0, blend.fromValue != nil { part.add(blend, forKey: "light") } else { part.removeAnimation(forKey: "light") }
+            }
             dress()
         }
         glow.isHidden = !next.lamp

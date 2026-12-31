@@ -75,7 +75,8 @@ import SwiftUI
 /// Every icon in the menu bar, and moving them the way you would: holding Command and dragging.
 @MainActor final class BarIcons: ObservableObject {
     struct Icon: Identifiable, Equatable { let id: String, name: String, bundle: String, frame: CGRect } // measured down from the top left
-    @Published private(set) var icons: [Icon] = []
+    @Published private(set) var icons: [Icon] = [] // the ones you can see
+    @Published private(set) var all: [Icon] = [] // and the ones pushed off the screen
     @Published private(set) var said = ""
     @Published private(set) var moving = false
     /// Keeps the notch open and out of the way while icons move.
@@ -109,28 +110,67 @@ import SwiftUI
     }
 
     func look() async {
-        guard Snapper.allowed, let screen = NSScreen.screens.first else { return icons = [] }
+        guard Snapper.allowed, let screen = NSScreen.screens.first else { (icons, all) = ([], []); return }
         let apps = NSWorkspace.shared.runningApplications.map { ($0.processIdentifier, $0.localizedName ?? "", $0.bundleIdentifier ?? "") }, from = screen.auxiliaryTopRightArea?.minX ?? 0, wide = screen.frame.width
-        icons = await Task.detached { () -> [Icon] in
+        all = await Task.detached { () -> [Icon] in
             apps.flatMap { pid, name, bundle in
                 Self.items(pid).enumerated().compactMap { at, item -> Icon? in
                     let id = Self.value(item, kAXIdentifierAttribute) as? String ?? "", place = Self.frame(item)
                     // Apple keeps the time and the switches where they are. One with no width isn't showing.
-                    guard !["com.apple.menuextra.clock", "com.apple.menuextra.controlcenter"].contains(id), (6..<400).contains(place.width), place.minY < 40, place.minX >= from, place.maxX <= wide else { return nil }
+                    guard !["com.apple.menuextra.clock", "com.apple.menuextra.controlcenter"].contains(id), (6..<400).contains(place.width), place.minY < 40, place.maxX <= wide else { return nil }
                     let label = Self.value(item, kAXDescriptionAttribute) as? String ?? ""
                     return Icon(id: "\(bundle) \(id.isEmpty ? "\(at)" : id)", name: bundle.hasPrefix("com.apple.") && !label.isEmpty ? label : name, bundle: bundle, frame: place)
                 }
             }.sorted { $0.frame.minX < $1.frame.minX }
         }.value
+        icons = all.filter { $0.frame.minX >= from }
     }
 
     func move(_ from: Int, to: Int) {
         guard from != to, icons.indices.contains(from), icons.indices.contains(to), !moving else { return }
-        let one = icons[from], start = CGPoint(x: one.frame.midX, y: one.frame.midY), end = CGPoint(x: to > from ? icons[to].frame.maxX - 2 : icons[to].frame.minX + 2, y: start.y), back = CGEvent(source: nil)?.location
+        let one = icons[from], end = to > from ? icons[to].frame.maxX - 2 : icons[to].frame.minX + 2
         moving = true
         said = ""
         Self.hold(true)
         Task {
+            await Self.drag(one, to: end)
+            await look()
+            if icons.firstIndex(where: { $0.id == one.id }) == from { said = "macOS keeps \(one.name) where it is" }
+            Self.hold(false)
+            moving = false
+        }
+    }
+
+    /// Hidden icons sit left of a line that's wide enough to push them off the screen.
+    static func isHidden(_ icon: Icon) -> Bool { Tidy.line.map { icon.frame.midX < $0.midX } ?? false }
+
+    func hide(_ id: String, _ hidden: Bool) {
+        guard !moving, Snapper.allowed, let tidy = Tidy.shared else { return }
+        moving = true
+        said = ""
+        Self.hold(true)
+        Task {
+            if hidden { Prefs.store.set(true, forKey: "barHides") }
+            tidy.open(true) // everything has to be on the screen to be moved
+            try? await Task.sleep(for: .seconds(0.7))
+            await look()
+            if let one = all.first(where: { $0.id == id }), let line = Tidy.line, Self.isHidden(one) != hidden {
+                await Self.drag(one, to: hidden ? line.minX - 2 : (Tidy.tucked ?? line).maxX + 4)
+                await look()
+                if let now = all.first(where: { $0.id == id }), Self.isHidden(now) != hidden { said = "macOS keeps \(one.name) where it is" }
+            }
+            if !all.contains(where: { Self.isHidden($0) && $0.bundle != Bundle.main.bundleIdentifier }) { Prefs.store.set(false, forKey: "barHides") }
+            tidy.open(false)
+            try? await Task.sleep(for: .seconds(0.5))
+            await look()
+            Self.hold(false)
+            moving = false
+        }
+    }
+
+    /// Holds Command and drags one along the bar, then puts the pointer back.
+    private static func drag(_ one: Icon, to x: CGFloat) async {
+        let start = CGPoint(x: one.frame.midX, y: one.frame.midY), end = CGPoint(x: x, y: start.y), back = CGEvent(source: nil)?.location
             await Task.detached {
                 func send(_ kind: CGEventType, _ at: CGPoint, _ keys: CGEventFlags) {
                     let event = CGEvent(mouseEventSource: CGEventSource(stateID: .combinedSessionState), mouseType: kind, mouseCursorPosition: at, mouseButton: .left)
@@ -147,17 +187,12 @@ import SwiftUI
                 if let back { CGWarpMouseCursorPosition(back) }
                 usleep(500000) // the others slide over
             }.value
-            await look()
-            if icons.firstIndex(where: { $0.id == one.id }) == from { said = "macOS keeps \(one.name) where it is" }
-            Self.hold(false)
-            moving = false
-        }
     }
 }
 
 /// The icons in a row, to drag around.
 struct BarRow: View {
-    @StateObject private var bar = BarIcons()
+    @ObservedObject var bar: BarIcons
     @State private var held: (id: String, by: CGFloat)?
     private static let step: CGFloat = 46
     private static let symbols = ["wifi": "wifi", "battery": "battery.75percent", "bluetooth": "dot.radiowaves.left.and.right", "sound": "speaker.wave.2.fill", "volume": "speaker.wave.2.fill", "display": "sun.max.fill", "focus": "moon.fill", "nowplaying": "play.circle", "now-playing": "play.circle", "airdrop": "airplayaudio", "screen": "rectangle.on.rectangle", "user": "person.crop.circle", "keyboard": "keyboard", "spotlight": "magnifyingglass", "siri": "waveform", "input": "character.bubble"]
@@ -168,7 +203,7 @@ struct BarRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         ForEach(Array(bar.icons.enumerated()), id: \.element.id) { at, icon in
-                            picture(icon).frame(width: Self.step, height: 46).contentShape(Rectangle())
+                            Self.picture(icon).frame(width: Self.step, height: 46).contentShape(Rectangle())
                                 .offset(x: shift(at)).zIndex(held?.id == icon.id ? 1 : 0).scaleEffect(held?.id == icon.id ? 1.18 : 1)
                                 .animation(held?.id == icon.id ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: held?.by)
                                 .gesture(DragGesture(minimumDistance: 3).onChanged { held = (icon.id, $0.translation.width) }.onEnded { drag in
@@ -195,10 +230,10 @@ struct BarRow: View {
         let to = place(from, held.by)
         return from < at && at <= to ? -Self.step : to <= at && at < from ? Self.step : 0
     }
-    @ViewBuilder private func picture(_ icon: BarIcons.Icon) -> some View {
+    @ViewBuilder static func picture(_ icon: BarIcons.Icon) -> some View {
         let id = icon.id.lowercased()
         if icon.bundle == Bundle.main.bundleIdentifier { Image(systemName: "mountain.2").font(.system(size: 16)) }
-        else if icon.bundle.hasPrefix("com.apple."), let symbol = Self.symbols.first(where: { id.contains($0.key) })?.value { Image(systemName: symbol).font(.system(size: 16)) }
+        else if icon.bundle.hasPrefix("com.apple."), let symbol = symbols.first(where: { id.contains($0.key) })?.value { Image(systemName: symbol).font(.system(size: 16)) }
         else if let app = appIcon(icon.bundle) { Image(nsImage: app).resizable().frame(width: 26, height: 26) } else { Text(icon.name.prefix(2)).fontWeight(.semibold) }
     }
 }
@@ -264,27 +299,37 @@ struct DayView: View {
 @MainActor final class Tidy: NSObject {
     private var dot: NSStatusItem?, tuck: NSStatusItem?, never: NSStatusItem?, monitor: Any?, closing: DispatchWorkItem?, shown = false, deep = false, look = ""
     private static let wide: CGFloat = 10_000
+    private(set) static weak var shared: Tidy?
+    override init() { super.init(); Self.shared = self }
+    /// Everything left of the first is hidden for good, and between it and the second is tucked away.
+    static var line: NSRect? { shared?.never?.button?.window?.frame }
+    static var tucked: NSRect? { shared?.tuck?.button?.window?.frame }
 
     func match() {
-        let on = Prefs.on("tidy")
+        let on = Prefs.on("tidy"), hides = Prefs.on("barHides")
         if on, dot == nil {
+            // Beside the line that's already there, or they'd start out hidden behind it. macOS counts these places from the right.
+            if never != nil, let place = Prefs.store.object(forKey: "NSStatusItem Preferred Position tidyNever") as? Double {
+                Prefs.store.set(place - 2, forKey: "NSStatusItem Preferred Position tidyDot")
+                Prefs.store.set(place - 1, forKey: "NSStatusItem Preferred Position tidyLine")
+            }
             // Made from right to left. New ones start at the far left, so nothing is hidden until you drag it past the line.
             dot = made("tidyDot", #selector(click))
             tuck = made("tidyLine", nil)
-            never = made("tidyNever", nil)
             shown = !Prefs.on("tidyArranged")
             deep = shown
             look = ""
         } else if !on, dot != nil {
-            [dot, tuck, never].compactMap { $0 }.forEach(NSStatusBar.system.removeStatusItem)
-            (dot, tuck, never) = (nil, nil, nil)
+            [dot, tuck].compactMap { $0 }.forEach(NSStatusBar.system.removeStatusItem)
+            (dot, tuck) = (nil, nil)
         }
+        if on || hides, never == nil { never = made("tidyNever", nil); look = "" } else if !on, !hides, let old = never { NSStatusBar.system.removeStatusItem(old); never = nil }
         let points = on && Prefs.text("tidyShows") == "When I point at the bar"
         if points, monitor == nil {
             monitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in MainActor.assumeIsolated { self?.pointed() } }
         } else if !points, let old = monitor { NSEvent.removeMonitor(old); monitor = nil }
         let next = Prefs.text("tidyMark") + "\(shown)\(deep)"
-        if on, next != look { look = next; draw() }
+        if on || hides, next != look { look = next; draw() }
     }
 
     private func made(_ name: String, _ action: Selector?) -> NSStatusItem {
@@ -310,6 +355,9 @@ struct DayView: View {
 
     /// While you're arranging, both lines show and nothing is hidden.
     func arrange(_ on: Bool) { Prefs.store.set(!on, forKey: "tidyArranged"); shown = on; deep = on; match() }
+
+    /// Brings every icon onto the screen while one of them moves.
+    func open(_ on: Bool) { shown = on; deep = on; match() }
 
     @objc private func click() {
         let special = NSApp.currentEvent?.modifierFlags.contains(.option) == true
