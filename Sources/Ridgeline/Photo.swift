@@ -255,7 +255,7 @@ private struct SizeField: View {
 
     var body: some View {
         TextField(name, text: $text).textFieldStyle(.plain).labelsHidden().multilineTextAlignment(.center).monospacedDigit().focused($typing)
-            .frame(width: 62, height: 34).background(Capsule().fill(.white.opacity(0.08))).accessibilityLabel(name)
+            .frame(width: 62, height: 34).background(Capsule().fill(.white.opacity(0.08))).contentShape(Capsule()).onTapGesture { typing = true }.accessibilityLabel(name)
             .onAppear { text = String(now) }
             .onChange(of: text) { if let size = Int(text), size != now { set(size) } }
             .onChange(of: now) { if Int(text) != now { text = String(now) } }
