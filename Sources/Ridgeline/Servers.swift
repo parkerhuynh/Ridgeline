@@ -5,7 +5,9 @@ import SwiftUI
 
 /// Network drives: the ones nearby, the ones you've used, or any address. macOS asks for the name and password itself and keeps them in your Keychain.
 @MainActor final class Servers: ObservableObject {
-    @Published private(set) var nearby: [String] = [], busy = false, trouble = ""
+    @Published private(set) var nearby: [String] = []
+    @Published private(set) var busy = false
+    @Published private(set) var trouble = ""
     @Published var typed = ""
     private var looking: [NWBrowser] = []
     static var used: [String] { Prefs.text("servers").split(separator: "\n").map(String.init) }
