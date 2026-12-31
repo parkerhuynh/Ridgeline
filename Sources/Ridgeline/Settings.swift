@@ -81,7 +81,7 @@ struct FoundSetting: Hashable {
     let page: SettingsPage, name: String, note: String
 
     /// Pieces that sit on a page under a name of their own.
-    private static let parts: [String: SettingsPage] = ["SideFolders": .dock, "SnippetList": .tools, "Leagues": .notch, "LockedApps": .lock, "BarSetups": .bar]
+    private static let parts: [String: SettingsPage] = ["CampCards": .ridge, "SideFolders": .dock, "SnippetList": .tools, "Leagues": .notch, "LockedApps": .lock, "BarSetups": .bar]
     private static let pages: [String: SettingsPage] = ["Sky": .sky, "Ridge": .ridge, "Clock": .clock, "Lock": .lock, "Widgets": .widgets, "Focus": .focus, "Dock": .dock, "Bar": .bar, "Notch": .notch, "Voice": .voice,
                                                        "Windows": .windows, "Panels": .panels, "Power": .power, "Tools": .tools, "Permissions": .permissions, "Updates": .updates]
     @MainActor static let all: [FoundSetting] = {
@@ -585,6 +585,7 @@ private struct RidgePage: View {
             Switch("Flag on the summit", "flag", "Goes up when you reach Podium's weekly debate hours.")
             Shade("Color", "ridgeColor", ["#fff1dc", "#cfe3ff", "#ffc9c2", "#b9f0d6"])
         }
+        if climber { CampCards() }
         Card(title: "Your tasks") {
             Switch("Morning fog", "fog", "For the first 15 minutes after you open your Mac in the morning.")
             Switch("A shooting star when you finish one", "star")
@@ -595,6 +596,44 @@ private struct RidgePage: View {
         }
     }
     private func hour(_ h: Int) -> String { h == 24 ? "Midnight" : Calendar.current.date(bySettingHour: h, minute: 0, second: 0, of: Date())!.formatted(date: .omitted, time: .shortened) }
+}
+
+/// Who lives at camp, and what's there. Click the climber on the ridge to see it all up close.
+private struct CampCards: View {
+    @AppStorage("dog") private var dog = true
+    @AppStorage("dogName") private var name = ""
+    @AppStorage("dogBreed") private var breed = Dog.breeds[0].name
+    @AppStorage("outfitSeason") private var bySeason = true
+    var body: some View {
+        Card(title: "Your dog") {
+            Switch("A dog at camp", "dog", "It follows the climber, sleeps by the fire and gets up when someone writes to you. Up close, click it to pet it, or click the snow to throw a stick.")
+            if dog {
+                Line(name: "Name") { TextField("Name", text: $name).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 200) }
+                Choice("Breed", "dogBreed", Dog.breeds.map(\.name), menu: true)
+                Choice("Coat", "dogCoat", (Dog.breeds.first { $0.name == breed } ?? Dog.breeds[0]).coats.map(\.name)).id(breed)
+            }
+        }
+        .onChange(of: breed) { Prefs.store.set((Dog.breeds.first { $0.name == breed } ?? Dog.breeds[0]).coats[0].name, forKey: "dogCoat") }
+        Card(title: "Camp") {
+            Choice("Season", "campSeason", ["The real one"] + Year.allCases.map(\.rawValue), menu: true)
+            Switch("String lights", "campLights")
+            Switch("Hammock", "campHammock")
+            Switch("Telescope", "campTelescope")
+            Switch("Radio", "campRadio")
+            Switch("Night visitors", "visitors", "A fox, an owl or a deer comes by now and then after dark.")
+            Switch("Snowballs", "snowballs", "Click the snow in winter to throw one. You might get one back.")
+            Switch("Footprints at camp", "prints", "They stay in the snow until wind or new snow covers them.")
+            Switch("Into the tent in a storm", "shelter", "Everyone waits inside, with the lamp on, until it clears.")
+        }
+        Card(title: "The climber's outfit") {
+            Switch("Dress for the season", "outfitSeason")
+            if !bySeason {
+                Shade("Jacket", "jacket", Wear.jackets)
+                Shade("Pack", "pack", Wear.packs)
+                Choice("Hat", "hat", Wear.hats)
+            }
+        }
+    }
 }
 
 private struct ClockPage: View {

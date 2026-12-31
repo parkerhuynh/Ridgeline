@@ -9,6 +9,8 @@ enum Prefs {
         "wall": Wall.mountain.rawValue, "peak": Peak.first.rawValue, "wildlife": true, "sky": followSun, "snow": "When it snows", "rain": "When it rains", "moonPhase": true, "snowAmount": 0.5,
         "aurora": "On the lock screen at night", "stars": true, "moon": true, "mist": true, "newYear": true, "findMe": true, "city": "",
         "ridge": true, "ridgeStart": 7, "ridgeEnd": 23, "ridgeEvents": true, "ridgeColor": "#fff1dc", "climber": true, "trail": true, "climbPace": Pace.day.rawValue, "tentFiles": true, "flag": true,
+        "dog": true, "dogName": "Juniper", "dogBreed": "Husky", "dogCoat": "Gray", "campSeason": "The real one", "outfitSeason": true, "jacket": Wear.jackets[0], "pack": Wear.packs[0], "hat": Wear.hats[0],
+        "campLights": true, "campHammock": true, "campTelescope": false, "campRadio": false, "visitors": true, "snowballs": true, "prints": true, "shelter": true,
         "clockDesktop": false, "clockBehind": true, "clockSeconds": false, "clock24": false, "clockDate": true,
         "clockFont": "Clean", "clockWeight": "Medium", "clockSize": 290.0, "clockHeight": 207.0, "clockOpacity": 0.86, "clockColor": "#e9eff7",
         "focus": true, "focusMinutes": 60.0, "focusSky": true, "focusLook": "Northern lights", "focusHides": true,

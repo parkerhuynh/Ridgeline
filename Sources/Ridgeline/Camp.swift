@@ -68,6 +68,7 @@ final class Camp {
 
     let layer = CALayer()
     private let fire = Campfire(wide: 17, small: true), tent = CALayer(), glow = CALayer(), halo = CAGradientLayer(), body = CALayer(), lamp = CAGradientLayer(), stones = CALayer()
+    private var dog: Beast?, dogLook = "", outfit = Wear()
     private var x: Double?, line: RidgeLine?, sky: Sky?, air = Air.calm, wanted = Air.calm, seated = false, busy: DispatchWorkItem?, drinks = Date()
     private var rocks: [Double] = [] // where the climber's feet are when sitting on one
     private static let meter = 16.26 // points on the picture
@@ -120,11 +121,12 @@ final class Camp {
         line = nil
         x = nil
         seated = false
+        dogLook = "" // it finds its new place too
     }
 
     private var onRock: Bool { rocks.contains { abs($0 - (x ?? -99)) < 0.5 } }
 
-    private func dress() { sky.map { body.contents = Pictures.sprite("climber" + air.wear, $0, keep: false) } }
+    private func dress() { sky.map { body.contents = Pictures.climber("climber" + air.wear, $0, outfit) } }
 
     func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool, over seconds: Double = 0) {
         guard let next, next.climber else { layer.isHidden = true; line = nil; x = nil; return }
@@ -142,6 +144,8 @@ final class Camp {
             }
             dress()
         }
+        if outfit != .now { outfit = .now; dress() }
+        matchDog(newSky)
         glow.isHidden = !next.lamp
         halo.isHidden = !next.lamp
         lamp.isHidden = !next.lamp
@@ -160,6 +164,27 @@ final class Camp {
         if target < at - 24 { x = rocks.first { abs($0 - target) < 16 } ?? target; return idle(fresh: true) }
         if wanted != air { return idle() }
         if seated, Date().timeIntervalSince(drinks) > 240 { drinks = Date(); run([Clip.drink.move]) }
+    }
+
+    // The dog trots behind the climber, sits down when they stop, and sleeps by the fire once they're in the tent.
+    private var dogSpot: Double { (line?.done ?? 0) >= 1 ? Stage.tent - 22 : max((x ?? 0) - 27, 4) }
+    private func matchDog(_ sky: Sky) {
+        let look = Prefs.on("dog") ? "\(sky) \(Prefs.text("dogBreed")) \(Prefs.text("dogCoat"))" : "none"
+        guard look != dogLook else { return }
+        dogLook = look
+        dog?.layer.removeFromSuperlayer()
+        let size = CGSize(width: 240 * Self.meter / 160, height: 180 * Self.meter / 160)
+        dog = Prefs.on("dog") ? Beast(Dog.sheet(sky, small: true), across: 12, size: size, feet: CGPoint(x: size.width / 2, y: size.height * 0.85)) { [weak self] in self?.y($0) ?? 0 } : nil
+        dog.map { layer.insertSublayer($0.layer, below: body) }
+        dog?.put(dogSpot)
+        dogRests()
+    }
+    private func dogRests() { dog?.facing = 1; dog?.play((line?.done ?? 0) >= 1 ? Dog.lie : seated || onRock ? Dog.sit : Dog.stand, still: still) }
+    private func dogFollows() {
+        guard let dog, !still else { dog?.put(dogSpot); return dogRests() }
+        let small = Self.meter / 160
+        // As fast as the climber, or a run when it has fallen behind.
+        dog.go(dogSpot, Beast.Act(first: Dog.walk.first, count: Dog.walk.count, stride: Dog.walk.stride * small), speed: air.step.stride * Self.meter / air.step.seconds) { [weak self] in self?.dogRests() }
     }
 
     private func y(_ x: Double) -> Double { (ridgeY(x - 4) + ridgeY(x) + ridgeY(x + 4)) / 3 }
@@ -226,6 +251,7 @@ final class Camp {
             }
         }
         if quick { seated = sits }
+        if quick { dog?.put(dogSpot); dogRests() }
         if sits, !seated { return run([Clip.sit.move]) }
         play((seated ? Clip.rest : air.wait).move, from: x, looping: true)
     }
@@ -243,6 +269,7 @@ final class Camp {
     private func walk(to target: Double, then: (() -> Void)? = nil) {
         guard let from = x else { return }
         x = target
+        dog?.after(0.6) { [weak self] in self?.dogFollows() }
         run(standing + Move.walk(air, (target - from) / Self.meter), from: from) { [weak self] in then == nil ? self?.idle() : then!() }
     }
 
@@ -342,12 +369,13 @@ final class Campfire {
     }
 }
 
-/// The tent and the climber up close, filling the desktop.
+/// The tent and the climber up close, filling the desktop, with everything that lives there. See Life.swift.
 final class CloseUp {
     let layer = CALayer()
 
-    init(sky: Sky, air: Camp.Air, lit: Bool, home: Bool, flag: Bool, still: Bool) {
-        (self.sky, self.air, self.lit, self.flag) = (sky, air, lit, flag)
+    init(sky: Sky, air: Camp.Air, lit: Bool, home: Bool, flag: Bool, still: Bool, wind: Double = 0, storm: Bool = false) {
+        (self.sky, self.air, self.lit, self.flag, self.wind) = (sky, air, lit, flag, wind)
+        sheltered = storm && !home && !still && Prefs.on("shelter")
         layer.masksToBounds = true
         layer.isGeometryFlipped = true
         layer.backgroundColor = .black
@@ -362,19 +390,21 @@ final class CloseUp {
         let back = add(Stage.still(Scenery(sky: sky), size: CGSize(width: 180, height: 112)), CGRect(x: -760, y: -330, width: 2592, height: 1620))
         back.opacity = 0.85
         let ground = CGRect(x: 0, y: 300, width: 1440, height: 600)
-        let dark = Pictures.sprite("close_dark", sky, keep: false)
+        let green = year.ground, dark = Pictures.sprite(green ?? "close_dark", sky, keep: false, dim: green == nil ? 1 : 0.62)
         _ = add(dark, ground)
         // The same view by firelight, with the lamp in the tent after dark. It flickers with the flames.
-        let bright = Pictures.sprite(lit ? "close_lit" : "close_fire", sky, keep: false), glow = add(bright, ground)
+        let bright = Pictures.sprite(green ?? (lit ? "close_lit" : "close_fire"), sky, keep: false, dim: green == nil ? 1 : 0.72), glow = add(bright, ground)
         glow.opacity = lit ? 0.92 : 0.6
         if !still { Campfire.flicker(glow, from: lit ? 0.8 : 0.42, to: lit ? 1 : 0.7) }
+        layer.addSublayer(marks)
+        if !still { layer.addSublayer(Around.fog(air == .calm || air == .cold ? 0.16 : 0.42, wind: wind)) }
         // The nearest logs and stones again, in front of the flames.
         let near = CALayer(), shape = CALayer(), at = CGPoint(x: 739, y: 748)
         near.bounds = CGRect(origin: .zero, size: ground.size)
         near.anchorPoint = .zero
         near.position = CGPoint(x: ground.minX - at.x, y: ground.minY - at.y)
         shape.frame = near.bounds
-        shape.contents = Pictures.cloud("close-front")
+        shape.contents = Pictures.cloud(green == nil ? "close-front" : "camp-front")
         near.mask = shape
         for (contents, opacity) in [(dark, Float(1)), (bright, 0.75)] {
             let part = CALayer()
@@ -386,28 +416,37 @@ final class CloseUp {
         let fire = Campfire(wide: 150, between: near)
         self.fire = fire
         fire.layer.position = at
+        fire.layer.zPosition = 1 // you walk behind it on the way to the tent
         fire.burn(!still)
         layer.addSublayer(fire.layer)
+
+        for (key, name, frame, sway) in [("campHammock", "up-hammock", CGRect(x: -8, y: 462, width: 430, height: 0), 0.009), ("campTelescope", "up-telescope", CGRect(x: 1192, y: 556, width: 236, height: 0), 0), ("campRadio", "up-radio", CGRect(x: 846, y: 716, width: 84, height: 0), 0)] where Prefs.on(key) {
+            guard let picture = Pictures.sprite(name, sky, keep: false) else { continue }
+            let part = add(picture, CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.width * CGFloat(picture.height) / CGFloat(picture.width)))
+            guard sway > 0, !still else { continue }
+            let swing = CAKeyframeAnimation(keyPath: "transform.rotation.z"), far = sway * (1 + wind * 4)
+            (swing.values, swing.duration, swing.repeatCount, swing.calculationMode) = ([0, far, 0, -far, 0], 5.7, .infinity, .cubic)
+            part.add(swing, forKey: "swing")
+        }
+        if Prefs.on("campLights") { layer.addSublayer(Around.lights(posts: [CGPoint(x: 406, y: 492), CGPoint(x: 925, y: 488), CGPoint(x: 1392, y: 520)], sags: [74, 62], wind: wind, post: !Prefs.on("campHammock"), still: still)) }
+        if !still, let falling = Around.air(air, year, dark: lit, wind: wind) { falling.zPosition = 4; layer.addSublayer(falling) }
+        if Prefs.on("dog"), !(home && still) {
+            dog = Dog(sky, at: 596, ground: { let t = min(max(($0 - 840) / 80, 0), 1); return Self.ground($0) + 54 - 80 * t * t * (3 - 2 * t) }) // up to the door at the end
+            dog.map { $0.beast.layer.zPosition = 2; layer.addSublayer($0.beast.layer) }
+        }
+        door = Pictures.sprite("door", sky, keep: false).map { add($0, Self.doorway) }
+        door?.isHidden = true
         guard !home || !still else { return }
 
         // The rock is here before the climber is.
         let area = Camp.Clip.area, stone = Camp.rock
-        _ = add(Pictures.sprite("rock", sky), CGRect(x: Self.stop.x + stone.minX * Self.meter, y: Self.stop.y - stone.maxY * Self.meter, width: stone.width * Self.meter, height: stone.height * Self.meter))
+        _ = add(Pictures.sprite(year == .winter ? "rock" : year == .autumn ? "rock-autumn" : "rock-moss", sky), CGRect(x: Self.stop.x + stone.minX * Self.meter, y: Self.stop.y - stone.maxY * Self.meter, width: stone.width * Self.meter, height: stone.height * Self.meter))
         let body = add(nil, CGRect(x: 0, y: 0, width: area.width * Self.meter, height: area.height * Self.meter))
         body.anchorPoint = CGPoint(x: -area.minX / area.width, y: area.maxY / area.height)
         body.position = Self.stop
         self.body = body
         if home { // the day is over: down on hands and knees, and into the tent
-            play(Camp.Clip.crawl.move.times(.infinity))
-            let go = CABasicAnimation(keyPath: "position"), fade = CABasicAnimation(keyPath: "opacity"), both = CAAnimationGroup()
-            (go.fromValue, go.toValue, go.duration) = (CGPoint(x: 800, y: 752), CGPoint(x: 925, y: 738), 4.2)
-            (fade.fromValue, fade.toValue, fade.beginTime, fade.duration) = (1, 0, 3, 1.2)
-            both.animations = [go, fade]
-            both.duration = 4.2
-            body.opacity = 0
-            body.add(both, forKey: "in")
-            self.body = nil
-            then(4.2) { [weak body] in body?.removeFromSuperlayer() }
+            crawlIn()
             return
         }
         guard !still else {
@@ -421,28 +460,330 @@ final class CloseUp {
         steps.frames = Array(steps.frames[(steps.frames.count / 2)...]) + steps.frames // a round and a half
         (steps.seconds, steps.travel) = (steps.seconds * 2, 1.5 * air.step.stride)
         (stop.travel, stop.easing) = (air.step == .walk ? 0.27 : 0.21, true)
-        queue = [steps, stop, .wave]
+        queue = sheltered ? [steps, stop] : [steps, stop, .wave]
         place = Self.stop.x - (steps.travel + stop.travel) * Self.meter
+        dog?.come(from: place - 190)
         next()
+        later(.random(in: 14...40)) { [weak self] in self?.visitors() }
     }
 
-    private static let meter = 160.0, stop = CGPoint(x: 470, y: 744)
+    private static let meter = 160.0, stop = CGPoint(x: 470, y: 744), doorstep = 930.0, doorway = CGRect(x: 740, y: 553.33, width: 280, height: 200)
     /// Where the climber stands, for clicking.
     static let climber = CGRect(x: stop.x - 130, y: stop.y - 330, width: 260, height: 350)
-    private let sky: Sky, air: Camp.Air, lit: Bool, flag: Bool
-    private var fire: Campfire?
+    /// The snow under the climber's feet. The way to the tent goes behind the fire.
+    private static func ground(_ x: Double) -> Double { 724 + x * 0.052 + 5 * sin(x * 0.011) }
+    private static func behind(_ x: Double) -> Double { func ease(_ a: Double, _ b: Double) -> Double { let t = min(max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }; return 40 * ease(500, 640) * (1 - 0.3 * ease(850, 925)) }
+
+    private let sky: Sky, air: Camp.Air, lit: Bool, flag: Bool, wind: Double, year = Year.now, outfit = Wear.now
+    private let marks = CALayer()
+    private var fire: Campfire?, dog: Dog?, guest: Beast?, door: CALayer?, inside: CALayer?, sheltered: Bool, away = false
     func feed(flare: Bool) { fire?.feed(flare: flare) }
     private var body: CALayer?, now: Camp.Clip?, move = 0, queue: [Camp.Move] = [], seated = false, place = 0.0
 
-    /// Answers a click. False when there's nobody to wave.
-    func greet() -> Bool {
-        guard let now else { return body != nil } // keeping still
-        guard ![.walk, .storm, .halt, .brake, .wave].contains(now) else { return true } // still walking in, or waving already
-        queue = (seated ? [Camp.Clip.sit.move.backward] : []) + [.wave]
+    /// Answers a click. False when there's nothing there, which is when you step back.
+    func poke(_ at: CGPoint) -> Bool {
+        if let dog, abs(at.x - dog.beast.x) < 95, abs(at.y - (Self.ground(dog.beast.x) - 10)) < 80 { dog.pet(); return true }
+        if Self.climber.contains(at), !away { return greet() }
+        guard at.y > Self.ground(at.x) - 40 else { return false }
+        return toss(at)
+    }
+    /// False when there's nobody to wave.
+    private func greet() -> Bool {
+        guard now != nil else { return body != nil } // keeping still
+        guard isFree else { return true } // still walking in, or waving already
+        queue = up + [.wave]
         body?.add(CATransition(), forKey: "turn")
         next()
         return true
     }
+    private var isFree: Bool { !away && now.map { ![.walk, .storm, .halt, .brake, .wave, .crawl].contains($0) } == true }
+    private var up: [Camp.Move] { seated ? [Camp.Clip.sit.move.backward] : [] }
+    /// Someone wrote to you.
+    func hear() { if !away { dog?.hear() } }
+
+    // MARK: Throwing
+
+    private var turns = 0
+    /// Where the hand is when it lets go.
+    private static let hand = CGPoint(x: stop.x - 56, y: stop.y - 296)
+
+    /// The snow: a stick for the dog, or a snowball. They take turns when you have both.
+    private func toss(_ at: CGPoint) -> Bool {
+        let snow = year == .winter && Prefs.on("snowballs"), fetch = dog.map { !$0.busy } == true
+        guard snow || dog != nil else { return false }
+        guard isFree, fetch || snow else { return true }
+        turns += 1
+        let wait = (seated ? Camp.Clip.sit.seconds : 0) + 0.42
+        if fetch, !snow || turns % 2 == 1 {
+            dog?.watch()
+            throwing()
+            later(wait) { [weak self] in
+                guard let self else { return }
+                let stick = CALayer(), x = min(max(at.x, 130), 1330), end = CGPoint(x: x, y: Self.ground(x) + 56), far = abs(x - Self.hand.x)
+                stick.contents = Pictures.stick
+                stick.bounds = CGRect(x: 0, y: 0, width: 58, height: 18)
+                stick.zPosition = 2
+                self.layer.addSublayer(stick)
+                Around.fly(stick, from: Self.hand, to: end, rise: 40 + far * 0.05, seconds: 0.55 + far / 900, turns: x < Self.hand.x ? -2 : 2) { [weak self] in self?.land(end, 14, 90) }
+                self.later(0.22) { [weak self, weak stick] in
+                    self?.dog?.fetch(x, taken: { stick?.removeFromSuperlayer() }, dropped: { [weak self] x in
+                        guard let self else { return }
+                        let left = CALayer()
+                        left.contents = Pictures.stick
+                        left.frame = CGRect(x: x - 29, y: Self.ground(x) + 50, width: 58, height: 18)
+                        self.layer.addSublayer(left)
+                        self.later(9) { [weak left] in left?.removeFromSuperlayer() }
+                    })
+                }
+            }
+            return true
+        }
+        // Yours flies in, and one comes back.
+        let ball = CALayer(), start = CGPoint(x: at.x + (720 - at.x) * 0.35, y: 980)
+        ball.contents = Pictures.snowball
+        ball.bounds = CGRect(x: 0, y: 0, width: 108, height: 108)
+        ball.zPosition = 3
+        layer.addSublayer(ball)
+        Around.fly(ball, from: start, to: at, rise: 45, seconds: 0.5, sizes: (1, 0.15), turns: 1) { [weak self, weak ball] in
+            ball?.removeFromSuperlayer()
+            self?.land(at, 26, 130)
+            self?.print(at, paw: false)
+        }
+        later(0.8) { [weak self] in
+            guard let self, self.isFree else { return }
+            let wait = (self.seated ? Camp.Clip.sit.seconds : 0) + 0.42
+            self.throwing()
+            self.later(wait) { [weak self] in
+                guard let self else { return }
+                let back = CALayer(), hit = CGPoint(x: at.x, y: min(at.y, 700) - 180)
+                back.contents = Pictures.snowball
+                back.bounds = CGRect(x: 0, y: 0, width: 200, height: 200)
+                back.zPosition = 5
+                self.layer.addSublayer(back)
+                Around.fly(back, from: Self.hand, to: hit, rise: 30, seconds: 0.62, sizes: (0.05, 1), turns: 1) { [weak self, weak back] in
+                    back?.removeFromSuperlayer()
+                    if let self { Around.splat(self.layer, hit) }
+                }
+            }
+        }
+        return true
+    }
+    /// An arm up and down again, quickly.
+    private func throwing() {
+        let raise = Array(stride(from: 0, to: 32, by: 2))
+        queue = up + [Camp.Move(clip: .wave, frames: raise + raise.reversed(), seconds: 1)]
+        next()
+    }
+    private func land(_ at: CGPoint, _ count: Int, _ force: Double) { if year == .winter { Around.puff(layer, at, count, force) } }
+    private func print(_ at: CGPoint, paw: Bool) { if year == .winter, Prefs.on("prints") { Around.print(marks, at, paw: paw, wind: wind, snowing: air == .snow) } }
+    /// One mark for each step on the way.
+    private func track(from: Double, to: Double, seconds: Double, every: Double = 40) {
+        let steps = Int(abs(to - from) / every)
+        for n in 0..<steps {
+            later(seconds * Double(n) / Double(max(steps, 1))) { [weak self] in
+                let x = from + (to - from) * Double(n) / Double(steps)
+                self?.print(CGPoint(x: x, y: Self.ground(x) - Self.behind(x) + (n % 2 == 0 ? 3 : -5)), paw: false)
+            }
+        }
+    }
+
+    // MARK: Into the tent and out
+
+    private func opens(_ on: Bool) {
+        guard let door else { return }
+        let count = 16
+        func shot(_ n: Int) -> CGRect { CGRect(x: Double(n % 8) / 8, y: Double(n / 8) / 2, width: 1 / 8.0, height: 0.5) }
+        let film = CAKeyframeAnimation(keyPath: "contentsRect"), order = on ? Array(0..<count) : (0..<count).reversed()
+        film.values = order.map { NSValue(rect: shot($0)) }
+        (film.calculationMode, film.duration) = (.discrete, on ? 1.3 : 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        door.isHidden = false
+        door.contentsRect = shot(order.last!)
+        door.add(film, forKey: "zip")
+        CATransaction.commit()
+        if !on { later(1) { [weak door] in if door?.contentsRect.origin == .zero { door?.isHidden = true } } }
+    }
+
+    private func crawlIn(_ done: @escaping () -> Void = {}) {
+        guard let body else { return }
+        opens(true)
+        let from = CGPoint(x: 800, y: 752 - (away ? 28 : 0)), to = CGPoint(x: Self.doorstep - 5, y: 738), seconds = 4.2
+        play(Camp.Clip.crawl.move.times(.infinity))
+        let go = CABasicAnimation(keyPath: "position"), fade = CABasicAnimation(keyPath: "opacity"), both = CAAnimationGroup()
+        (go.fromValue, go.toValue, go.duration) = (from, to, seconds)
+        (fade.fromValue, fade.toValue, fade.beginTime, fade.duration, fade.fillMode) = (1, 0, 3, 1.2, .both)
+        both.animations = [go, fade]
+        both.duration = seconds
+        body.opacity = 0
+        body.add(both, forKey: "in")
+        now = away ? .crawl : nil
+        let ends = !away
+        later(seconds) { [weak self] in
+            self?.opens(false)
+            if ends { self?.body?.removeFromSuperlayer(); self?.body = nil }
+            done()
+        }
+    }
+
+    /// Both of them go in, the door closes, and the lamp shows their shapes on the cloth.
+    private func takeShelter() {
+        guard body != nil, !away else { return }
+        away = true
+        move += 1
+        (queue, seated) = ([], false)
+        later(0.4) { [weak self] in self?.dog?.shelter(Self.doorstep) }
+        travel(to: 800, .storm) { [weak self] in
+            self?.crawlIn { [weak self] in
+                guard let self, self.sheltered else { return self?.comeOut() ?? () }
+                let shapes = CALayer()
+                shapes.frame = CGRect(x: 850, y: 440, width: 320, height: 288)
+                shapes.masksToBounds = true
+                shapes.opacity = 0
+                for (picture, part, frame, flipped) in [(Pictures.sprite("close-rest", self.sky, keep: false), Camp.Clip.rest.shot(0), CGRect(x: -10, y: -34, width: 230, height: 265), false),
+                                                        (Dog.sheet(self.sky), CGRect(x: 10 / 12.0, y: 4 / 6.0, width: 1 / 12.0, height: 1 / 6.0), CGRect(x: 118, y: 124, width: 180, height: 135), true)] where !flipped || self.dog != nil {
+                    // The picture's outline, filled with shadow.
+                    let shape = CALayer(), outline = CALayer()
+                    shape.frame = frame
+                    shape.backgroundColor = cgColor("#1a0a04")
+                    outline.frame = shape.bounds
+                    outline.contents = picture
+                    outline.contentsRect = part
+                    shape.mask = outline
+                    if flipped { shape.transform = CATransform3DMakeScale(-1, 1, 1) }
+                    shapes.addSublayer(shape)
+                }
+                shapes.shouldRasterize = true
+                shapes.rasterizationScale = 0.35 // soft, the way shadows on cloth are
+                self.layer.addSublayer(shapes)
+                self.inside = shapes
+                CATransaction.begin()
+                CATransaction.setAnimationDuration(1.4)
+                shapes.opacity = self.lit ? 0.42 : 0.2
+                CATransaction.commit()
+            }
+        }
+    }
+
+    /// The storm began, or is over.
+    func weather(storm: Bool) {
+        let next = storm && Prefs.on("shelter")
+        guard next != sheltered, now != nil else { return }
+        sheltered = next
+        if next { if isFree { queue = up; self.next() } } else if inside != nil { comeOut() } // still on the way in, they come out from there
+    }
+    private func comeOut() {
+        guard let body else { return }
+        inside?.removeFromSuperlayer()
+        inside = nil
+        opens(true)
+        later(0.6) { [weak self] in self?.dog?.out(Self.doorstep) }
+        later(1.4) { [weak self] in
+            guard let self else { return }
+            body.removeAnimation(forKey: "in")
+            body.opacity = 1
+            self.place = Self.doorstep
+            self.travel(to: Self.stop.x, .walk) { [weak self] in
+                guard let self else { return }
+                self.plainly { body.transform = CATransform3DIdentity; body.position = Self.stop }
+                self.away = false
+                self.queue = [Camp.Clip.halt.move]
+                self.next()
+                if self.sheltered { self.takeShelter() }
+            }
+            self.later(1.6) { [weak self] in self?.opens(false) }
+        }
+    }
+    private func plainly(_ change: () -> Void) { CATransaction.begin(); CATransaction.setDisableActions(true); change(); CATransaction.commit() }
+
+    /// A longer way, over the snow and behind the fire.
+    private func travel(to: Double, _ clip: Camp.Clip, then done: @escaping () -> Void) {
+        guard let body else { return }
+        let from = place, way = abs(to - from), rounds = way / (clip.stride * Self.meter), seconds = rounds * clip.seconds
+        now = clip
+        play(clip.move.times(rounds))
+        place = to
+        let go = CAKeyframeAnimation(keyPath: "position")
+        go.values = (0...60).map { let x = from + (to - from) * Double($0) / 60; return NSValue(point: CGPoint(x: x, y: Self.ground(x) - Self.behind(x))) }
+        go.duration = seconds
+        plainly {
+            body.transform = CATransform3DMakeScale(to < from ? -1 : 1, 1, 1)
+            body.position = CGPoint(x: to, y: Self.ground(to) - Self.behind(to))
+            body.add(go, forKey: "go")
+        }
+        track(from: from, to: to, seconds: seconds)
+        later(seconds, done)
+    }
+
+    // MARK: Visitors
+
+    /// At night one of them comes by now and then.
+    private func visitors() {
+        if lit, !away, air == .calm || air == .cold, Prefs.on("visitors") { visit(["fox", "owl", "deer"].randomElement()!) }
+        later(.random(in: 90...220)) { [weak self] in self?.visitors() }
+    }
+    func visit(_ name: String) {
+        guard guest == nil else { return }
+        let sheet = Pictures.sprite(name, sky, keep: false), look: Beast.Act
+        let beast: Beast?
+        switch name {
+        case "fox": (look, beast) = (.init(first: 16, count: 12, seconds: 3), Beast(sheet, across: 14, size: CGSize(width: 158, height: 119), feet: CGPoint(x: 79, y: 101), shadow: CGSize(width: 130, height: 16)) { Self.ground($0) + 64 })
+        case "deer": (look, beast) = (.init(first: 16, count: 12, seconds: 3.4), Beast(sheet, across: 7, size: CGSize(width: 432, height: 324), feet: CGPoint(x: 216, y: 280), shadow: CGSize(width: 260, height: 26)) { 606 + $0 * 0.17 })
+        default: return owl(sheet)
+        }
+        guard let beast else { return }
+        let deer = name == "deer", start = deer ? -210.0 : 1520, stop = deer ? 150.0 : 1090, step = Beast.Act(first: 0, count: 16, stride: deer ? 126 : 48), speed = deer ? 92.0 : 86
+        if deer, let stone = marks.superlayer.map({ _ in marks }) { layer.insertSublayer(beast.layer, above: stone) } else { beast.layer.zPosition = 2; layer.addSublayer(beast.layer) }
+        guest = beast
+        beast.put(start)
+        // In, a pause to look around, and out again.
+        beast.go(stop, step, speed: speed) { [weak beast] in
+            beast?.play(look)
+            self.later(deer ? 6.5 : 5.5) { beast?.go(start, step, speed: speed) { [weak self, weak beast] in beast?.layer.removeFromSuperlayer(); self?.guest = nil } }
+        }
+    }
+    /// Lands on top of the tent, looks around and blinks, then flies off over the snow.
+    private func owl(_ sheet: CGImage?) {
+        guard let sheet else { return }
+        let body = CALayer(), top = CGPoint(x: 925, y: 499)
+        body.contents = sheet
+        body.bounds = CGRect(x: 0, y: 0, width: 160, height: 160)
+        layer.addSublayer(body)
+        func shot(_ n: Int) -> NSValue { NSValue(rect: CGRect(x: Double(n % 9) / 9, y: Double(n / 9) / 2, width: 1 / 9.0, height: 0.5)) }
+        func fly(_ values: [CGPoint], _ seconds: Double, _ size: CGFloat) {
+            let go = CAKeyframeAnimation(keyPath: "position"), film = CAKeyframeAnimation(keyPath: "contentsRect")
+            (go.values, go.duration) = (values.map { NSValue(point: $0) }, seconds)
+            (film.values, film.duration, film.repeatCount, film.calculationMode) = ((10...17).map(shot), 0.6, .infinity, .discrete)
+            plainly {
+                body.anchorPoint = CGPoint(x: 0.5, y: 0.65)
+                body.transform = CATransform3DMakeScale(-size, size, 1)
+                body.position = values.last!
+                body.add(go, forKey: "go")
+                body.add(film, forKey: "film")
+            }
+        }
+        let steps = (0...30).map { Double($0) / 30 }
+        fly(steps.map { t in let m = 1 - pow(1 - t, 1.7); return CGPoint(x: 1560 + (top.x - 1560) * m, y: 250 + (top.y - 250) * m * m - 60 * sin(m * .pi)) }, 2.6, 1.25)
+        later(2.6) { [weak self] in
+            // Its head turns one way and the other, with a blink now and then.
+            let sit = CAKeyframeAnimation(keyPath: "contentsRect")
+            sit.values = (0..<96).map { let t = Double($0) / 12; return shot(t < 0.25 ? 9 : t.truncatingRemainder(dividingBy: 2.7) > 2.5 ? 8 : min(max(Int((3.5 + 3.5 * sin(t * 1.15)).rounded()), 0), 7)) }
+            (sit.duration, sit.calculationMode) = (8, .discrete)
+            self?.plainly {
+                body.anchorPoint = CGPoint(x: 0.5, y: 0.7375)
+                body.transform = CATransform3DIdentity
+                body.position = top
+                body.contentsRect = shot(4).rectValue
+                body.add(sit, forKey: "film")
+            }
+            self?.later(8) { [weak self] in
+                fly(steps.map { t in CGPoint(x: top.x - 1150 * t * (0.35 + 0.65 * t), y: top.y - 330 * t * t * (3 - 2 * t) - 40 * t) }, 2.6, 1.25)
+                self?.later(2.6) { body.removeFromSuperlayer() }
+            }
+        }
+    }
+
+    // MARK: Moves
 
     /// A rest on the rock with a drink, then a look around. In bad weather there's no sitting down.
     private var round: [Camp.Move] {
@@ -451,16 +792,34 @@ final class CloseUp {
         return (seated ? [] : [sit]) + [rest, Camp.Clip.drink.move, rest.times(2), sit.backward] + (flag ? [Camp.Clip.flag.move.times(2)] : []) + (lit ? [Camp.Clip.star.move] : []) + [Camp.Clip.stand.move]
     }
     private func next() {
-        if queue.isEmpty { queue = round }
+        if queue.isEmpty {
+            if sheltered { return takeShelter() }
+            queue = round
+        }
         let one = queue.removeFirst()
         if one.clip == .sit { seated = one.frames.last != 0 }
         now = one.clip
         move += 1
         let mine = move
+        if one.travel > 0 { track(from: place, to: place + one.travel * Self.meter, seconds: one.length) }
         play(one)
-        then(one.length) { [weak self] in if self?.move == mine { self?.next() } }
+        later(one.length) { [weak self] in if self?.move == mine { self?.next() } }
+        later(one.length - 1.5) { [weak self] in if self?.move == mine { self?.prepare() } }
     }
-    private func film(_ clip: Camp.Clip) -> CGImage? { Pictures.sprite("close\(air.wear)-\(clip)", sky, keep: false) }
+    private var ahead: (clip: Camp.Clip, picture: CGImage?)?
+    /// Opening and dyeing one of these big pictures takes a moment, so the next one is made in the background.
+    private func prepare() {
+        guard let clip = (queue.first ?? (sheltered ? nil : round.first))?.clip, clip != shown, ahead?.clip != clip else { return }
+        let name = "close\(air.wear)-\(clip)", sky = sky, outfit = outfit
+        DispatchQueue.global(qos: .userInitiated).async {
+            let picture = Pictures.climber(name, sky, outfit)
+            DispatchQueue.main.async { [weak self] in self?.ahead = (clip, picture) }
+        }
+    }
+    private func film(_ clip: Camp.Clip) -> CGImage? {
+        defer { ahead = nil }
+        return ahead?.clip == clip ? ahead?.picture : Pictures.climber("close\(air.wear)-\(clip)", sky, outfit)
+    }
     private var shown: Camp.Clip?
     private func play(_ move: Camp.Move) {
         guard let body else { return }
@@ -485,7 +844,7 @@ final class CloseUp {
         body.add(go, forKey: "come")
     }
     /// Only happens if the close-up is still open by then.
-    private func then(_ seconds: Double, _ what: @escaping () -> Void) {
+    private func later(_ seconds: Double, _ what: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak layer] in if layer?.superlayer != nil { what() } }
     }
 }
@@ -572,8 +931,8 @@ final class CloseUp {
         wall.orderFront(nil)
         let next = panel(Sheet.self, "Step back") { [weak self] in
             guard let self, let wall = self.wall else { return }
-            let at = NSEvent.mouseLocation, spot = wall.stage.place(CloseUp.climber).offsetBy(dx: wall.frame.minX, dy: wall.frame.minY)
-            if NSApp.currentEvent?.type == .leftMouseDown, spot.contains(at), wall.stage.greet() { return }
+            let at = NSEvent.mouseLocation
+            if NSApp.currentEvent?.type == .leftMouseDown, wall.stage.poke(CGPoint(x: at.x - wall.frame.minX, y: at.y - wall.frame.minY)) { return }
             self.zoom(false)
         } as! Sheet
         next.leave = { [weak self] in self?.zoom(false) }

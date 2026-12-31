@@ -223,4 +223,7 @@ check(daysUntil(at(30, 1), from: at(29, 23), calendar: calendar) == 1 && daysUnt
 check(Checked.read("x milk\n\n eggs \nxylophone").map(\.done) == [true, false, false] && Checked.write(Checked.read("x milk\neggs")) == "x milk\neggs", "a checklist")
 check(siteAddress(" nytimes.com/games ")?.absoluteString == "https://nytimes.com/games" && siteAddress("http://a.com")?.scheme == "https" && siteAddress("file:///etc/passwd") == nil && siteAddress("hello there") == nil && siteAddress("https://") == nil, "website addresses")
 
+func year(_ month: Int, south: Bool = false) -> Year { Year(calendar.date(from: DateComponents(year: 2026, month: month, day: 15))!, south: south, calendar: calendar) }
+check([12, 1, 2, 3, 6, 9, 11].map { year($0) } == [.winter, .winter, .winter, .spring, .summer, .autumn, .autumn] && year(12, south: true) == .summer && year(4, south: true) == .autumn, "the season at camp")
+
 print("All checks passed")

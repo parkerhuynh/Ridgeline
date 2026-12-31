@@ -82,7 +82,7 @@ import VantageCore
         BarIcons.hold = { [weak self] in self?.notch.held = $0 }
         news = News(model: model)
         news.say = { [weak self] in self?.notch.say($0, $1, $2) }
-        notices.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        notices.say = { [weak self] in self?.notch.say($0, $1, $2); self?.walls.forEach { $0.stage.hear() } }
         notices.reply = { [weak self] text in
             self?.notch.ask("Reply to \(text.who)", "Send") { line in
                 let sent = await Library.reply(line, to: text.guid)
@@ -180,7 +180,9 @@ import VantageCore
             case "drop": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.drag(.air) }
             case "side": side.held = true; DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.side.show() }
             case "walk": Walk.shared.demo(.accessibility)
-            case "zoom": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
+            case "zoom":
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
+                if let who = CommandLine.arguments.firstIndex(of: "--visitor") { DispatchQueue.main.asyncAfter(deadline: .now() + 11) { self.walls.first?.stage.drop(by: CommandLine.arguments[who + 1]) } }
             case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
             case "charge": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.charge(47) } // these are for the build's own check
             case "low": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.edge.low(9) }
@@ -288,6 +290,7 @@ import VantageCore
     /// Brings what's drawn on the mountain up to date with the wind, the sun and the battery.
     private func lookOutside() {
         Outside.wind = CommandLine.arguments.firstIndex(of: "--wind").flatMap { Double(CommandLine.arguments[$0 + 1]) } ?? (Prefs.on("wind") ? gust(model.weather?.wind ?? 0) : 0)
+        Outside.south = (model.here?.lat ?? 40) < 0
         Outside.cold = CommandLine.arguments.contains("--cold") || (model.peek?.now ?? 60) < 28
         Outside.evening = light.map(Outside.color)
         for wall in walls { wall.stage.turn(Date(), light: light) }

@@ -72,7 +72,7 @@ enum Pictures {
             "inputRVector": CIVector(x: 2.05 * color.redComponent, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 2.05 * pow(color.greenComponent, 2), z: 0, w: 0),
             "inputBVector": CIVector(x: 0, y: 0, z: 2.05 * pow(color.blueComponent, 2), w: 0),
         ])
-        guard let made = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent) else { return nil }
+        guard let made = mixer.createCGImage(bright, from: bright.extent) else { return nil }
         sunlitNow = (key, made)
         return made
     }
@@ -84,19 +84,26 @@ enum Pictures {
     }
 
     private static var sprites: [String: CGImage] = [:]
+    private static let mixer = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false]) // one for all: each keeps its own memory
 
     /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky.
-    static func sprite(_ name: String, _ sky: Sky, keep: Bool = true) -> CGImage? {
+    static func sprite(_ name: String, _ sky: Sky, keep: Bool = true, dim: Double = 1, change: ((String, CIImage) -> CIImage)? = nil) -> CGImage? {
         let key = "\(name) \(sky)"
-        if let done = sprites[key] { return done }
+        if keep, let done = sprites[key] { return done } // the others are also made off the main thread
         guard let picture = load(name + ".webp") else { return nil }
-        let (gain, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
-        let bright = CIImage(cgImage: picture).applyingFilter("CIColorMatrix", parameters: [
+        let (full, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
+        let plain = CIImage(cgImage: picture), gain = full * dim
+        let bright = (change?(name, plain) ?? plain).applyingFilter("CIColorMatrix", parameters: [
             "inputRVector": CIVector(x: gain * r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: gain * b, w: 0),
         ])
-        guard let made = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent) else { return picture }
+        guard let made = mixer.createCGImage(bright, from: plain.extent) else { return picture }
         if keep { sprites[key] = made }
         return made
+    }
+
+    /// The climber in what they're wearing today.
+    static func climber(_ name: String, _ sky: Sky, _ outfit: Wear) -> CGImage? {
+        sprite(name, sky, keep: false, change: outfit == Wear() ? nil : { outfit.dress($0, $1) { load($0 + ".webp") } })
     }
 
     private static func pixels(_ name: String) -> [UInt8]? {

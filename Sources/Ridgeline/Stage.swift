@@ -259,6 +259,7 @@ final class Stage {
         ridge.isHidden = next.wall != .mountain
         camp.layer.isHidden = ridge.isHidden
         if let line { camp.show(line, sky: next.focus ? .night : next.sky, rain: next.rain > 0, snow: next.snow > 0, over: fade ? seconds : 0) }
+        near?.weather(storm: storm)
         if paused { freeze(scene) }
         guard fade else { return old.removeFromSuperlayer() }
         let appear = CABasicAnimation(keyPath: "opacity")
@@ -817,8 +818,13 @@ final class Stage {
     private var near: CloseUp?
     var isNear: Bool { near != nil }
 
-    /// A click on the climber up close.
-    func greet() -> Bool { near?.greet() ?? false }
+    /// A click up close, in the window's own points. False when nothing there answers.
+    func poke(_ point: CGPoint) -> Bool { near?.poke(root.convert(point, to: world)) ?? false }
+    /// Someone wrote to you.
+    func hear() { near?.hear() }
+    func drop(by visitor: String) { near?.visit(visitor) }
+    /// Enough to send everyone into the tent.
+    private var storm: Bool { shown.map { $0.storm || ($0.rain > 0 || $0.snow > 0) && (line?.wind ?? 0) >= 0.6 } ?? false }
 
     /// Flies in to the tent, or back out.
     func zoom(_ on: Bool, moving: Bool = false, flying: Bool = false) {
@@ -840,7 +846,7 @@ final class Stage {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if on {
-            let next = CloseUp(sky: shown.focus ? .night : shown.sky, air: .init(rain: shown.rain > 0, snow: shown.snow > 0, wind: line?.wind ?? 0, cold: line?.cold ?? false), lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, flag: line?.flag != nil, still: !moving)
+            let next = CloseUp(sky: shown.focus ? .night : shown.sky, air: .init(rain: shown.rain > 0, snow: shown.snow > 0, wind: line?.wind ?? 0, cold: line?.cold ?? false), lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, flag: line?.flag != nil, still: !moving, wind: line?.wind ?? 0, storm: storm)
             near = next
             next.layer.add(fade, forKey: "fade")
             world.superlayer?.insertSublayer(next.layer, above: world)
