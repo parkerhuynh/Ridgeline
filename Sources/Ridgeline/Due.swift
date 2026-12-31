@@ -7,21 +7,26 @@ import SwiftUI
     static let shared = Due()
     /// Set just before the settings open, so they go straight to the Gmail line.
     static var connecting = false
-    @Published private(set) var items: [DueItem] = []
+    @Published private(set) var items: [DueItem] = [] { didSet { changed() } }
     @Published private(set) var address = Prefs.text("dueAddress")
-    @Published private(set) var status: String?
+    @Published private(set) var status: String? { didSet { changed() } }
     @Published private(set) var busy = false
     @Published private(set) var lastDone: DueItem?
     // Here because the command line tools cannot build @State.
     @Published var typedAddress = ""
     @Published var typedPassword = ""
-    var say: (String, String?, (() -> Void)?) -> Void = { _, _, _ in }, open: () -> Void = {}, connect: () -> Void = {}
+    var changed: () -> Void = {}, say: (String, String, (() -> Void)?) -> Void = { _, _, _ in }, open: () -> Void = {}, connect: () -> Void = {}
 
     /// Kept between launches: how far the mail has been read, what it held, and what was checked off or already said.
     private struct Kept: Codable { var era = 0, uid = 0, mail: [DueItem] = [], done: [String: Date] = [:], told: [String: Date] = [:] }
     private var kept: Kept { didSet { Prefs.store.set(try? JSONEncoder().encode(kept), forKey: "dueKept") } }
     private var gathered = Date.distantPast, mailed = Date.distantPast, refused = false
     private static let test = CommandLine.arguments.firstIndex(of: "--mail").flatMap { UInt16(CommandLine.arguments[$0 + 1]) }
+
+    /// A problem worth showing in the list, not only in the settings.
+    var trouble: String? { address.isEmpty ? nil : status }
+    /// How many rows the notch makes room for.
+    var lines: Int { min(max(items.count, 1), 5) + (trouble == nil ? 0 : 1) }
 
     private init() {
         kept = Prefs.store.data(forKey: "dueKept").flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
@@ -122,8 +127,7 @@ import SwiftUI
         }
         guard let first = ready.first?.item, Away.idleSeconds < 120 || Self.test != nil, !Library.focused else { return } // it waits until you're there to see it
         for one in ready { kept.told[one.key] = now }
-        let title = first.title.count > 34 ? first.title.prefix(33) + "…" : Substring(first.title)
-        say(ready.count == 1 ? "\(title), due \(Self.when(first).lowercasedFirst)" : "\(ready.count) things are due soon", "Show") { [weak self] in self?.open() }
+        say(ready.count == 1 ? first.title : "\(ready.count) things are due soon", ready.count == 1 ? "Due \(Self.when(first).lowercasedFirst)" : "\(first.title) is first") { [weak self] in self?.open() }
     }
 
     static func when(_ item: DueItem) -> String {
@@ -141,35 +145,40 @@ struct DuePanel: View {
     @ObservedObject var due: Due
     let tint: Color
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(due.items.isEmpty ? "Nothing due" : "Due").font(.system(size: 17, weight: .semibold))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .lastTextBaseline, spacing: 18) {
+                Heading("Due")
                 Spacer()
-                if due.lastDone != nil { Button("Undo") { withAnimation { due.undo() } }.foregroundStyle(tint) }
-                if due.address.isEmpty { Button("Add Gmail") { due.connect() }.foregroundStyle(tint) }
+                if due.lastDone != nil { Button("Undo") { withAnimation { due.undo() } }.buttonStyle(Plain(tint: tint, strong: true)) }
+                if due.address.isEmpty { Button("Add Gmail") { due.connect() }.buttonStyle(Plain(tint: tint)) }
             }
-            if let status = due.status, !due.address.isEmpty { Text(status).foregroundStyle(quiet) }
-            if due.items.isEmpty { Text("Deadlines from your calendar\(due.address.isEmpty ? "" : " and email") show up here.").foregroundStyle(quiet) }
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    ForEach(due.items) { item in
-                        HStack(spacing: 12) {
-                            Button { withAnimation { due.finish(item) } } label: { Image(systemName: "circle").font(.system(size: 17, weight: .light)).foregroundStyle(tint).frame(width: 30, height: 40).contentShape(Rectangle()) }
-                                .help("Done").accessibilityLabel("Mark \(item.title) as done")
-                            Button { if let link = item.link { NSWorkspace.shared.open(link) } else { openID("com.apple.iCal") } } label: {
-                                HStack(spacing: 14) {
-                                    VStack(alignment: .leading, spacing: 1) { Text(item.title).fontWeight(.medium).lineLimit(1); Text(item.from).font(.system(size: 11)).foregroundStyle(quiet).lineLimit(1) }
-                                    Spacer(minLength: 0)
-                                    Text(Due.when(item)).foregroundStyle(Calendar.current.isDateInToday(item.date) ? tint : quiet).monospacedDigit().fixedSize()
-                                }
-                                .contentShape(Rectangle())
-                            }
-                        }
-                        .frame(height: 44)
-                    }
+            .fall(1)
+            VStack(alignment: .leading, spacing: 0) {
+                if let trouble = due.trouble { Text(trouble).foregroundStyle(tint).lineLimit(2).frame(height: 44) }
+                if due.items.isEmpty { Text("Nothing for the next 30 days.").foregroundStyle(quiet).frame(height: 44) }
+                ScrollView {
+                    VStack(spacing: 0) { ForEach(due.items) { row($0).transition(.opacity.combined(with: .move(edge: .top))) } }
                 }
+                .scrollIndicators(.never).frame(height: 44 * CGFloat(min(due.items.count, 5)))
             }
+            .font(.system(size: 15)).padding(.top, 6).fall(2)
         }
         .onAppear { due.gather() }
+    }
+
+    private func row(_ item: DueItem) -> some View {
+        HStack(spacing: 14) {
+            Button { withAnimation { due.finish(item) } } label: { Circle().stroke(Color(nsColor: NSColor(hex: "#99a4b2")), lineWidth: 1.5).frame(width: 22, height: 22).frame(width: 24, height: 44).contentShape(Rectangle()) }
+                .help("Done").accessibilityLabel("Mark \(item.title) as done")
+            Button { if let link = item.link { NSWorkspace.shared.open(link) } else { openID("com.apple.iCal") } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(item.title).font(.system(size: 17)).layoutPriority(1)
+                    Text(item.from).foregroundStyle(quiet)
+                    Spacer(minLength: 0)
+                    Text(Due.when(item)).foregroundStyle(Calendar.current.isDateInToday(item.date) ? tint : quiet).monospacedDigit().fixedSize()
+                }
+                .lineLimit(1).frame(height: 44).contentShape(Rectangle())
+            }
+        }
     }
 }

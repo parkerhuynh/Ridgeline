@@ -13,8 +13,12 @@ import VantageCore
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
     private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
-    private lazy var noticeCenter = NoticeCenter(notices: notices, model: model)
-    private var notch: Notch!, installer: Installer!
+    private lazy var noticeCenter = Corner(look: { .black }) { [notices, model] corner in AnyView(CenterView(center: corner, notices: notices, model: model)) }
+    private lazy var controls = Corner(look: { Prefs.on("clearControls") ? .clear : .fade }) { [weak self] corner in
+        guard let self else { return AnyView(EmptyView()) }
+        return AnyView(ControlsView(corner: corner, mixer: mixer, mic: notch.mic, awake: awake, media: media) { [weak self] act in corner.close(); self?.run(act) })
+    }
+    private var notch: Notch!, home: HomeScreen!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
     private var dockLook: [Bool] = [], keysOn: Set<UInt32> = []
     private var dock: Dock!, launcher: Launcher!, status: NSStatusItem!, settings: NSWindow?
@@ -27,16 +31,29 @@ import VantageCore
         // Panels that came with 0.5 join the ones someone had already picked, once.
         if Prefs.store.object(forKey: "notchPanels") != nil, !Prefs.on("panels5") { Prefs.store.set(Prefs.text("notchPanels") + ",Updates,Translate,Scores,Wi-Fi,Phone", forKey: "notchPanels") }
         Prefs.store.set(true, forKey: "panels5")
+        if let had = Prefs.store.string(forKey: "notchPanels"), !Prefs.on("panels7") { // and the ones from 0.7
+            let new = ["Day", "To do", "Timer", "Claude"].filter { !had.split(separator: ",").contains(Substring($0)) }
+            Prefs.store.set((had.split(separator: ",").map(String.init) + new).joined(separator: ","), forKey: "notchPanels")
+        }
+        Prefs.store.set(true, forKey: "panels7")
         if Prefs.store.object(forKey: "notchPanels") != nil, !Prefs.on("panelsDue"), !Prefs.text("notchPanels").contains("Due") { Prefs.store.set(Prefs.text("notchPanels") + ",Due", forKey: "notchPanels") }
         Prefs.store.set(true, forKey: "panelsDue")
         if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
+        if Prefs.text("wheelActs").contains("App widgets") { Prefs.store.set(Prefs.text("wheelActs").replacingOccurrences(of: "App widgets", with: Act.board.rawValue), forKey: "wheelActs") } // what it was called before 0.7
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
-        panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
-                  "wave": desktopPanel(WaveWidget(media: media, voice: voice)), "focus": desktopPanel(FocusWidget(model: model))]
+        panels = ["focus": desktopPanel(FocusWidget(model: model))]
         panels["focus"]?.ignoresMouseEvents = true
         dock = Dock()
         launcher = Launcher()
         notch = Notch(model: model, media: media, voice: voice)
+        home = HomeScreen(model: model, media: media, voice: voice, notices: notices, notch: notch)
+        home.lift = { [weak self] in self.flatMap { Prefs.on("dock") ? $0.dock.lift : 0 } ?? 0 }
+        home.cover = { [weak self] on in
+            guard let self else { return }
+            if on { self.sheet.close(); self.notch.close(); self.campsite.zoom(false) }
+            self.walls.forEach { $0.level = NSWindow.Level(rawValue: on ? 1 : Int(CGWindowLevelForKey(.desktopWindow))) }
+            self.dock.floor = on ? NSWindow.Level(rawValue: 2) : desktopLevel
+        }
         Files.say = { [weak self] in self?.notch.say($0, $1, $2) }
         Files.onHold { [weak self] in self?.notch.hold($0); self?.notch.show(.files) }
         snapper.say = { [weak self] in self?.notch.say($0, $1, $2) }
@@ -58,11 +75,11 @@ import VantageCore
         notch.claude.finished = { [weak self] words, project, app in
             let said = words.count > 46 ? words.prefix(45) + "…" : Substring(words)
             guard app?.isActive != true else { return } // you're looking at it
-            self?.notch.say(said.isEmpty ? "Claude finished in \(project)" : "Claude finished. \(said)", app == nil ? nil : "Open") { app?.activate() }
+            self?.notch.say("Claude is finished", app == nil ? nil : "Open", note: said.isEmpty ? project : String(said), icon: "Claude") { app?.activate() }
         }
         addStatusItem()
         addEditMenu()
-        Due.shared.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        Due.shared.say = { [weak self] in self?.notch.say($0, "Show", note: $1, icon: "calendar.badge.exclamationmark", $2) }
         Due.shared.open = { [weak self] in self?.notch.show(.due) }
         Due.shared.connect = { [weak self] in Due.connecting = true; self?.showSettings(.notch) }
         levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
@@ -383,10 +400,10 @@ import VantageCore
         switch act {
         case .mic: notch.flipMic()
         case .clips: sheet.toggle("clips", .foot, keys: { [weak self] in self?.clips.key($0, close) ?? false }) { ClipsView(clips: clips, close: close) }
-        case .controls: sheet.toggle("controls", .corner) { ScrollView(showsIndicators: false) { ControlsView(mixer: mixer, mic: notch.mic, awake: awake, media: media, run: { [weak self] act in close(); self?.run(act) }) }.fixedSize(horizontal: true, vertical: false) }
+        case .controls: sheet.close(); noticeCenter.close(); controls.toggle()
         case .health: sheet.toggle("health", .whole) { HealthView(health: health, run: { [weak self] act in close(); self?.run(act) }) }
-        case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
-        case .notices: sheet.close(); noticeCenter.toggle()
+        case .board: home.toggle()
+        case .notices: sheet.close(); controls.close(); noticeCenter.toggle()
         case .day: sheet.toggle("day", .corner) { DayView(model: model).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34)) }
         case .left: snapper.press(.leftHalf)
         case .right: snapper.press(.rightHalf)
@@ -471,7 +488,7 @@ import VantageCore
         key(6, kVK_ANSI_V, Prefs.on("clips")) { [weak self] in self?.run(.clips) }
         key(7, kVK_ANSI_P, Prefs.on("controlsKey")) { [weak self] in self?.run(.controls) }
         key(8, kVK_ANSI_H, Prefs.on("healthKey")) { [weak self] in self?.run(.health) }
-        key(9, kVK_ANSI_W, Prefs.on("boardKey")) { [weak self] in self?.run(.board) }
+        key(9, kVK_ANSI_W, Prefs.on("widgetsKey")) { [weak self] in self?.run(.board) }
         key(10, kVK_ANSI_B, Prefs.on("noticesKey")) { [weak self] in self?.run(.notices) }
         key(11, kVK_ANSI_L, Prefs.on("translateKey")) { [weak self] in self?.run(.translate) }
         key(12, kVK_ANSI_Q, Prefs.on("captureKey")) { [weak self] in self?.run(.capture) }
@@ -520,10 +537,8 @@ import VantageCore
                 stage.setClock(hours, today)
             }
         }
-        let near = campsite.isNear, hide = near || (focusing && Prefs.on("focusHides"))
-        show("podium", Prefs.on("podium") && !hide)
-        show("closet", Prefs.on("closet") && !hide)
-        show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing && !near)
+        let near = campsite.isNear
+        home.match(!near, focusing: focusing)
         show("focus", focusing && !near)
         let look = ["dockExtras", "dockAway"].map(Prefs.on) + [Prefs.text("dockIcons") == "Full color"]
         if near || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
@@ -621,6 +636,7 @@ import VantageCore
     }
 
     @objc private func layOut() {
+        home.finish()
         walls.forEach { $0.close() }
         walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
         placeWidgets()
@@ -631,14 +647,9 @@ import VantageCore
 
     private func placeWidgets() {
         dock.refresh()
+        home.sync()
         guard let area = NSScreen.screens.first?.visibleFrame else { return }
-        let low = area.minY + 28 + (Prefs.on("dock") ? dock.lift : 0)
-        for (name, frame) in ["podium": NSRect(x: area.minX + 40, y: low, width: 340, height: 320),
-                              "closet": NSRect(x: area.maxX - 440, y: low, width: 400, height: 240),
-                              "wave": NSRect(x: area.midX - 160, y: area.minY + 88, width: 320, height: 110),
-                              "focus": NSRect(x: area.midX - 300, y: area.minY + 96, width: 600, height: 90)] where panels[name]?.frame != frame {
-            panels[name]?.setFrame(frame, display: true)
-        }
+        panels["focus"]?.setFrame(NSRect(x: area.midX - 300, y: area.minY + 96, width: 600, height: 90), display: true)
     }
 
     // MARK: Menu bar
@@ -720,10 +731,9 @@ import VantageCore
 
     @objc private func openStartup() { run(.startup) }
     @objc private func openRemover() { run(.remover) }
+    @objc private func editWidgets() { settings?.close(); notch.close(); home.edit(nil) }
     @objc private func arrangeBar() { tidy.arrange(true) }
     @objc private func arrangedBar() { tidy.arrange(false) }
-    @objc private func showWidgetSettings() { settings?.close(); settings = nil; showSettings(.widgets) }
-
     @objc private func flip(_ item: NSMenuItem) {
         guard let key = item.representedObject as? String else { return }
         Prefs.store.set(!Prefs.on(key), forKey: key)
@@ -791,7 +801,7 @@ import VantageCore
     /// The dock and the widgets as they look right now, for the picture at the top of their settings.
     private func pieces(_ page: SettingsPage) -> [DeskPiece] {
         guard let screen = NSScreen.screens.first?.frame, screen.width > 0 else { return [] }
-        return ([dock.window] + onShow.sorted().compactMap { panels[$0] }).compactMap { window in
+        return ([dock.window] + home.windows).compactMap { window in
             guard window.isVisible, let view = window.contentView, let picture = view.pictured() else { return nil }
             let f = window.frame
             return DeskPiece(picture: picture, frame: CGRect(x: (f.minX - screen.minX) / screen.width, y: (screen.maxY - f.maxY) / screen.height, width: f.width / screen.width, height: f.height / screen.height))

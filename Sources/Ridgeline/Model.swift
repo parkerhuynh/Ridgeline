@@ -13,7 +13,7 @@ struct Outfit: Equatable {
     var pieces: [Piece], key: String, tomorrow: Bool
 }
 
-/// What the widgets show. Podium's and Closet's files are only read, never changed.
+/// What the widgets show. Closet's files are only read, never changed. Podium's change only through PodiumLink.
 @MainActor final class Model: ObservableObject {
     @Published var podium: Podium?
     @Published var outfit: Outfit?
@@ -28,7 +28,7 @@ struct Outfit: Equatable {
     private var podiumSaved: Date?, skipped: Set<String> = []
 
     nonisolated static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    private nonisolated static let podiumFile = support.appendingPathComponent("Podium/app/data/state.json")
+    nonisolated static let podiumFile = support.appendingPathComponent("Podium/app/data/state.json")
     private nonisolated static let closetFile = support.appendingPathComponent("Closet/closet/closet.json")
     nonisolated static let closetPhotos = support.appendingPathComponent("Closet/closet/photos")
 
