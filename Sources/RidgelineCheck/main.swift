@@ -166,6 +166,11 @@ let inFolder: Set = ["a.txt", "a 2.txt", "b copy.txt", "My.app", ".zshrc", "c"]
 check(freeName("new.txt", taken: inFolder.contains) == "new.txt" && freeName("a.txt", taken: inFolder.contains) == "a 3.txt" && freeName("b.txt", copy: true, taken: inFolder.contains) == "b copy 2.txt" && freeName("a.txt", copy: true, taken: inFolder.contains) == "a copy.txt" && freeName("My.app", folder: true, taken: inFolder.contains) == "My.app 2" && freeName(".zshrc", taken: inFolder.contains) == ".zshrc 2" && freeName("c", taken: inFolder.contains) == "c 2", "free names")
 func at(_ path: String) -> URL { URL(fileURLWithPath: path) }
 check(!fits(at("/a/b"), in: at("/a/b")) && !fits(at("/a/b"), in: at("/a/b/c")) && fits(at("/a/b"), in: at("/a/bc")) && fits(at("/a/b"), in: at("/a")), "a folder can't go inside itself")
+let kept = keysKept(in: ["KeyboardShortcuts_open": #"{"carbonModifiers":6144,"carbonKeyCode":35}"#, "leftHalf": ["keyCode": 123, "modifierFlags": 786_432], "name": "x", "n": 4])
+check(kept.count == 2 && kept.contains { $0.same(Keys(35, "P")) } && kept.contains { $0.same(Keys(123, "←")) }, "another app's shortcuts: \(kept)")
+let trashStore = (try? NSData(data: Data(base64Encoded: "7dlBSsNAGMXxN2nEgArxBtm4tegJQulGEBeKB7DqrlJpE3CZnWftLfzqPLFIBbfS/w9mXvLNhITMIoGRlCb904VU6bvVx9G9S82RssI5ipZiXAAA4N8b5ag23/uz+O6f8EqAvZPK6d10kn/yf58UrXUOOZPrhbPcmltvHbfOIWdyvXCWzspZOxtn6xxy+iFT8fXwzsrpO6fG2bLAAAAAAAAA2FubPYBDPajRpc7V6U3d1XzxOJsvZtq95f9j9ms3u+5X3TJGTnWvlZ61jH6slzga61brOOvjbP1Z3XX9ja8/iBFXWRgAAAAAAAAAAAAAAP7iAw==")!).decompressed(using: .zlib)) as Data? ?? Data() // a real one, packed
+check(trashedFrom(trashStore) == ["a 2.txt": "Users/me/Résumés/a.txt"] && trashedFrom(Data()).isEmpty && trashedFrom(trashStore.prefix(4500)).isEmpty, "where the Trash's things came from")
+check(serverAddress("nas/Music")?.absoluteString == "smb://nas/Music" && serverAddress("\\\\pc\\My Files")?.absoluteString == "smb://pc/My%20Files" && serverAddress("file:///etc") == nil && serverAddress(" ") == nil, "server addresses")
 let windows = finderWindows("S\tfile:///tmp/a%20b/c.txt\nW\tfile:///tmp/a%20b/\r\nW\tmissing value\n")
 check(windows.folders.map(\.path) == ["/tmp/a b"] && windows.picked.map(\.path) == ["/tmp/a b/c.txt"] && finderWindows("").folders.isEmpty, "Finder's windows: \(windows)")
 // the real sky: from Greenwich on 1 January 2000 at noon the sky's own clock reads 280.46 degrees
@@ -180,6 +185,14 @@ check(sample.stars.count == 1 && sample.stars[0].bright == -1.4 && sample.figure
 check(lastLight(sunset, sunset: sunset) == 0.8 && lastLight(at(29, 12), sunset: sunset) == nil && blend([(0, [0, 10]), (1, [10, 20])], 0.5) == [5, 15] && blend([(0.2, [1]), (0.4, [2])], 0) == [1], "last light")
 check(gust(-1) == 0 && gust(99) == 1 && pulled(0) == 0 && pulled(14 + 25 * 4.4) == 25 && pulled(9999) == 60, "wind, and pulling out a timer")
 check(shortcut("N", modifiers: 0) == "⌘N" && shortcut("S", modifiers: 7) == "⌃⌥⇧⌘S" && shortcut("F5", modifiers: 8) == "F5", "writing shortcuts")
+let list = Data(#"{"_rev":4,"keep":{"x":[1.5]},"settings":{"cats":[{"id":"debate"},{"id":"school"}]},"tasks":[{"id":"a","title":"Later","date":"2027-03-01","done":false},{"id":"b","title":"Any","date":"","done":false,"created":2},{"id":"c","title":"Soon","date":"2026-12-29","time":"15:30","done":false,"notes":"n"},{"id":"d","title":"Old","done":true}]}"#.utf8)
+check(Podium(json: list)?.todos.map(\.id) == ["c", "a", "b"] && Podium(json: list)?.todos.map(\.timed) == [true, false, false], "to-dos in order: \(Podium(json: list)?.todos ?? [])")
+let state = try! JSONSerialization.jsonObject(with: list) as! [String: Any]
+func after(_ edit: PodiumEdit) -> Data { try! JSONSerialization.data(withJSONObject: edit.apply(to: state) ?? [:]) }
+check(Podium(json: after(.done("c", true)))?.todos.map(\.id) == ["a", "b"], "a checked to-do leaves")
+check(Podium(json: after(.add(id: "e", title: "New", date: "2026-12-28", time: "")))?.todos.first?.title == "New", "an added to-do")
+check((PodiumEdit.done("c", true).apply(to: state)?["keep"] as? [String: [Double]]) == ["x": [1.5]] && (PodiumEdit.done("c", true).apply(to: state)?["tasks"] as? [[String: Any]])?[2]["notes"] as? String == "n", "the rest of Podium's state stays")
+check(PodiumEdit.done("gone", true).apply(to: state) == nil && PodiumEdit.done("c", true).apply(to: [:]) == nil, "nothing to change")
 let told = news("- First\n\n**The climber**\n- He waves.\n- He sits.\n\nRidgeline updates itself.\n")
 check(told.map(\.title) == ["", "The climber"] && told.last?.lines == ["He waves.", "He sits."], "what's new, without the download line")
 let wants = ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","cwd":"/Users/x/chem-notes","tool_input":{"command":"npm test","description":"Runs the tests"}}"#.utf8))
@@ -188,5 +201,34 @@ check(ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"ExitP
 let theirs: [String: Any] = ["model": "x", "hooks": ["Stop": [["hooks": [["type": "command", "command": "mine"]]]]]]
 let both = hooked(theirs, "Stop", "ours", on: true, timeout: 5), again = hooked(both, "Stop", "ours", on: true, timeout: 5)
 check(((both["hooks"] as? [String: Any])?["Stop"] as? [Any])?.count == 2 && NSDictionary(dictionary: both).isEqual(to: again) && NSDictionary(dictionary: hooked(both, "Stop", "ours", on: false, timeout: 5)).isEqual(to: theirs), "Claude Code's other hooks stay")
+let press = Keys(18, Keys.control | Keys.shift, "1,")
+check(Keys(text: press.text) == press && press.shown == "⌃⇧1," && press.words == "Control Shift 1," && Keys(text: "1,2") == nil && Keys(text: "a,1,B") == nil, "keeping a shortcut")
+check(Keys(45, "N").works && !Keys(45, Keys.shift, "N").works && Keys(96, 0, "F5").works && !Keys(3, 0, "F").works, "what can be a shortcut")
+
+let house = FileManager.default.temporaryDirectory.appendingPathComponent("ridgeline-\(UUID().uuidString)")
+for folder in ["MEGA", "Elsewhere/Dropbox", "Library/CloudStorage/GoogleDrive-a@b.co", "Library/CloudStorage/GoogleDrive-c@d.co", "Library/CloudStorage/Box-Box", ".dropbox"] { try FileManager.default.createDirectory(at: house.appendingPathComponent(folder), withIntermediateDirectories: true) }
+try Data(#"{"personal":{"path":"\#(house.path)/Elsewhere/Dropbox","host":1},"business":{"path":"/nowhere"}}"#.utf8).write(to: house.appendingPathComponent(".dropbox/info.json"))
+try FileManager.default.createSymbolicLink(at: house.appendingPathComponent("Dropbox"), withDestinationURL: house.appendingPathComponent("Elsewhere/Dropbox"))
+let clouds = cloudFolders(in: house)
+try? FileManager.default.removeItem(at: house)
+check(clouds.map(\.name) == ["Dropbox", "Box", "Google Drive (a@b.co)", "Google Drive (c@d.co)", "MEGA"] && clouds[0].place.path.hasSuffix("Elsewhere/Dropbox"), "cloud folders: \(clouds)")
+check(isYours("/Users/x/Library/CloudStorage/Dropbox/a.txt") && isYours("/Users/x/a.txt") && !isYours("/Users/x/Library/Mail/a.txt") && !isYours("/Users/x/.git/a"), "whose files are whose")
+check(outermost(["/a", "/a/b", "/ab", "/c/d"].map { URL(fileURLWithPath: $0) }).map(\.path) == ["/a", "/ab", "/c/d"], "a file goes with its folder")
+
+check(tagColors(["Urgent\n3", "Red", "Work\n0", "Crimson\n6", "Plain"]) == [3, 6] && tagged(["Urgent\n3", "Plain"], 6, on: true) == ["Urgent\n3", "Plain", "Red\n6"], "color tags")
+check(tagged(["Urgent\n3", "Plain"], 3, on: false) == ["Plain"] && tagged(["Urgent\n3"], 3, on: true) == ["Urgent\n3"], "taking a color off")
+let desk = CGRect(x: 0, y: 80, width: 1440, height: 800)
+var tile = Tile("Time")
+tile.put(CGRect(x: 1100, y: 100, width: 300, height: 200), in: desk)
+check((tile.h, tile.v, tile.x, tile.y) == (1, -1, 40, 20) && tile.frame(CGSize(width: 300, height: 260), in: desk) == CGRect(x: 1100, y: 100, width: 300, height: 260), "a widget in a corner stays there as it grows")
+check(tile.frame(CGSize(width: 300, height: 200), in: CGRect(x: 0, y: 0, width: 2560, height: 1400)) == CGRect(x: 2220, y: 20, width: 300, height: 200) && tile.frame(CGSize(width: 300, height: 200), in: CGRect(x: 0, y: 0, width: 320, height: 210)).minX == 0, "and on another screen")
+let near = lined(CGRect(x: 44, y: 300, width: 200, height: 100), with: [CGRect(x: 600, y: 397, width: 50, height: 90)], in: desk)
+check(near.frame.origin == CGPoint(x: 40, y: 297) && near.x == 40 && near.y == 397, "widgets pull into line: \(near)")
+check(lined(CGRect(x: 60, y: 300, width: 200, height: 100), with: [], in: desk).x == nil && lined(CGRect(x: 622, y: 300, width: 200, height: 100), with: [], in: desk).x == 720, "but only when close, and to the middle")
+check(Tile.read(Tile.write([tile])) == [tile] && Tile.read(#"[{"id":1},\#(Tile.write([tile]).dropFirst())"#) == [tile] && Tile.read("") == nil && Tile.read("[]") == [], "saved widgets")
+check(zone("tokyo")?.identifier == "Asia/Tokyo" && zone(" New York ")?.identifier == "America/New_York" && zone("Nowhere") == nil && zone("") == nil, "clocks in other cities")
+check(daysUntil(at(30, 1), from: at(29, 23), calendar: calendar) == 1 && daysUntil(at(29, 1), from: at(29, 23), calendar: calendar) == 0 && daysUntil(at(27, 1), from: at(29, 1), calendar: calendar) == -2, "days until")
+check(Checked.read("x milk\n\n eggs \nxylophone").map(\.done) == [true, false, false] && Checked.write(Checked.read("x milk\neggs")) == "x milk\neggs", "a checklist")
+check(siteAddress(" nytimes.com/games ")?.absoluteString == "https://nytimes.com/games" && siteAddress("http://a.com")?.scheme == "https" && siteAddress("file:///etc/passwd") == nil && siteAddress("hello there") == nil && siteAddress("https://") == nil, "website addresses")
 
 print("All checks passed")

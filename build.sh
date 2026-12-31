@@ -11,6 +11,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --arch "$arch" --show-bin-path)/Ridgeline" "$app/Contents/MacOS/"
 cp Resources/* NOTES.md "$app/Contents/Resources/"
+# The name and note of every setting, for the search in Settings
+perl -ne '$p = $1 if /^private struct (\w+)/; while (/\b(?:Switch|Choice|Amount|Shade)\("([^"\\]+)", "\w+"(?:, "([^"\\]+)")?|\bLine\(name: "([^"\\]+)"(?:, note: "([^"\\]+)")?/g) { print "$p\t", $1 // $3, "\t", $2 // $4 // "", "\n" }' \
+    Sources/Ridgeline/Settings.swift > "$app/Contents/Resources/settings.tsv"
 if [ -x tools/ffmpeg ]; then # made by .ci/ffmpeg.sh; without it the converter leaves out MP3, WebP and most video
     mkdir "$app/Contents/Helpers" && cp tools/ffmpeg "$app/Contents/Helpers/" && cp tools/ffmpeg-license.txt "$app/Contents/Resources/"
 fi
@@ -26,15 +29,22 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$version</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<!-- macOS otherwise keeps hundreds of megabytes the pictures were opened in, in case they are needed again -->
+<key>LSEnvironment</key><dict><key>MallocLargeCache</key><string>0</string></dict>
 <key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share from your browser, changes what opens at login and converts files with Pages, Numbers and Keynote, when you ask. It also swaps Finder windows for its own while that is on.</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
 <key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S, while it answers so you can interrupt, or for Hey Vantage if you turn that on. Your voice stays on this Mac.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Ridgeline turns what you say into text on this Mac. It is never sent to Apple.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Ridgeline installs apps from the DMGs you download.</string>
+<key>NSFileProviderDomainUsageDescription</key><string>Ridgeline shows your Dropbox and other cloud folders in its file windows.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down. It passes their sound straight to your speakers and records nothing.</string>
 <key>NSLocationUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>Ridgeline shows what is on your network drives in its file windows.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Ridgeline finds network drives nearby when you connect to one.</string>
+<key>NSBonjourServices</key><array><string>_smb._tcp</string><string>_afpovertcp._tcp</string></array>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Ridgeline turns Bluetooth on and off when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Ridgeline puts today's events on the mountain ridge. Your calendar stays on this Mac.</string>

@@ -78,7 +78,11 @@ final class Camp {
     /// Of the rock's picture, in meters from the feet of whoever sits on it.
     static let rock = CGRect(x: -0.9, y: -0.3, width: 1, height: 0.8)
 
-    init() {
+    private let live: Bool
+    var sharpness = 2.0
+
+    init(live: Bool = true) {
+        self.live = live
         func soft(_ light: CAGradientLayer, _ color: String, _ alpha: CGFloat) {
             light.type = .radial
             light.colors = [cgColor(color, alpha), cgColor(color, alpha * 0.3), cgColor(color, 0)]
@@ -111,10 +115,11 @@ final class Camp {
             stride(from: near - 24, through: near + 24, by: 4).min { abs(y($0) - y($0 - 8)) < abs(y($1) - y($1 - 8)) }!
         }
         stones.sublayers?.forEach { $0.removeFromSuperlayer() }
+        let rock = sky.flatMap { Pictures.sprite("rock", $0) }
         for at in rocks {
             let stone = CALayer(), area = Self.rock
             stone.frame = CGRect(x: at + area.minX * Self.meter, y: y(at) - area.maxY * Self.meter, width: area.width * Self.meter, height: area.height * Self.meter)
-            stone.contents = sky.flatMap { Pictures.sprite("rock", $0) }
+            stone.contents = rock
             stones.addSublayer(stone)
         }
         line = nil
@@ -124,18 +129,33 @@ final class Camp {
 
     private var onRock: Bool { rocks.contains { abs($0 - (x ?? -99)) < 0.5 } }
 
-    private func dress() { sky.map { body.contents = Pictures.sprite("climber" + air.wear, $0, keep: false) } }
+    private func art(_ name: String, _ sky: Sky, scale: Double = 1) -> Any? {
+        live ? Pictures.art("\(name) \(sky) \(scale)") { Pictures.sprite(name, sky, scale: scale) } : Pictures.sprite(name, sky, scale: scale)
+    }
+    /// Every picture of the climber is 144 across in the file, and about a third of that on a laptop's screen.
+    private func dress() {
+        guard let sky, !away else { return }
+        let shown = body.bounds.width * sharpness * 1.25
+        body.contents = art("climber" + air.wear, sky, scale: min((shown / 2).rounded(.up) * 2 / 144, 1))
+    }
+    /// Lets go of the climber's pictures while nobody can see them.
+    var away = false { didSet { if away != oldValue { away ? body.contents = nil : dress() } } }
 
-    func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool) {
+    func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool, over seconds: Double = 0) {
         guard let next, next.climber else { layer.isHidden = true; line = nil; x = nil; return }
         layer.isHidden = false
         wanted = Air(rain: rain, snow: snow, wind: next.wind, cold: next.cold)
         if sky != newSky {
             sky = newSky
-            tent.contents = Pictures.sprite("tent_dark", newSky)
-            fire.pit.contents = Pictures.sprite("pit", newSky)
-            glow.contents = Pictures.sprite("tent_lit", newSky)
-            stones.sublayers?.forEach { $0.contents = Pictures.sprite("rock", newSky) }
+            let pictures = Dictionary(uniqueKeysWithValues: ["tent_dark", "pit", "tent_lit", "rock"].map { ($0, Pictures.sprite($0, newSky)) }) // small, so they can stay as they are and blend
+            for (part, name) in [(tent, "tent_dark"), (fire.pit, "pit"), (glow, "tent_lit")] + (stones.sublayers ?? []).map({ ($0, "rock") }) {
+                let blend = CABasicAnimation(keyPath: "contents")
+                blend.fromValue = part.contents
+                part.contents = pictures[name] ?? nil
+                blend.toValue = part.contents
+                blend.duration = seconds
+                if seconds > 0, blend.fromValue != nil { part.add(blend, forKey: "light") } else { part.removeAnimation(forKey: "light") }
+            }
             dress()
         }
         glow.isHidden = !next.lamp
@@ -343,11 +363,11 @@ final class CloseUp {
     let layer = CALayer()
 
     init(sky: Sky, air: Camp.Air, lit: Bool, home: Bool, flag: Bool, still: Bool) {
-        (self.sky, self.air, self.lit, self.flag) = (sky, air, lit, flag)
+        (self.sky, self.air, self.lit, self.flag, self.still) = (sky, air, lit, flag, still)
         layer.masksToBounds = true
         layer.isGeometryFlipped = true
         layer.backgroundColor = .black
-        func add(_ contents: CGImage?, _ frame: CGRect) -> CALayer {
+        func add(_ contents: Any?, _ frame: CGRect) -> CALayer {
             let part = CALayer()
             part.frame = frame
             part.contents = contents
@@ -358,10 +378,10 @@ final class CloseUp {
         let back = add(Stage.still(Scenery(sky: sky), size: CGSize(width: 180, height: 112)), CGRect(x: -760, y: -330, width: 2592, height: 1620))
         back.opacity = 0.85
         let ground = CGRect(x: 0, y: 300, width: 1440, height: 600)
-        let dark = Pictures.sprite("close_dark", sky, keep: false)
+        let dark = Pictures.sprite("close_dark", sky)
         _ = add(dark, ground)
         // The same view by firelight, with the lamp in the tent after dark. It flickers with the flames.
-        let bright = Pictures.sprite(lit ? "close_lit" : "close_fire", sky, keep: false), glow = add(bright, ground)
+        let bright = Pictures.sprite(lit ? "close_lit" : "close_fire", sky), glow = add(bright, ground)
         glow.opacity = lit ? 0.92 : 0.6
         if !still { Campfire.flicker(glow, from: lit ? 0.8 : 0.42, to: lit ? 1 : 0.7) }
         // The nearest logs and stones again, in front of the flames.
@@ -425,7 +445,7 @@ final class CloseUp {
     private static let meter = 160.0, stop = CGPoint(x: 470, y: 744)
     /// Where the climber stands, for clicking.
     static let climber = CGRect(x: stop.x - 130, y: stop.y - 330, width: 260, height: 350)
-    private let sky: Sky, air: Camp.Air, lit: Bool, flag: Bool
+    private let sky: Sky, air: Camp.Air, lit: Bool, flag: Bool, still: Bool
     private var fire: Campfire?
     func feed(flare: Bool) { fire?.feed(flare: flare) }
     private var body: CALayer?, now: Camp.Clip?, move = 0, queue: [Camp.Move] = [], seated = false, place = 0.0
@@ -456,7 +476,10 @@ final class CloseUp {
         play(one)
         then(one.length) { [weak self] in if self?.move == mine { self?.next() } }
     }
-    private func film(_ clip: Camp.Clip) -> CGImage? { Pictures.sprite("close\(air.wear)-\(clip)", sky, keep: false) }
+    private func film(_ clip: Camp.Clip) -> Any? {
+        let name = "close\(air.wear)-\(clip)"
+        return still ? Pictures.sprite(name, sky) : Pictures.art("\(name) \(sky)") { Pictures.sprite(name, sky) }
+    }
     private var shown: Camp.Clip?
     private func play(_ move: Camp.Move) {
         guard let body else { return }

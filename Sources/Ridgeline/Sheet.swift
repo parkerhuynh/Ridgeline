@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor final class Sheet {
     enum Shade { case whole, corner, foot, tall }
     private(set) var showing = ""
+    var opening: () -> Void = {}
     private var panel: SheetPanel?, shade = Shade.whole
     /// How far off it starts, toward the edge it lives at.
     private func away(_ shade: Shade) -> CGPoint {
@@ -24,6 +25,7 @@ import SwiftUI
     func toggle<V: View>(_ name: String, _ shade: Shade, keys: @escaping (NSEvent) -> Bool = { _ in false }, @ViewBuilder _ view: () -> V) {
         if showing == name { return close() }
         close()
+        opening()
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.screens.first else { return }
         let next = SheetPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -61,7 +63,7 @@ import SwiftUI
         showing = ""
         last.ignoresMouseEvents = true
         let end = last.frame.offsetBy(dx: away(shade).x, dy: away(shade).y)
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; $0.timingFunction = CAMediaTimingFunction(name: .easeIn); last.animator().setFrame(end, display: false); last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; $0.timingFunction = CAMediaTimingFunction(name: .easeIn); last.animator().setFrame(end, display: false); last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil); Pictures.forgetClouds() })
     }
 }
 
@@ -88,8 +90,29 @@ private struct Backdrop<V: View>: View {
 
 /// Everything behind, out of focus.
 struct Frost: NSViewRepresentable {
+    /// How much of macOS's own dark tint stays. Less lets more of what's behind through.
+    var tint: Float = 1
+
+    private final class Thin: NSVisualEffectView {
+        var tint: Float = 1
+        override func updateLayer() { super.updateLayer(); thin() }
+        override func layout() { super.layout(); thin() }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); DispatchQueue.main.async { [weak self] in self?.thin() } }
+        /// The blur is one layer and the tints lie over it, so the tints can fade without the blur going sharp.
+        private func thin() {
+            guard tint < 1 else { return }
+            func each(_ layer: CALayer) {
+                for one in layer.sublayers ?? [] {
+                    if !String(describing: type(of: one)).contains("Backdrop"), one.sublayers?.isEmpty != false { one.opacity = tint }
+                    each(one)
+                }
+            }
+            if let layer { each(layer) }
+        }
+    }
     func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
+        let view = Thin()
+        view.tint = tint
         view.material = .fullScreenUI
         view.blendingMode = .behindWindow
         view.state = .active

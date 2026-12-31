@@ -35,7 +35,7 @@ enum SettingsPage: String, CaseIterable {
         case .focus: "What happens while Podium's timer runs"
         case .dock: "The bottom of the screen"
         case .bar: "The top of the screen: the time, and which icons show"
-        case .panels: "Your apps, controls, clipboard and notifications, each one shortcut away"
+        case .panels: "Controls, clipboard and notifications, each one shortcut away"
         case .power: "What the screen does with the charger, the volume keys and the evening"
         case .windows: "Put windows side by side, with the same shortcuts as Rectangle"
         case .voice: "Vantage's voice and assistant, without opening Vantage"
@@ -45,55 +45,117 @@ enum SettingsPage: String, CaseIterable {
         case .updates: "New versions of Ridgeline"
         }
     }
-    var hasPicture: Bool { ![.widgets, .dock, .bar, .notch, .voice, .windows, .panels, .power, .tools, .permissions, .updates].contains(self) }
+    /// Which part of the desktop the picture at the top shows, and how close. Pages about things you can't see have none.
+    var picture: (zoom: CGFloat, top: Bool)? {
+        switch self {
+        case .sky, .ridge, .clock, .lock, .focus, .power: (1, true)
+        case .widgets: (1, false)
+        case .dock: (1.5, false)
+        case .notch, .bar: (1.5, true)
+        default: nil
+        }
+    }
+    var group: SettingsGroup { SettingsGroup.allCases.first { $0.pages.contains(self) }! }
+}
+
+/// The list on the left. Each has one to three pages.
+enum SettingsGroup: String, CaseIterable {
+    case wallpaper = "Wallpaper", clock = "Clock and Lock Screen", desktop = "Widgets and Dock", top = "Notch and Menu Bar", focus = "Focus", panels = "Panels and Voice", windows = "Windows and Tools", ridgeline = "Ridgeline"
+    var pages: [SettingsPage] {
+        switch self {
+        case .wallpaper: [.sky, .ridge]
+        case .clock: [.clock, .lock]
+        case .desktop: [.widgets, .dock]
+        case .top: [.notch, .bar]
+        case .focus: [.focus]
+        case .panels: [.panels, .voice]
+        case .windows: [.windows, .tools, .power]
+        case .ridgeline: [.updates, .permissions]
+        }
+    }
+    var icon: String { self == .ridgeline ? "gearshape" : pages[0].icon }
+}
+
+/// Every setting by name. build.sh reads the names out of this file, so the list is never out of date.
+struct FoundSetting: Hashable {
+    let page: SettingsPage, name: String, note: String
+
+    /// Pieces that sit on a page under a name of their own.
+    private static let parts: [String: SettingsPage] = ["SideFolders": .dock, "SnippetList": .tools, "Leagues": .notch, "LockedApps": .lock, "BarSetups": .bar]
+    private static let pages: [String: SettingsPage] = ["Sky": .sky, "Ridge": .ridge, "Clock": .clock, "Lock": .lock, "Widgets": .widgets, "Focus": .focus, "Dock": .dock, "Bar": .bar, "Notch": .notch, "Voice": .voice,
+                                                       "Windows": .windows, "Panels": .panels, "Power": .power, "Tools": .tools, "Permissions": .permissions, "Updates": .updates]
+    @MainActor static let all: [FoundSetting] = {
+        guard let url = Bundle.main.url(forResource: "settings", withExtension: "tsv"), let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        var seen = Set<FoundSetting>()
+        return (text.split(separator: "\n").compactMap { line -> FoundSetting? in
+            let part = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard part.count == 3, let page = parts[part[0]] ?? pages[part[0].replacingOccurrences(of: "Page", with: "")] else { return nil }
+            return FoundSetting(page: page, name: part[1], note: part[2])
+        } + Permissions.allCases.map { FoundSetting(page: .permissions, name: $0.name, note: $0.why) } + Season.allCases.map { FoundSetting(page: .sky, name: $0.rawValue, note: $0.about) }).filter { seen.insert($0).inserted }
+    }()
+
+    /// Every word has to be there. Names count before notes.
+    @MainActor static func matching(_ typed: String) -> [FoundSetting] {
+        let words = typed.split(separator: " ")
+        guard !words.isEmpty else { return [] }
+        func has(_ text: String) -> Bool { words.allSatisfy { text.localizedStandardContains($0) } }
+        let named = all.filter { has($0.name) }
+        return Array((named + all.filter { !named.contains($0) && has("\($0.name) \($0.note) \($0.page.rawValue) \($0.page.group.rawValue)") }).prefix(40))
+    }
 }
 
 struct SettingsView: View {
     static let size = NSSize(width: 880, height: 640)
     @State var page: SettingsPage
     let updater: Updater, voice: Voice
-    let look: (SettingsPage) -> (Scenery, RidgeLine?)
+    let look: (SettingsPage) -> (Scenery, RidgeLine?), pieces: (SettingsPage) -> [DeskPiece]
     let restart: () -> Void, choosePhoto: () -> Void, showLock: () -> Void
     var inNotch = false, picked: (SettingsPage) -> Void = { _ in }
     @State private var changes = 0
+    @State private var search = ""
+    @State private var found: FoundSetting?
+    @FocusState private var searching: Bool
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if page.hasPicture {
-                        let (scenery, ridge) = look(page)
-                        Preview(scenery: scenery, ridge: ridge, changes: changes).frame(height: inNotch ? 216 : 268)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.1)))
+            VStack(alignment: .leading, spacing: 0) {
+                if let part = page.picture {
+                    let (scenery, ridge) = look(page)
+                    Preview(scenery: scenery, ridge: ridge, page: page, part: part, pieces: pieces, changes: changes)
+                        .overlay(alignment: .top) { if page == .notch { NotchSketch(scale: 602 * part.zoom / Stage.size.width) } }
+                        .overlay { if page == .power { Warmth() } }
+                        .frame(height: inNotch ? 176 : 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.1)))
+                        .padding(.bottom, 16)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(page.group.rawValue).font(.system(size: 22, weight: .semibold))
+                        Spacer()
+                        if page.group.pages.count > 1 {
+                            Picker("Part", selection: Binding { page } set: { go($0) }) { ForEach(page.group.pages, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(page.rawValue).font(.system(size: 22, weight: .semibold))
-                        Text(page.about).foregroundStyle(.secondary)
+                    Text(page.about).foregroundStyle(.secondary)
+                }
+                .padding(.bottom, 12)
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) { content }.padding(.bottom, 28)
                     }
-                    switch page {
-                    case .sky: SkyPage(choosePhoto: choosePhoto)
-                    case .ridge: RidgePage()
-                    case .clock: ClockPage()
-                    case .lock: LockPage(showLock: showLock)
-                    case .widgets: WidgetsPage()
-                    case .focus: FocusPage()
-                    case .dock: DockPage()
-                    case .bar: BarPage()
-                    case .panels: PanelsPage()
-                    case .power: PowerPage()
-                    case .notch: NotchPage()
-                    case .voice: VoicePage(voice: voice, assistant: voice.assistant, natural: voice.assistant.natural, id: voice.assistant.voiceID)
-                    case .windows: WindowsPage()
-                    case .tools: ToolsPage()
-                    case .permissions: PermissionsPage()
-                    case .updates: UpdatesPage(updater: updater, restart: restart)
+                    .id(page) // each page starts at its top
+                    .onChange(of: found, initial: true) { _, next in
+                        guard let next else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { withAnimation(.easeOut(duration: 0.25)) { scroll.scrollTo(next.name, anchor: .center) } } // once its page is there
                     }
                 }
-                .padding(EdgeInsets(top: inNotch ? 12 : 28, leading: 28, bottom: 32, trailing: 28))
             }
-            .id(page) // each page starts at its top
+            .environment(\.foundSetting, found?.name)
+            .padding(EdgeInsets(top: inNotch ? 12 : 28, leading: 28, bottom: 0, trailing: 28))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .font(.system(size: 13))
         .buttonStyle(.automatic)
@@ -102,62 +164,231 @@ struct SettingsView: View {
         .ignoresSafeArea()
         .tint(Color(nsColor: NSColor(hex: "#4c9bff")))
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in changes += 1 }
+        .onAppear { if let at = CommandLine.arguments.firstIndex(of: "--find"), CommandLine.arguments.count > at + 1 { search = CommandLine.arguments[at + 1]; if let first = FoundSetting.matching(search).first { go(first) } } }
     }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .sky: SkyPage(choosePhoto: choosePhoto)
+        case .ridge: RidgePage()
+        case .clock: ClockPage()
+        case .lock: LockPage(showLock: showLock)
+        case .widgets: WidgetsPage()
+        case .focus: FocusPage()
+        case .dock: DockPage()
+        case .bar: BarPage()
+        case .panels: PanelsPage()
+        case .power: PowerPage()
+        case .notch: NotchPage()
+        case .voice: VoicePage(voice: voice, assistant: voice.assistant, natural: voice.assistant.natural, id: voice.assistant.voiceID)
+        case .windows: WindowsPage()
+        case .tools: ToolsPage()
+        case .permissions: PermissionsPage()
+        case .updates: UpdatesPage(updater: updater, restart: restart)
+        }
+    }
+
+    private func go(_ next: SettingsPage) { found = nil; page = next; picked(next) }
+    private func go(_ next: FoundSetting) { go(next.page); found = next }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(SettingsPage.allCases, id: \.self) { item in
-                Button { page = item; picked(item) } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: item.icon).font(.system(size: 14)).frame(width: 20)
-                        Text(item.rawValue)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(page == item ? .white : .white.opacity(0.72))
-                    .padding(.horizontal, 10)
-                    .frame(height: inNotch ? 32 : 34)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(page == item ? 0.12 : 0)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(page == item ? .isSelected : [])
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search", text: $search, prompt: Text("Search settings")).textFieldStyle(.plain).focused($searching)
+                    .onSubmit { if let first = FoundSetting.matching(search).first { go(first) } }
+                    .onExitCommand { search = ""; searching = false }
+                if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear the search") }
             }
-            Spacer()
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08)))
+            .padding(.bottom, 10)
+            if search.trimmingCharacters(in: .whitespaces).isEmpty {
+                ForEach(SettingsGroup.allCases, id: \.self) { item in
+                    row(page.group == item) { go(item.pages[0]) } label: {
+                        Image(systemName: item.icon).font(.system(size: 14)).frame(width: 20)
+                        Text(item.rawValue).lineLimit(1)
+                    }
+                    .frame(height: 36)
+                }
+                Spacer(minLength: 0)
+            } else {
+                let all = FoundSetting.matching(search)
+                if all.isEmpty { Text("No setting has that in it.").foregroundStyle(.secondary).padding(10) }
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(all, id: \.self) { one in
+                            row(found == one) { go(one) } label: {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(one.name).lineLimit(2).multilineTextAlignment(.leading)
+                                    Text(one.page.rawValue).font(.system(size: 11)).foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 5)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        .padding(EdgeInsets(top: inNotch ? 10 : 52, leading: 12, bottom: inNotch ? 8 : 16, trailing: 12))
-        .frame(width: 196)
+        .padding(EdgeInsets(top: inNotch ? 12 : 52, leading: 12, bottom: inNotch ? 8 : 16, trailing: 12))
+        .frame(width: 222)
         .background(inNotch ? .black : Color(nsColor: NSColor(hex: "#0b0f15")))
+    }
+
+    private func row<Content: View>(_ on: Bool, _ action: @escaping () -> Void, @ViewBuilder label: () -> Content) -> some View {
+        let inside = label()
+        return Button(action: action) {
+            HStack(spacing: 10) { inside; Spacer(minLength: 0) }
+                .foregroundStyle(on ? .white : .white.opacity(0.72))
+                .padding(.horizontal, 10)
+                .frame(maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(on ? 0.12 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-/// The real wallpaper, small. It changes as you change the settings.
+private struct FoundKey: EnvironmentKey { static let defaultValue: String? = nil }
+private extension EnvironmentValues { var foundSetting: String? { get { self[FoundKey.self] } set { self[FoundKey.self] = newValue } } }
+
+/// Something that sits on the desktop, and where, as parts of the whole screen from its top left.
+struct DeskPiece { let picture: CGImage, frame: CGRect }
+
+extension NSView {
+    /// How it looks right now, without needing Screen Recording.
+    func pictured() -> CGImage? {
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        // SwiftUI draws itself when asked. The dock is made of layers, which draw another way.
+        if subviews.isEmpty || self is NSHostingViewLike {
+            guard let sheet = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+            cacheDisplay(in: bounds, to: sheet)
+            return sheet.cgImage
+        }
+        guard let layer, let context = CGContext(data: nil, width: Int(bounds.width * 2), height: Int(bounds.height * 2), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.scaleBy(x: 2, y: 2)
+        layer.render(in: context)
+        return context.makeImage()
+    }
+}
+/// Marks the views that hold SwiftUI, whatever is inside them.
+@MainActor protocol NSHostingViewLike {}
+
+/// The real wallpaper, small, with what's really on it. It changes as you change the settings.
 private struct Preview: NSViewRepresentable {
-    let scenery: Scenery, ridge: RidgeLine?, changes: Int
+    let scenery: Scenery, ridge: RidgeLine?, page: SettingsPage, part: (zoom: CGFloat, top: Bool), pieces: (SettingsPage) -> [DeskPiece], changes: Int
 
     func makeNSView(context: Context) -> Picture { Picture() }
     func updateNSView(_ view: Picture, context: Context) {
+        view.part = part
         view.stage.show(scenery)
         view.stage.setRidge(ridge)
+        view.setBar([.bar, .notch].contains(page) ? Prefs.text("barLook") : "")
         let time = DateFormatter(), day = DateFormatter()
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
         view.stage.setClock(time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), day.string(from: Date()))
+        guard [.widgets, .dock].contains(page) else { return view.put([]) }
+        // The real ones change a moment after the setting does.
+        view.later?.cancel()
+        let page = page, work = DispatchWorkItem { [weak view] in view?.put(pieces(page)) }
+        view.later = work
+        if !view.hasPieces { view.put(pieces(page)) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     final class Picture: NSView {
         let stage = Stage()
+        var part: (zoom: CGFloat, top: Bool) = (1, true) { didSet { if part != oldValue { needsLayout = true } } }
+        var later: DispatchWorkItem?
+        private let desk = CALayer(), things = CALayer(), dark = CAGradientLayer(), solid = CALayer()
+        private var pieces: [DeskPiece] = []
+        var hasPieces: Bool { !pieces.isEmpty }
+
         override init(frame: NSRect) {
             super.init(frame: frame)
             layer = CALayer()
             wantsLayer = true
-            layer?.addSublayer(stage.root)
+            dark.colors = [cgColor("#010308", 0.82), cgColor("#010308", 0.5), cgColor("#010308", 0)]
+            dark.locations = [0, 0.34, 1]
+            (dark.startPoint, dark.endPoint) = (CGPoint(x: 0.5, y: 1), CGPoint(x: 0.5, y: 0))
+            solid.backgroundColor = .black
+            for one in [stage.root, dark, solid, things] { desk.addSublayer(one) }
+            layer?.addSublayer(desk)
         }
         required init?(coder: NSCoder) { nil }
+
+        func setBar(_ look: String) { dark.isHidden = look != "Dark"; solid.isHidden = look != "Solid" }
+        func put(_ next: [DeskPiece]) {
+            guard hasPieces || !next.isEmpty else { return }
+            pieces = next
+            needsLayout = true
+        }
+
+        /// The whole desktop, as wide as the picture or wider, with its top or its bottom showing.
         override func layout() {
             super.layout()
-            stage.fill(bounds.size, scale: window?.backingScaleFactor ?? 2, fromTop: true)
+            let screen = NSScreen.screens.first?.frame.size ?? Stage.size, wide = bounds.width * part.zoom, tall = wide * screen.height / max(screen.width, 1), unit = wide / Stage.size.width
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            desk.frame = CGRect(x: (bounds.width - wide) / 2, y: part.top ? bounds.height - tall : 0, width: wide, height: tall)
+            stage.fill(desk.bounds.size, scale: window?.backingScaleFactor ?? 2, fromTop: true)
+            dark.frame = CGRect(x: 0, y: tall - 96 * unit, width: wide, height: 96 * unit)
+            solid.frame = CGRect(x: 0, y: tall - 28 * unit, width: wide, height: 28 * unit)
+            things.sublayers?.forEach { $0.removeFromSuperlayer() }
+            for piece in pieces {
+                let one = CALayer()
+                one.contents = piece.picture
+                one.frame = CGRect(x: piece.frame.minX * wide, y: (1 - piece.frame.maxY) * tall, width: piece.frame.width * wide, height: piece.frame.height * tall)
+                things.addSublayer(one)
+            }
+            CATransaction.commit()
         }
     }
+}
+
+/// The open notch with the corners, color and panels you picked.
+private struct NotchSketch: View {
+    let scale: CGFloat
+    @AppStorage("notch") private var on = true
+    @AppStorage("notchCorner") private var corner = 28.0
+    @AppStorage("notchColor") private var color = "#ffe3b8"
+    @AppStorage("notchPanels") private var panels = ""
+    var body: some View {
+        if on {
+            let picked: [Notch.Panel] = chosen(panels), accent = Color(nsColor: NSColor(hex: color))
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 28 * scale) {
+                    RoundedRectangle(cornerRadius: 12 * scale).fill(LinearGradient(colors: [Color(nsColor: NSColor(hex: "#16324a")), Color(nsColor: NSColor(hex: "#c4694a")), Color(nsColor: NSColor(hex: "#101c2c"))], startPoint: .top, endPoint: .bottom)).frame(width: 132 * scale, height: 132 * scale)
+                    VStack(alignment: .leading, spacing: 10 * scale) {
+                        Text("Low Tide").font(.system(size: 32 * scale, weight: .light))
+                        Text("Harbor Lights").font(.system(size: 15 * scale)).foregroundStyle(quiet)
+                        Capsule().fill(.white.opacity(0.2)).overlay(alignment: .leading) { Capsule().fill(accent).frame(width: 110 * scale) }.frame(height: 3 * scale).padding(.top, 12 * scale)
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    ForEach(Array((picked + [.settings]).enumerated()), id: \.element) { at, item in
+                        if at > 0 { Spacer(minLength: 0) }
+                        Image(systemName: item.icon).foregroundStyle(item == picked.first ? accent : quiet)
+                    }
+                }
+                .font(.system(size: 18 * scale, weight: .light))
+            }
+            .padding(EdgeInsets(top: 50 * scale, leading: 32 * scale, bottom: 28 * scale, trailing: 32 * scale))
+            .frame(width: 560 * scale, height: 266 * scale)
+            .background(UnevenRoundedRectangle(bottomLeadingRadius: min(corner, 28) * scale, bottomTrailingRadius: min(corner, 28) * scale, style: .continuous).fill(.black))
+            .animation(.easeOut(duration: 0.15), value: corner)
+        }
+    }
+}
+
+/// How warm the evening makes the screen.
+private struct Warmth: View {
+    @AppStorage("night") private var on = true
+    @AppStorage("nightAmount") private var amount = 0.5
+    var body: some View { Color(red: 1, green: 0.62, blue: 0.28).opacity(on ? amount * 0.75 : 0).blendMode(.multiply) }
 }
 
 // MARK: Pieces
@@ -167,7 +398,7 @@ private struct Card<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !title.isEmpty { Text(title).fontWeight(.medium).foregroundStyle(.secondary) }
+            if !title.isEmpty { Text(title).fontWeight(.medium).foregroundStyle(.secondary).id(title) }
             VStack(spacing: 0) { content }
                 .padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.055)))
@@ -179,6 +410,7 @@ private struct Line<Content: View>: View {
     let name: String
     var note = ""
     @ViewBuilder let content: Content
+    @Environment(\.foundSetting) private var found
     var body: some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
@@ -191,14 +423,29 @@ private struct Line<Content: View>: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .frame(minHeight: 40)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(found == name ? 0.28 : 0)).padding(.horizontal, 6)) // the one the search found
+        .id(name)
     }
 }
 
 private struct Switch: View {
-    let name: String, note: String
+    let name: String, note: String, keys: String?
     @AppStorage private var on: Bool
-    init(_ name: String, _ key: String, _ note: String = "") { self.name = name; self.note = note; _on = AppStorage(wrappedValue: false, key) }
-    var body: some View { Line(name: name, note: note) { Toggle(name, isOn: $on).toggleStyle(.switch).labelsHidden() } }
+    init(_ name: String, _ key: String, _ note: String = "", keys: String? = nil) { self.name = name; self.note = note; self.keys = keys; _on = AppStorage(wrappedValue: false, key) }
+    var body: some View {
+        Line(name: name, note: note) {
+            if let keys, on { KeyField(id: keys) }
+            Toggle(name, isOn: $on).toggleStyle(.switch).labelsHidden()
+        }
+        if let keys, on { Clash(id: keys) }
+    }
+}
+
+/// Says when something else answers to the same shortcut.
+private struct Clash: View {
+    let id: String
+    @ObservedObject private var all = Shortcuts.shared
+    var body: some View { if let words = all.clashes[id] { Label(words, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(.orange).padding(.horizontal, 16).padding(.bottom, 8) } }
 }
 
 /// A few words side by side, or a menu when there are too many.
@@ -416,10 +663,9 @@ private struct LockPage: View {
 private struct WidgetsPage: View {
     var body: some View {
         Card(title: "Ridgeline's") {
-            Switch("Podium", "podium", "Days to your next tournament, debate hours and today's tasks")
-            Switch("Closet", "closet", "An outfit for the weather")
-            Switch("Voice", "vantage", "Whether it's listening. Click it to talk.")
-            Switch("Now playing", "media", "Takes the place of the voice's wave while something is on")
+            Line(name: "Add, move and change widgets", note: "Or right-click one on the desktop. Each has its own size, colors, font and contents.") { Button("Edit Widgets") { NSApp.sendAction(Selector(("editWidgets")), to: nil, from: nil) } }
+            Switch("Edit widgets with a shortcut", "widgetsKey", keys: "board")
+            Switch("Drag widgets any time", "tilesMove", "Off, they only move while you're editing.")
         }
         Card(title: "Apple's") {
             Switch("Hide Apple's desktop widgets", "hideWidgets", "They aren't deleted, and come back when you turn this off or quit.")
@@ -431,11 +677,13 @@ private struct WidgetsPage: View {
 private struct FocusPage: View {
     @AppStorage("focusMinutes") private var minutes = 60.0
     @AppStorage("blockSites") private var sites = ""
+    @AppStorage("focusSky") private var sky = true
     @State private var typed = ""
     var body: some View {
         Card {
             Switch("React to Podium's timer", "focus")
-            Switch("Podium's focus colors in the sky", "focusSky")
+            Switch("Change the sky", "focusSky")
+            if sky { Choice("To", "focusLook", ["Northern lights", "Podium's colors"]) }
             Switch("Hide widgets", "focusHides", "The dock stays.")
             Line(name: "Reach the end of the ridge in") { Stepper("\(Int(minutes)) minutes", value: $minutes, in: 10...240, step: 5).monospacedDigit() }
         }
@@ -461,7 +709,7 @@ private struct DockPage: View {
             Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
                 Toggle("Hide Apple's Dock", isOn: $hidden).toggleStyle(.switch).labelsHidden()
-                    .onChange(of: hidden) { _, hide in hide ? AppleDock.hide() : AppleDock.restore(forget: true) }
+                    .onChange(of: hidden) { _, hide in if hide { AppleDock.hide() } else { AppleDock.restore(forget: true) } }
             }
         }
         Card(title: "Files") { Switch("Ridgeline's file windows", "ownFiles", "Opens your folders in place of Finder's windows, whichever app asks for them. macOS asks once if Ridgeline may control Finder. Apple's Finder is still in the ••• menu.") }
@@ -477,8 +725,19 @@ private struct BarPage: View {
     @AppStorage("tidy") private var tidy = false
     @AppStorage("tidyArranged") private var arranged = true
     @AppStorage("tidySpace") private var space = ""
+    @StateObject private var bar = BarIcons()
     var body: some View {
-        Card(title: "Your icons") { BarRow().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8) }
+        Card(title: "Your icons") { BarRow(bar: bar).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8) }
+        Card(title: "Show or hide") {
+            Line(name: "Hide an app's icon", note: "Switch it off and it's gone from the bar, while the app keeps running. The pointer moves by itself for a moment. An app you open for the first time can start out hidden. Everything comes back when Ridgeline quits.") { EmptyView() }
+            ForEach(bar.all.filter { $0.bundle != Bundle.main.bundleIdentifier }) { icon in
+                HStack(spacing: 10) {
+                    BarRow.picture(icon).frame(width: 26, height: 26).padding(.leading, 16)
+                    Line(name: icon.name) { Toggle(icon.name, isOn: Binding { !BarIcons.isHidden(icon) } set: { bar.hide(icon.id, !$0) }).toggleStyle(.switch).labelsHidden() }.padding(.leading, -16)
+                }
+            }
+            .disabled(bar.moving)
+        }
         Card(title: "The far right") {
             Switch("The time opens Ridgeline's notifications", "plainTime", "With the month and the rest of today. Apple's stay a two finger swipe from the right edge. The day and date are under Clock Options in System Settings > Menu Bar.")
             Switch("The switches open Ridgeline's controls", "ownControls", "The icon next to the time. Turn this off for Apple's Control Center.")
@@ -630,23 +889,24 @@ private struct LockedApps: View {
 private struct PanelsPage: View {
     @AppStorage("wheel") private var wheel = true
     @AppStorage("wheelActs") private var acts = ""
-    @AppStorage("boardCards") private var cards = ""
     @State private var full = Library.allowed
     var body: some View {
         if !full {
             Card { Line(name: "Full Disk Access", note: "Notifications, Messages, Notes and calls are private, so macOS wants you to turn this on yourself. Ridgeline only reads them, and nothing leaves this Mac.") { Button("Open System Settings") { Library.askForIt() } } }
         }
         Card(title: "Shortcuts") {
-            Switch("App widgets", "boardKey", "Control Option W. Nine of your apps at a glance.")
-            Switch("Control panel", "controlsKey", "Control Option P. Wi-Fi, Bluetooth, sound for each app and batteries.")
-            Switch("Mac health", "healthKey", "Control Option H. What's slowing it down and what's safe to clear.")
-            Switch("Notifications", "noticesKey", "Control Option B. Everything that came in.")
-            Switch("Quick capture", "captureKey", "Control Option Q. Type a line. With a time it goes on your calendar, without one into your notes.")
-            Switch("Emoji and symbols", "emojiKey", "Control Command Space, in place of Apple's.")
-            Switch("Translate", "translateKey", "Control Option L, with something selected or typed.")
-            Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
+            Line(name: "Open search", note: "Click any shortcut to change it.") { KeyField(id: "launcher") }
+            Clash(id: "launcher")
+            Switch("Control panel", "controlsKey", "Wi-Fi, Bluetooth, sound for each app and batteries.", keys: "controls")
+            Switch("Mac health", "healthKey", "What's slowing it down and what's safe to clear.", keys: "health")
+            Switch("Notifications", "noticesKey", "Everything that came in.", keys: "notices")
+            Switch("Quick capture", "captureKey", "Type a line. With a time it goes on your calendar, without one into your notes.", keys: "capture")
+            Switch("Emoji and symbols", "emojiKey", "In place of Apple's.", keys: "emoji")
+            Switch("Translate", "translateKey", "With something selected or typed.", keys: "translate")
+            Switch("Clipboard", "clips", "Then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.", keys: "clips")
         }
         Card(title: "How they open") { Switch("Slide into place", "slidePanels", "Off, they only fade. Reduce Motion turns this off too.") }
+        Card(title: "Control panel") { Switch("See-through", "clearControls", "Off, it's the dark fade it had before.") }
         Card(title: "Tool wheel") {
             Switch("Hold Control and Option", "wheel", "Point at something and let go. Needs Accessibility permission.")
             if wheel {
@@ -674,18 +934,8 @@ private struct PanelsPage: View {
             Switch("Rain or snow is close", "sayRain", "Up to 45 minutes before.")
             Switch("Your apps have updates", "appUpdates", "Looks once a day. Each app's maker, the App Store or Homebrew is asked, and nobody else.")
         }
-        Card(title: "Search") { Switch("Search everything", "searchAll", "Control Option Space. Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
-        Card(title: "App widgets") {
-            ForEach(BoardView.Card.allCases, id: \.self) { card in
-                let picked: [BoardView.Card] = chosen(cards)
-                Line(name: card.rawValue) {
-                    Toggle(card.rawValue, isOn: Binding { picked.contains(card) } set: { on in
-                        cards = (on ? picked + [card] : picked.filter { $0 != card }).map(\.rawValue).joined(separator: ",")
-                    }).toggleStyle(.switch).labelsHidden()
-                }
-            }
-        }
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in full = Library.allowed }
+        Card(title: "Search") { Switch("Search everything", "searchAll", "Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
+            .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in full = Library.allowed }
     }
 }
 
@@ -697,6 +947,7 @@ private struct PowerPage: View {
             Switch("Glow when the battery is low", "glowLow", "At 10 percent, and again at 5.")
         }
         Card(title: "Volume and brightness") { NeedsAccess(); Switch("Show the level in the notch", "levels", "In place of Apple's boxes, and only while you press the keys.") }
+        Card(title: "Games and videos") { Switch("Pause for games and videos", "gameMode", "While one fills the screen, everything Ridgeline draws and looks up waits. Your timer and shortcuts still work.") }
         Card(title: "Night warmth") {
             Switch("Warm the screen after sunset", "night")
             if night {
@@ -719,14 +970,14 @@ private struct VoicePage: View {
     var body: some View {
         Card {
             if Voice.vantageIsOpen { Line(name: "Vantage is open too", note: "Quit it, so only one of them answers. Ridgeline waits for “Hey Vantage” once it's closed.") { EmptyView() } }
-            Switch("Ask and command", "voice", "Control Option A, then talk. The answer shows in the notch.")
+            Switch("Ask and command", "voice", "Press it, then talk. The answer shows in the notch.", keys: "talk")
             if on {
                 Switch("“Hey Vantage”", "voiceName", "Keeps the microphone on to hear its name. Nothing is kept, and it never leaves this Mac.")
                 Switch("Let me interrupt answers", "voiceInterrupt")
                 Switch("Keep listening after an answer", "voiceGoOn")
                 Line(name: "Try it") { Button(assistant.state == .listening ? "Listening" : "Talk") { assistant.wake() } }
             }
-            Switch("Hold a key to write a note", "voiceMemo", "Control Option S. Hold it, talk, let go. The words land in the notch's notes.")
+            Switch("Hold a key to write a note", "voiceMemo", "Hold it, talk, let go. The words land in the notch's notes.", keys: "memo")
         }
         if on {
             Card(title: "Its voice") {
@@ -746,7 +997,7 @@ private struct VoicePage: View {
                         }
                     }
                 }
-                Switch("Answer nobody else", "voiceOnly", voice.voicePrint == nil ? "Until you teach it, “Hey Vantage” stays off, so nobody else can call it. Control Option A still works." : "")
+                Switch("Answer nobody else", "voiceOnly", voice.voicePrint == nil ? "Until you teach it, “Hey Vantage” stays off, so nobody else can call it. \(Shortcuts.keys("talk").words) still works." : "")
             }
             Card(title: "Thinking") {
                 Switch("Apple's model on this Mac", "voiceSmart", "For anything beyond simple commands. Needs macOS 26 and Apple Intelligence.")
@@ -821,12 +1072,12 @@ private struct WindowsPage: View {
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rival = Snapper.rival }
         Card(title: "Parked and dimmed") {
             Switch("Park windows at the right edge", "park", "Drag a window to the right edge and hold it there a moment. It waits as a sliver until you click it.")
-            Switch("Park with a shortcut", "parkKey", "Control Option X, for the window you're in.")
+            Switch("Park with a shortcut", "parkKey", "For the window you're in.", keys: "park")
             Switch("Dim the rest", "dim", "Darkens everything behind the window you're in. Also in the notch, next to the gear.")
             Amount("How dark", "dimAmount", 0.2...0.85)
         }
         Card(title: "Shortcuts") {
-            ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
+            ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { KeyField(id: snap.rawValue) }; Clash(id: snap.rawValue) }
         }
     }
 }
@@ -841,7 +1092,7 @@ private struct NotchPage: View {
             Switch("Notch", "notch", "On a screen without a camera notch, Ridgeline draws one.")
             Choice("Opens", "notchOpens", ["When I click it", "When I point at it"])
             Line(name: "Closes", note: "When the pointer leaves it. While you type, it waits.") { EmptyView() }
-            Switch("Open with a shortcut", "notchKey", "Control Option N, from any app.")
+            Switch("Open with a shortcut", "notchKey", "From any app.", keys: "notch")
             Switch("Drag it down for a timer", "pullTimer", "Five minutes at a time, up to an hour. Let go to start.")
             Switch("Say when a long job is done", "sayDone", "An export, a download or a copy that took a while.")
         }
@@ -850,30 +1101,25 @@ private struct NotchPage: View {
                 let picked: [Notch.Panel] = chosen(panels)
                 ForEach(picked + Notch.Panel.picks.filter { !picked.contains($0) }, id: \.self) { panel in
                     let at = picked.firstIndex(of: panel)
-                    Line(name: panel.rawValue, note: about(panel)) {
-                        Button { move(picked, at!, -1) } label: { Image(systemName: "chevron.up") }.disabled(at == nil || at == 0).accessibilityLabel("Move \(panel.rawValue) earlier")
-                        Button { move(picked, at!, 1) } label: { Image(systemName: "chevron.down") }.disabled(at == nil || at == picked.count - 1).accessibilityLabel("Move \(panel.rawValue) later")
-                        Toggle(panel.rawValue, isOn: Binding { at != nil } set: { on in
+                    Line(name: panel.name, note: about(panel)) {
+                        Button { move(picked, at!, -1) } label: { Image(systemName: "chevron.up") }.disabled(at == nil || at == 0).accessibilityLabel("Move \(panel.name) earlier")
+                        Button { move(picked, at!, 1) } label: { Image(systemName: "chevron.down") }.disabled(at == nil || at == picked.count - 1).accessibilityLabel("Move \(panel.name) later")
+                        Toggle(panel.name, isOn: Binding { at != nil } set: { on in
                             let next = on ? picked + [panel] : picked.filter { $0 != panel }
                             if !next.isEmpty { panels = next.map(\.rawValue).joined(separator: ",") }
                         }).toggleStyle(.switch).labelsHidden()
                     }
                 }
             }
-            Card(title: "The Now panel") {
-                Choice("Left half", "notchCardA", Notch.Card.allCases.map(\.rawValue), menu: true)
-                Choice("Right half", "notchCardB", Notch.Card.allCases.map(\.rawValue), menu: true)
-                Switch("Lyrics", "notchLyrics", "One line at a time under the song. Ridgeline looks them up on lrclib.net by song and artist.")
-            }
             Card(title: "While it's closed") {
                 Choice("Left of the camera", "notchLeft", Notch.Side.allCases.map(\.rawValue), menu: true)
                 Choice("Right of the camera", "notchRight", Notch.Side.allCases.map(\.rawValue), menu: true)
                 Switch("Say when a new song starts", "notchSongs")
+                Switch("Lyrics", "notchLyrics", "One line at a time under the open song. Ridgeline looks them up on lrclib.net by song and artist.")
             }
             Card(title: "Look") {
                 Shade("Accent", "notchColor", ["#ffe3b8", "#9cc8ff", "#a9e8cf", "#f3b7b4"])
-                Amount("Width when open", "notchWidth", 560...900)
-                Amount("Roundness", "notchCorner", 8...40)
+                Amount("Roundness", "notchCorner", 8...28)
             }
             Card(title: "Dragging a file") { Switch("Offer AirDrop too", "dropSend", "Drop on the left half to keep or convert it, or the right half to send it.") }
             Leagues()
@@ -897,7 +1143,9 @@ private struct NotchPage: View {
     }
     private func about(_ panel: Notch.Panel) -> String {
         switch panel {
-        case .now: "Two cards side by side, picked below"
+        case .now: "What's playing, with its cover, place and lyrics"
+        case .todo: "Podium's list. What you add or check here changes in Podium too"
+        case .claude: "How much of your plan is used"
         case .mirror: "Your camera, only while it's open"
         case .notes: "A scratchpad that saves as you type"
         case .apps: "Podium, Closet, Vantage and Claude"
@@ -923,14 +1171,14 @@ private struct ToolsPage: View {
         }
         Card(title: "Notes that stay with an app") {
             Switch("Notes for apps", "stickies", "A note that shows only while you're in that app.")
-            Switch("Open with a shortcut", "stickyKey", "Control Option Z.")
+            Switch("Open with a shortcut", "stickyKey", keys: "sticky")
         }
         Card(title: "Downloads") {
             Switch("Install apps from DMGs", "installImages", "Opens a downloaded DMG, copies its app to Applications and ejects it. Apps macOS doesn't trust, and installers with extra steps, open normally instead.")
             if installs { Switch("Then put the DMG in the Trash", "installBins") }
         }
         Card(title: "Microphone") {
-            Switch("Turn it off and on in any call", "micKey", "Control Option M. A red light in the notch means nobody can hear you.")
+            Switch("Turn it off and on in any call", "micKey", "A red light in the notch means nobody can hear you.", keys: "mic")
             Switch("Show when an app is listening", "micLight")
         }
         Card(title: "Keyboard and clipboard") {

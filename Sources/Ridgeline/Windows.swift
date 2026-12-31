@@ -111,9 +111,10 @@ struct WinPicture: View {
         guard next else { HotKeys.clear(20); HotKeys.clear(21); return cancel() }
         let first = HotKeys.set(20, kVK_Tab, cmdKey) { [weak self] in self?.press(1) }
         HotKeys.set(21, kVK_Tab, cmdKey | shiftKey) { [weak self] in self?.press(-1) }
-        if !first { on = false; for key: Int32 in [1, 2] { _ = Self.apple?(key, true) } }
+        if !first { on = false; Self.appleOwnsCommandTab() }
     }
-    func giveBack() { if on { for key: Int32 in [1, 2] { _ = Self.apple?(key, true) } } }
+    func giveBack() { if on { Self.appleOwnsCommandTab() } }
+    static func appleOwnsCommandTab() { for key: Int32 in [1, 2] { _ = apple?(key, true) } }
 
     fileprivate func press(_ by: Int) {
         if watch == nil { gather() }
