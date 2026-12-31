@@ -43,19 +43,18 @@ import SwiftUI
 
     // MARK: Finder
 
-    private static var asking = false, again = false, told = false
+    private static var asking = false, told = false
     private(set) static var theirs = false
 
     /// When Finder opens a window, whoever asked for it, the same folder opens here and Finder's closes.
-    static func match(hidden: Bool = false) {
-        guard Prefs.on("ownFiles") else { return }
-        guard !asking else { return again = again || hidden }
-        guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first, hidden || !Windows.open(of: finder.processIdentifier).isEmpty else { return theirs = false }
-        guard hidden || !theirs else { return }
+    static func match() {
+        guard Prefs.on("ownFiles"), !asking else { return }
+        guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first, !Windows.open(of: finder.processIdentifier).isEmpty else { return theirs = false }
+        guard !theirs else { return }
         asking = true
         Task {
             var said = "", found = finderWindows("")
-            for _ in 0..<(hidden ? 4 : 1) { // a window that's still being made has no folder yet
+            for _ in 0..<4 { // a window that's still being made has no folder yet
                 said = await Task.detached { String(decoding: ask("/usr/bin/osascript", ["-e", script]), as: UTF8.self) }.value
                 found = finderWindows(said)
                 if !found.folders.isEmpty || !said.contains("done") { break }
@@ -68,12 +67,7 @@ import SwiftUI
                 told = true
                 say("macOS needs your OK to swap Finder's windows", "Open Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!) }
             }
-            if found.folders.isEmpty { // a search or an info window, which stay Finder's
-                finder.unhide()
-                theirs = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if Windows.open(of: finder.processIdentifier).isEmpty { theirs = false } }
-            }
-            if again { again = false; match(hidden: true) }
+            if found.folders.isEmpty { theirs = true } // a search or an info window, which stay Finder's
         }
     }
     nonisolated private static let script = """
