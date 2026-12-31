@@ -16,6 +16,7 @@ struct ControlsView: View {
     @State private var brightness = Brightness.now
     @State private var volume = Double(SystemVolume.get() ?? 0)
     @State private var gadgets: [Gadget] = []
+    @State private var speakers = Sound.speakers
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
@@ -31,6 +32,13 @@ struct ControlsView: View {
             VStack(spacing: 14) {
                 if let now = brightness { slider("sun.max", "Brightness", now) { brightness = $0; Brightness.set($0) } }
                 slider("speaker.wave.2", "Volume", volume) { volume = $0; SystemVolume.set(Float($0)) }
+                HStack(spacing: 14) {
+                    Image(systemName: "hifispeaker").frame(width: 22)
+                    Text("Sound comes out of")
+                    Spacer()
+                    Menu(speakers.first { $0.on }?.name ?? "Pick one") { ForEach(speakers, id: \.id) { one in Button { Sound.use(one.id); speakers = Sound.speakers } label: { if one.on { Label(one.name, systemImage: "checkmark") } else { Text(one.name) } } } }
+                        .menuStyle(.button).buttonStyle(Pill()).menuIndicator(.hidden).fixedSize()
+                }
             }
             VStack(alignment: .leading, spacing: 14) {
                 Text("Sound per app").font(.system(size: 17, weight: .semibold))
@@ -54,7 +62,7 @@ struct ControlsView: View {
             }
         }
         .frame(width: 400).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34))
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in mixer.look(); wifi = Switches.wifi; bluetooth = Switches.bluetooth }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in mixer.look(); wifi = Switches.wifi; bluetooth = Switches.bluetooth; speakers = Sound.speakers }
         .task { mixer.look(); gadgets = await Task.detached { Gadget.all() }.value }
     }
 

@@ -16,6 +16,13 @@ enum AppList {
                                    "com.brave.Browser": "URL of active tab of front window", "com.microsoft.edgemac": "URL of active tab of front window"]
     static let page = Pictures.folder.appendingPathComponent("blocked.html")
 
+    /// The page in the browser you're using.
+    static func page() async -> URL? {
+        guard let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, let place = browsers[id] else { return nil }
+        let found = await Task.detached { script("tell application id \"\(id)\" to get \(place)").out }.value
+        return found.hasPrefix("http") ? URL(string: found) : nil
+    }
+
     func match(focusing: Bool) {
         let next = focusing && Prefs.on("block")
         if next, !on { for app in NSWorkspace.shared.runningApplications { shut(app) } }

@@ -5,19 +5,35 @@ import SwiftUI
 
 /// The black shape around the camera. Closed, it can show a little on each side. Open, it holds the panels you picked.
 @MainActor final class Notch: ObservableObject {
-    enum Panel: String, CaseIterable { case now = "Now", mirror = "Mirror", notes = "Notes", apps = "Apps", files = "Files", timer = "Timer", day = "Day" }
-    enum Card: String, CaseIterable { case music = "Music", claude = "Claude limits", podium = "Podium", closet = "Closet", day = "Day", timer = "Timer" }
-    enum Side: String, CaseIterable { case nothing = "Nothing", song = "Song", session = "Claude session", week = "Claude week", timer = "Timer", next = "Next event", hours = "Podium hours", battery = "Battery" }
+    enum Panel: String, CaseIterable { case now = "Now", mirror = "Mirror", notes = "Notes", apps = "Apps", files = "Files", timer = "Timer", day = "Day", updates = "Updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi", phone = "Phone"
+        var icon: String {
+            switch self {
+            case .now: "play.circle"; case .mirror: "person.crop.square"; case .notes: "pencil"; case .apps: "square.grid.2x2"; case .files: "tent"; case .timer: "timer"; case .day: "calendar"
+            case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"
+            }
+        }
+    }
+    enum Card: String, CaseIterable { case music = "Music", claude = "Claude limits", podium = "Podium", closet = "Closet", day = "Day", timer = "Timer", weather = "Weather" }
+    enum Side: String, CaseIterable { case nothing = "Nothing", song = "Song", session = "Claude session", week = "Claude week", timer = "Timer", next = "Next event", hours = "Podium hours", battery = "Battery", weather = "Weather", score = "Score", processor = "Processor", memory = "Memory", network = "Network" }
     struct Notice: Equatable {
         let words: String, button: String?, action: (() -> Void)?, id = UUID()
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     }
+
+    struct Question: Equatable {
+        let hint: String, button: String, send: (String) async -> Void, id = UUID()
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+    enum Half { case keep, air }
 
     struct Level: Equatable { let bright: Bool, part: Double, off: Bool }
 
     @Published private(set) var open: Panel?
     @Published private(set) var level: Level? // while you press the volume or brightness keys
     @Published private(set) var notice: Notice?
+    @Published private(set) var question: Question? // while you type one line
+    @Published private(set) var dragging: Half?     // while a file is held over it
+    @Published private(set) var toTranslate = ""
     @Published private(set) var limits: ClaudeLimits?
     @Published private(set) var ends: Date?     // the countdown while it runs
     @Published var paused = 480.0               // and what is left while it doesn't
@@ -27,7 +43,7 @@ import SwiftUI
     @Published private(set) var load: News.Load? // a download coming in
     func loading(_ next: News.Load?) { if next != load { load = next; changes += 1; fit() } }
     @Published private(set) var converting = false
-    let model: Model, media: Media, voice: Voice, mic = Mic()
+    let model: Model, media: Media, voice: Voice, mic = Mic(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor()
     private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 
     init(model: Model, media: Media, voice: Voice) {
@@ -66,13 +82,15 @@ import SwiftUI
 
     var size: CGSize {
         if let open {
-            let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230]
+            let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230, .updates: 262, .translate: 230, .scores: 250, .wifi: 214, .phone: 230]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
+        if dragging != nil { return CGSize(width: max(cutout.width + 260, 460), height: cutout.height + 134) }
+        if question != nil { return CGSize(width: max(cutout.width + 330, 520), height: cutout.height + 60) }
         if level != nil { return CGSize(width: cutout.width, height: cutout.height + 158) }
         if voice.isActive { return CGSize(width: max(cutout.width + 250, 460), height: cutout.height + (voice.words.count > 120 ? 104 : voice.words.count > 55 ? 76 : 58)) }
         if notice != nil { return CGSize(width: max(cutout.width + 150, 380), height: cutout.height + 46) }
-        let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? 78 : 0
+        let wings: CGFloat = micSays || sides.contains { !$0.isEmpty } ? (sides.contains { $0.count > 8 } ? 132 : 78) : 0
         return CGSize(width: cutout.width + wings * 2, height: cutout.height)
     }
 
@@ -115,8 +133,9 @@ import SwiftUI
     }
 
     func show(_ next: Panel) {
+        if question != nil { answered() }
         grow { [weak self] in self?.open = next; self?.notice = nil }
-        if next == .notes { panel.makeKey() } // so you can type right away
+        if next == .notes || next == .translate { panel.makeKey() } // so you can type right away
         if next == .now || next == .timer { model.objectWillChange.send() }
         if monitor == nil {
             monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
@@ -124,6 +143,7 @@ import SwiftUI
     }
 
     func close() {
+        if question != nil { answered() }
         guard open != nil else { return }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
@@ -163,6 +183,43 @@ import SwiftUI
     }
     private var levelEnds: DispatchWorkItem?
 
+    /// One line to type, under the camera. Return sends it and Escape leaves.
+    func ask(_ hint: String, _ button: String, _ send: @escaping (String) async -> Void) {
+        close()
+        grow { [weak self] in self?.notice = nil; self?.question = Question(hint: hint, button: button, send: send) }
+        panel.makeKey()
+        if monitor == nil { monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } } }
+    }
+    func answered() {
+        guard question != nil else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if panel.isKeyWindow { panel.orderOut(nil) }
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { question = nil }
+        fit()
+    }
+    func capture() { ask("Essay outline Friday 4pm", "Keep") { [weak self] line in let said = await Capture.keep(line); self?.answered(); self?.say(said) } }
+
+    func translate(_ words: String) { toTranslate = words; show(.translate) }
+
+    /// The shape changes as you cross it, so a moment passes before it closes again.
+    func drag(_ half: Half?) {
+        undrag?.cancel()
+        guard half == nil else {
+            if open != nil || !Prefs.on("dropSend") { return }
+            if dragging == nil { grow { [weak self] in self?.dragging = half } } else if dragging != half { dragging = half }
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard self?.dragging != nil else { return }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { self?.dragging = nil }
+            self?.fit()
+        }
+        undrag = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+    private var undrag: DispatchWorkItem?
+
     func hush() {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { notice = nil }
         fit()
@@ -183,6 +240,9 @@ import SwiftUI
     private var shape: [String] = [], song = ""
     func tick() {
         mic.tick()
+        updates.tick()
+        let showing = ["notchLeft", "notchRight"].map(Prefs.text)
+        scores.tick(shown: open == .scores || showing.contains(Side.score.rawValue))
         let saved = (try? FileManager.default.attributesOfItem(atPath: ClaudeLine.answer.path))?[.modificationDate] as? Date
         if saved != limitsRead {
             limitsRead = saved
@@ -215,6 +275,11 @@ import SwiftUI
         case .next: return model.coming.first?.date.formatted(date: .omitted, time: .shortened) ?? ""
         case .hours: return model.podium.map { "\($0.hours.formatted(.number.precision(.fractionLength(0...1)))) h" } ?? ""
         case .battery: return Battery.now.map { "\($0.percent)%" } ?? ""
+        case .weather: return model.peek.map { model.degrees($0.now) } ?? ""
+        case .score: return scores.live?.line ?? ""
+        case .processor: return "\(Int(MacLoad.processor * 100))%"
+        case .memory: return "\(Int(MacLoad.memory.used / MacLoad.memory.all * 100))%"
+        case .network: return Traffic.words(Traffic.now.in)
         }
     }
 

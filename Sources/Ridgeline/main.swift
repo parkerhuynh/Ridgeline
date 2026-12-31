@@ -16,6 +16,9 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--stills" {
         guard let picture, let png = NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]) else { print("Could not draw \(name)"); exit(1) }
         try png.write(to: URL(fileURLWithPath: CommandLine.arguments[2]).appendingPathComponent("\(name).png"))
     }
+    for day in Season.allCases {
+        if let picture = Stage.still(Scenery(sky: [.valentine, .spring, .thanksgiving].contains(day) ? .day : .night, season: day), size: CGSize(width: 960, height: 600)), let png = NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]) { try png.write(to: URL(fileURLWithPath: CommandLine.arguments[2]).appendingPathComponent("Day \(day.key).png")) }
+    }
     for sky in [Sky.night, .day] {
         let picture = Stage.still(Scenery(sky: sky), size: Stage.size) { stage in
             stage.setRidge(RidgeLine(done: 0.7, climber: true, lamp: sky == .night))

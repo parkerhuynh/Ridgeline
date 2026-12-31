@@ -2,7 +2,7 @@ import SwiftUI
 
 /// One thing at a time over the whole screen, for a look and away again. Clicking anywhere else or pressing Escape closes it, and the app you were in stays in front.
 @MainActor final class Sheet {
-    enum Shade { case whole, corner, foot }
+    enum Shade { case whole, corner, foot, tall }
     private(set) var showing = ""
     private var panel: SheetPanel?
 
@@ -53,16 +53,16 @@ import SwiftUI
 private struct Backdrop<V: View>: View {
     let shade: Sheet.Shade, top: CGFloat, leave: () -> Void, content: V
     var body: some View {
-        ZStack(alignment: shade == .corner ? .topTrailing : shade == .foot ? .bottom : .center) {
+        ZStack(alignment: shade == .corner ? .topTrailing : shade == .foot || shade == .tall ? .bottom : .center) {
             Group {
                 switch shade {
                 case .whole: Frost().overlay(Color(nsColor: NSColor(hex: "#04080f")).opacity(0.55))
                 case .corner: HStack(spacing: 0) { Color.black.opacity(0.012); LinearGradient(colors: [dark(0.012), dark(0.9), dark(0.95), dark(0.96)], startPoint: .leading, endPoint: .trailing).frame(width: 760) }
-                case .foot: VStack(spacing: 0) { Color.black.opacity(0.012); LinearGradient(colors: [dark(0.012), dark(0.82), dark(0.94)], startPoint: .top, endPoint: .bottom).frame(height: 460) }
+                case .foot, .tall: VStack(spacing: 0) { Color.black.opacity(0.012); LinearGradient(colors: [dark(0.012), dark(shade == .tall ? 0.92 : 0.82), dark(0.94)], startPoint: .top, endPoint: .bottom).frame(height: shade == .tall ? 720 : 460) }
                 }
             }
             .contentShape(Rectangle()).onTapGesture(perform: leave).accessibilityLabel("Close").accessibilityAddTraits(.isButton)
-            content.padding(.top, shade == .foot ? 0 : top)
+            content.padding(.top, shade == .foot || shade == .tall ? 0 : top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityAction(.escape, leave)

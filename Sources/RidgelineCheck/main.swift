@@ -129,4 +129,34 @@ let grid = monthGrid(at(29, 12), calendar: sundays) // December 2026 starts on a
 check(grid.count == 5 && grid[0][1] == nil && grid[0][2] == 1 && grid[4][4] == 31 && grid[4][5] == nil && grid.allSatisfy { $0.count == 7 }, "a month")
 check(callLink("Join: https://us02web.zoom.us/j/123?pwd=a.") == URL(string: "https://us02web.zoom.us/j/123?pwd=a") && callLink("https://example.com") == nil, "call links")
 check(podium.finished == 1 && podium.finishedToday == 1 && podium.week[0] == 2, "finished tasks and hours by day")
+
+func dressed(_ y: Int, _ m: Int, _ d: Int) -> Season? { season(calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 21))!, calendar: calendar) }
+check(dressed(2026, 12, 31) == .newYear && dressed(2026, 12, 25) == .christmas && dressed(2027, 7, 4) == .fourth && dressed(2027, 11, 25) == .thanksgiving && dressed(2027, 11, 24) == .thanksgiving && dressed(2027, 11, 28) == nil, "holidays")
+check(dressed(2027, 2, 6) == .lunar && dressed(2027, 2, 5) == nil && dressed(2027, 10, 29) == .diwali && dressed(2027, 10, 31) == .halloween && dressed(2027, 6, 1) == nil, "holidays that follow the moon")
+check(answer("12*(3+4)") == "84" && answer("15% of 80") == "12" && answer("2^3^2") == "512" && answer("-2+5") == "3" && answer("10 / 4") == "2.5", "sums: \(answer("12*(3+4)") ?? "nil")")
+check(answer("1/0") == nil && answer("2026") == nil && answer("3 +") == nil && answer("((") == nil && answer("a-1") == nil && answer("1.2.3+1") == nil, "not sums")
+check(answer("10 km in miles") == "6.2137 miles" && answer("72 f to c") == "22.2222 c" && answer("3 kg in miles") == nil, "units")
+let cast = newestRelease(Data("""
+<rss xmlns:sparkle="s"><channel><item><sparkle:version>90</sparkle:version><sparkle:shortVersionString>1.9</sparkle:shortVersionString><enclosure url="https://a.com/1.dmg"/></item>
+<item><enclosure url="https://a.com/2.dmg" sparkle:version="100" sparkle:shortVersionString="1.10"/><sparkle:deltas><enclosure url="https://a.com/d" sparkle:deltaFrom="90" sparkle:version="100"/></sparkle:deltas></item>
+<item><sparkle:channel>beta</sparkle:channel><sparkle:version>200</sparkle:version><enclosure url="https://a.com/3.dmg"/></item></channel></rss>
+""".utf8))
+check(cast == Release(build: "100", version: "1.10", file: URL(string: "https://a.com/2.dmg")) && newestRelease(Data("nope".utf8)) == nil, "appcast: \(String(describing: cast))")
+check(isLater("1.10", than: "1.9") && !isLater("2.0", than: "2") && !isLater("1.9 (4)", than: "1.9.4"), "versions")
+let board = games(Data(#"{"events":[{"id":"1","date":"2026-12-31T03:00Z","competitions":[{"competitors":[{"homeAway":"home","score":"99","team":{"displayName":"Los Angeles Lakers","abbreviation":"LAL"}},{"homeAway":"away","score":"101","team":{"displayName":"Golden State Warriors","abbreviation":"GS"}}],"status":{"type":{"state":"in","shortDetail":"4th 2:10"}}}]}]}"#.utf8))
+check(board.first?.line == "GS 101  LAL 99" && board[0].state == .live && board[0].has(["warriors"]) && !board[0].has(["Celtics"]) && board[0].date < .distantFuture && games(Data()).isEmpty, "scores")
+let noon = Date(timeIntervalSinceReferenceDate: 0)
+check(rainNews([0, 0, 0.4, 0.4], from: noon, now: noon.addingTimeInterval(600))?.words == "Rain in 20 minutes" && rainNews([1, 1, 0], from: noon, now: noon)?.starts == false && rainNews([0, 0, 0], from: noon, now: noon) == nil && rainNews([], from: noon, now: noon) == nil, "rain on the way")
+check(Checkup().verdict.fix == .turnOn && Checkup(signal: -50).verdict.fix == .restart && Checkup(signal: -50, router: 3, internet: 20, names: 10).verdict.words == "Everything looks good." && Checkup(signal: -50, router: 3, signIn: true).verdict.fix == .signIn && Checkup(signal: -80, router: 3, internet: 20, names: 9).verdict.fix == .move, "Wi-Fi verdicts")
+let ping = pinged("5 packets transmitted, 4 packets received, 20.0% packet loss\nround-trip min/avg/max/stddev = 2.1/3.5/6.0/1.2 ms")
+check(ping.time == 3.5 && ping.lost == 0.2 && pinged("").lost == 1, "ping")
+check(captured("essay outline friday 4pm").title == "essay outline" && captured("call mom at 3:30 pm").date != nil && captured("call mom at 3:30 pm").title == "call mom" && captured("buy 3 eggs tomorrow").date == nil && captured("read").title == "read", "capture: \(captured("essay outline friday 4pm"))")
+check(switchedOff("disabled services = {\n\t\t\"com.a.b\" => disabled\n\t\t\"com.c\" => enabled\n\t\t\"com.d\" => true\n}") == ["com.a.b", "com.d"], "startup")
+let cells = rows(sheet: Data(#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t>x</t></is></c></row><row r="3"><c r="B3" s="1"><v>46386</v></c><c r="C3"><v>2.5</v></c></row></sheetData></worksheet>"#.utf8),
+                 strings: Data("<sst><si><r><t>Hel</t></r><r><t>lo</t></r></si></sst>".utf8), styles: Data(#"<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>"#.utf8))
+check(cells == [["Hello", "", "x"], ["", "", ""], ["", "2026-12-30", "2.5"]], "Excel: \(cells)")
+check(chapters(Data(#"<package><manifest><item id="a" href="one%20a.xhtml"/><item id="b" href="b.xhtml"/></manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>"#.utf8)) == ["b.xhtml", "one a.xhtml"] && bookList(Data(#"<container><rootfiles><rootfile full-path="OEBPS/c.opf"/></rootfiles></container>"#.utf8)) == "OEBPS/c.opf", "a book's chapters")
+var font = Data([0, 1, 0, 0, 0, 1, 0, 16, 0, 0, 0, 0]) + Data("test".utf8) + Data([0, 0, 0, 9, 0, 0, 0, 28, 0, 0, 0, 200]) + Data(repeating: 7, count: 200)
+check(webFont(font).flatMap(plainFont) == font && (webFont(font)?.count ?? 999) < font.count && webFont(Data([1])) == nil && plainFont(Data("wOFF".utf8)) == nil, "web fonts")
+check(conversions(["pptx"], media: true).prefix(1) == ["pdf"] && conversions(["xlsx"], media: true).first == "csv" && conversions(["epub"], media: true).contains("txt"), "office files, books and fonts")
 print("All checks passed")

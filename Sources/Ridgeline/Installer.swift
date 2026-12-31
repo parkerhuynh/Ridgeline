@@ -55,7 +55,7 @@ import RidgelineCore
 
     private enum Result { case done(URL, updated: Bool), open(id: String, name: String), byHand(String) }
 
-    private func install(_ image: URL) {
+    func install(_ image: URL) {
         let binImage = Prefs.on("installBins")
         Task {
             switch await Task.detached(operation: { Self.place(image) }).value {
@@ -101,6 +101,9 @@ import RidgelineCore
         let old = files.fileExists(atPath: target.path)
         if old {
             guard Bundle(url: target)?.bundleIdentifier == id else { return .byHand("Another app is already called \(shown)") }
+            // An update has to come from whoever made the app that's there.
+            let team = { (app: URL) in run("/usr/bin/codesign", ["-d", "--verbose=2", "-r-", app.path]).out }
+            guard team(target) == team(app) else { return .byHand("\(shown) is signed by someone new, so it's yours to install") }
             if !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty { return .open(id: id, name: shown) }
         }
         // Copied beside its final place first, so a full disk can't leave half an app behind.

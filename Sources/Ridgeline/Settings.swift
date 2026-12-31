@@ -310,8 +310,8 @@ private struct SkyPage: View {
                 Switch("Moon", "moon")
                 Switch("Tonight's real moon", "moonPhase", "Its shape follows the actual phase. Off is always full.")
                 Switch("Drifting mist", "mist")
-                Switch("New Year's fireworks", "newYear", "Over the peak, from the evening of December 31 until 3 AM.")
             }
+            Card(title: "Special days") { ForEach(Season.allCases, id: \.self) { Switch($0.rawValue, $0.key, $0.about) } }
         }
         Card(title: "Weather") {
             Choice("Snow", "snow", ["When it snows", "Always", "Never"])
@@ -443,11 +443,16 @@ private struct DockPage: View {
             Switch("Hide when the pointer is away", "dockAway", "Touch the bottom edge to bring it back.")
             Choice("Icons", "dockIcons", ["See-through", "Full color"])
             Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
+            Switch("Click the app you're in to hide it", "dockHides")
             Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
                 Toggle("Hide Apple's Dock", isOn: $hidden).toggleStyle(.switch).labelsHidden()
                     .onChange(of: hidden) { _, hide in hide ? AppleDock.hide() : AppleDock.restore(forget: true) }
             }
+        }
+        Card(title: "Folders at the edge") {
+            Switch("Slide in from the left edge", "side", "Rest the pointer at the middle of the left edge. Drag files out, or drop them on a folder to move them there.")
+            SideFolders()
         }
         Card(title: "Folders") { Switch("Lamp lit folders", "lamps", "On your desktop and in the dock. The lamp is on while something from the last day is inside. Folders with their own picture keep it, and yours go back when you turn this off.") }
     }
@@ -474,6 +479,87 @@ private struct BarPage: View {
             }
             Choice("Room between icons", "tidySpace", ["Apple's", "Snug", "Tight"]).onChange(of: space) { _, next in Tidy.space(next) }
             Line(name: "", note: "Changing the room takes effect after you log out and back in.") { EmptyView() }
+        }
+        BarSetups()
+    }
+}
+
+/// Everything about the menu bar under a name, to switch between.
+private struct BarSetups: View {
+    private static let keys = ["barLook", "plainTime", "tidy", "tidyShows", "tidyHides", "tidyMark", "tidySpace"]
+    @State private var all = Prefs.store.dictionary(forKey: "barSetups") as? [String: [String: String]] ?? [:]
+    @State private var name = ""
+    var body: some View {
+        Card(title: "Saved setups") {
+            ForEach(all.keys.sorted(), id: \.self) { one in
+                Line(name: one) {
+                    Button("Use") {
+                        guard let setup = all[one] else { return }
+                        for key in Self.keys { if let value = setup[key] { Prefs.store.set(["plainTime", "tidy"].contains(key) ? value == "1" : value, forKey: key) } }
+                    }
+                    Button("Delete") { all[one] = nil; Prefs.store.set(all, forKey: "barSetups") }
+                }
+            }
+            Line(name: "Save the bar as it is now", note: "Such as one for school and one for home. Where your icons sit stays the same in each.") {
+                TextField("Name", text: $name, prompt: Text("Name")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 130).onSubmit(save)
+                Button("Save", action: save).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+    private func save() {
+        let title = name.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty else { return }
+        all[title] = Dictionary(uniqueKeysWithValues: Self.keys.map { ($0, Prefs.text($0)) })
+        Prefs.store.set(all, forKey: "barSetups")
+        name = ""
+    }
+}
+
+private struct SideFolders: View {
+    @State private var all = Side.folders
+    var body: some View {
+        ForEach(all, id: \.self) { folder in Line(name: folder.lastPathComponent) { Button("Remove") { save(all.filter { $0 != folder }) } } }
+        Line(name: "Add a folder") {
+            Button("Choose…") {
+                let open = NSOpenPanel()
+                open.canChooseDirectories = true
+                open.canChooseFiles = false
+                open.allowsMultipleSelection = true
+                if open.runModal() == .OK { save(all + open.urls.filter { !all.contains($0) }) }
+            }
+        }
+    }
+    private func save(_ next: [URL]) { all = next; Side.set(next) }
+}
+
+private struct SnippetList: View {
+    @State private var all = Snippets.all
+    var body: some View {
+        ForEach($all) { $one in
+            Line(name: "") {
+                TextField("Short", text: $one.short, prompt: Text(";mail")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 90)
+                TextField("Becomes", text: $one.long, prompt: Text("What it becomes"), axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder).labelsHidden()
+                Button { all.removeAll { $0.id == one.id } } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).accessibilityLabel("Delete this snippet")
+            }
+        }
+        Line(name: "Add a snippet", note: "{date} and {time} fill themselves in.") { Button("Add") { all.append(.init(short: "", long: "")) } }
+            .onChange(of: all) { _, next in Snippets.all = next }
+    }
+}
+
+private struct Leagues: View {
+    @AppStorage("scoreLeagues") private var picked = ""
+    @AppStorage("scoreTeams") private var teams = ""
+    @State private var typed = ""
+    var body: some View {
+        Card(title: "Scores") {
+            Line(name: "Only these teams", note: "Names or short names with commas between, such as Warriors, SF. Empty shows every game. Press Return to save.") {
+                TextField("Teams", text: $typed, prompt: Text("Every team")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 220).onAppear { typed = teams }.onSubmit { teams = typed }
+            }
+            ForEach(Scores.leagues, id: \.name) { league in
+                let all = picked.split(separator: ",").map(String.init)
+                Line(name: league.name) { Toggle(league.name, isOn: Binding { all.contains(league.name) } set: { on in picked = (on ? all + [league.name] : all.filter { $0 != league.name }).joined(separator: ",") }).toggleStyle(.switch).labelsHidden() }
+            }
         }
     }
 }
@@ -537,6 +623,9 @@ private struct PanelsPage: View {
             Switch("Control panel", "controlsKey", "Control Option P. Wi-Fi, Bluetooth, sound for each app and batteries.")
             Switch("Mac health", "healthKey", "Control Option H. What's slowing it down and what's safe to clear.")
             Switch("Notifications", "noticesKey", "Control Option B. Everything that came in.")
+            Switch("Quick capture", "captureKey", "Control Option Q. Type a line. With a time it goes on your calendar, without one into your notes.")
+            Switch("Emoji and symbols", "emojiKey", "Control Command Space, in place of Apple's.")
+            Switch("Translate", "translateKey", "Control Option L, with something selected or typed.")
             Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
         }
         Card(title: "Tool wheel") {
@@ -563,6 +652,8 @@ private struct PanelsPage: View {
             Switch("Headphones connect", "sayPods", "With how much battery each side has.")
             Switch("Something is about to start", "saySoon", "Five minutes before, with a Join button when the invite has a call link.")
             Switch("A download is coming in", "sayLoads")
+            Switch("Rain or snow is close", "sayRain", "Up to 45 minutes before.")
+            Switch("Your apps have updates", "appUpdates", "Looks once a day. Each app's maker, the App Store or Homebrew is asked, and nobody else.")
         }
         Card(title: "Search") { Switch("Search everything", "searchAll", "Control Option Space. Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
         Card(title: "App widgets") {
@@ -756,6 +847,8 @@ private struct NotchPage: View {
                 Amount("Width when open", "notchWidth", 560...900)
                 Amount("Roundness", "notchCorner", 8...40)
             }
+            Card(title: "Dragging a file") { Switch("Offer AirDrop too", "dropSend", "Drop on the left half to keep or convert it, or the right half to send it.") }
+            Leagues()
             Card(title: "Claude limits") {
                 Line(name: "Read them from Claude Code", note: "Adds one line to Claude Code's settings, and takes it out when you turn this off. A status line you already have keeps working. Limits refresh after each reply in Terminal.") {
                     Toggle("Read them from Claude Code", isOn: $claude).toggleStyle(.switch).labelsHidden().onChange(of: claude) { _, on in if !ClaudeLine.set(on) { claude = ClaudeLine.isOn } }
@@ -778,6 +871,11 @@ private struct NotchPage: View {
         case .files: "Drop files on the notch to hold on to them"
         case .timer: "A countdown for speeches"
         case .day: "What's left on your calendar today"
+        case .updates: "New versions of your other apps"
+        case .translate: "Between languages, on this Mac"
+        case .scores: "Your teams' games"
+        case .wifi: "Finds what's wrong with your connection"
+        case .phone: "Sends this page, your clipboard, a note or files to your phone"
         }
     }
 }
@@ -796,6 +894,21 @@ private struct ToolsPage: View {
         Card(title: "Keyboard and clipboard") {
             Switch("Hold ⌘Q to quit", "safeQuit", "So a slip next to ⌘W doesn't close an app.")
             Switch("Take trackers off links I copy", "cleanLinks", "Such as utm_source, and the part that says who shared it.")
+            Switch("Empty the clipboard after 5 minutes", "clipClears")
+            Switch("Turn the mouse wheel the other way", "wheelFlip", "Only a mouse with a wheel. Your trackpad stays as it is.")
+        }
+        Card(title: "Snippets") {
+            Switch("Type a short word for a long one", "snippets", "Needs Accessibility permission. Never works in password boxes, and nothing you type is kept.")
+            SnippetList()
+        }
+        Card(title: "Apps you aren't using") {
+            Switch("Smart sleep", "drowse", "After 30 minutes in the background, an app gets only the processor time nobody else wants. It keeps running, so unsaved work is safe. Apps playing sound, calling or downloading are left alone.")
+            Switch("Offer to quit big ones", "drowseOffer", "When memory runs low and one hasn't been used for hours. You press Quit, and it still asks about unsaved work.")
+            AppChooser(name: "Never slow these", key: "drowseNever")
+            Switch("Quit an app when its last window closes", "quitEmpty")
+            AppChooser(name: "Except these", key: "quitNever")
+            Line(name: "What opens with your Mac") { Button("Open") { NSApp.sendAction(Selector(("openStartup")), to: nil, from: nil) } }
+            Line(name: "Uninstall an app", note: "And what it left behind.") { Button("Open") { NSApp.sendAction(Selector(("openRemover")), to: nil, from: nil) } }
         }
         Card(title: "Cleaning mode") {
             Line(name: "Turn off the keyboard to wipe it", note: "Needs Accessibility permission. Your trackpad and the power key keep working.") { Button("Start") { NSApp.sendAction(Selector(("cleanKeys")), to: nil, from: nil) } }

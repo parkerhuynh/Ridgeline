@@ -26,6 +26,14 @@ enum Converter {
         case .document: try await document(file, made)
         case .pdf: try await pdf(file, made)
         case .table: try table(file, made)
+        case .slides: try apple("Keynote", ["com.apple.iWork.Keynote", "com.apple.Keynote"], file, made, ["pdf": "PDF", "pptx": "Microsoft PowerPoint"])
+        case .pages: try apple("Pages", ["com.apple.iWork.Pages", "com.apple.Pages"], file, made, ["pdf": "PDF", "docx": "Microsoft Word", "epub": "EPUB", "txt": "unformatted text"])
+        case .sheet: try sheet(file, made, work)
+        case .book: try await book(file, made, work)
+        case .font: try font(webFont(try Data(contentsOf: file)), made)
+        case .webFont:
+            let plain = plainFont(try Data(contentsOf: file))
+            try font(plain, made)
         case .archive, nil: try archive(file, made, work)
         }
         let results = try FileManager.default.contentsOfDirectory(at: work, includingPropertiesForKeys: nil, options: .skipsHiddenFiles).filter { $0.pathExtension == ext }
@@ -191,6 +199,82 @@ enum Converter {
         guard let items = value as? [[String: Any]] else { throw Problem(words: "Only a list of records can become a CSV") }
         let head = Set(items.flatMap(\.keys)).sorted()
         try csv([head] + items.map { item in head.map { item[$0].map { $0 is NSNull ? "" : "\($0)" } ?? "" } }).write(to: made, atomically: true, encoding: .utf8)
+    }
+
+    // MARK: Office files, books and fonts
+
+    /// Apple's own apps read and write these best, so they do it when they're on this Mac.
+    private static func apple(_ name: String, _ ids: [String], _ file: URL, _ made: URL, _ kinds: [String: String]) throws {
+        guard let id = ids.first(where: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }), let kind = kinds[made.pathExtension] else { throw Problem(words: "Get \(name) from the App Store first. It's free, and it does this conversion") }
+        let done = script("""
+            on run argv
+              tell application id "\(id)"
+                set one to open (POSIX file (item 1 of argv))
+                delay 1
+                try
+                  export one to (POSIX file (item 2 of argv)) as \(kind)
+                on error why
+                  close one saving no
+                  error why
+                end try
+                close one saving no
+              end tell
+            end run
+            """, [file.path, made.path])
+        guard done.ok else { throw Problem(words: "\(name) couldn't convert that. Allow Ridgeline to control \(name) if macOS asks") }
+    }
+
+    private static func sheet(_ file: URL, _ made: URL, _ work: URL) throws {
+        let kinds = ["pdf": "PDF", "xlsx": "Microsoft Excel", "csv": "CSV"], ids = ["com.apple.iWork.Numbers", "com.apple.Numbers"], json = made.pathExtension == "json"
+        if file.pathExtension.lowercased() == "xlsx", json || made.pathExtension == "csv" {
+            func part(_ name: String) -> Data { ask("/usr/bin/unzip", ["-p", file.path, name]) }
+            let names = String(decoding: ask("/usr/bin/unzip", ["-Z1", file.path]), as: UTF8.self).split(separator: "\n").map(String.init).filter { $0.hasPrefix("xl/worksheets/sheet") && $0.hasSuffix(".xml") }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            guard !names.isEmpty else { throw Problem(words: "\(file.lastPathComponent) is locked or damaged") }
+            let strings = part("xl/sharedStrings.xml"), styles = part("xl/styles.xml")
+            for (at, name) in names.enumerated() {
+                let all = rows(sheet: part(name), strings: strings, styles: styles)
+                guard !all.isEmpty else { continue }
+                let one = at == 0 ? made : work.appendingPathComponent("\(made.deletingPathExtension().lastPathComponent) sheet \(at + 1).\(made.pathExtension)")
+                try save(all, one)
+            }
+            return
+        }
+        guard made.pathExtension == "csv" || json else { return try apple("Numbers", ids, file, made, kinds) }
+        // Numbers saves a folder when there's more than one table.
+        let out = work.appendingPathComponent("tables.csv")
+        try apple("Numbers", ids, file, out, kinds)
+        var isFolder: ObjCBool = false
+        FileManager.default.fileExists(atPath: out.path, isDirectory: &isFolder)
+        let all = isFolder.boolValue ? try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil) : [out], base = made.deletingPathExtension().lastPathComponent
+        for one in all {
+            let to = isFolder.boolValue ? work.appendingPathComponent("\(base) \(one.deletingPathExtension().lastPathComponent).\(made.pathExtension)") : made
+            try save(rows(csv: String(decoding: try Data(contentsOf: one), as: UTF8.self)), to)
+        }
+        try FileManager.default.removeItem(at: out)
+    }
+    private static func save(_ all: [[String]], _ made: URL) throws {
+        if made.pathExtension == "csv" { return try csv(all).write(to: made, atomically: true, encoding: .utf8) }
+        let records = all.dropFirst().map { row in Dictionary(zip(all[0], row), uniquingKeysWith: { first, _ in first }) }
+        try JSONSerialization.data(withJSONObject: records, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: made)
+    }
+
+    /// A book is a zip of web pages. They're joined in reading order.
+    private static func book(_ file: URL, _ made: URL, _ work: URL) async throws {
+        let inside = work.appendingPathComponent("book")
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        try run(URL(fileURLWithPath: "/usr/bin/ditto"), ["-x", "-k", file.path, inside.path])
+        guard let list = (try? Data(contentsOf: inside.appendingPathComponent("META-INF/container.xml"))).flatMap(bookList), let about = try? Data(contentsOf: inside.appendingPathComponent(list)) else { throw Problem(words: "\(file.lastPathComponent) isn't a book Ridgeline can read") }
+        let folder = inside.appendingPathComponent(list).deletingLastPathComponent()
+        let pages = chapters(about).map { folder.appendingPathComponent($0).standardizedFileURL }.filter { $0.path.hasPrefix(inside.standardizedFileURL.path + "/") && FileManager.default.fileExists(atPath: $0.path) }
+        guard !pages.isEmpty else { throw Problem(words: "\(file.lastPathComponent) is locked or empty") }
+        let pdf = made.pathExtension == "pdf", joined = pdf ? made.deletingPathExtension().appendingPathExtension("rtf") : made
+        try run(textutil, ["-cat", joined.pathExtension, "-format", "html", "-output", joined.path] + pages.map(\.path))
+        if pdf { try await document(joined, made) }
+    }
+
+    private static func font(_ data: Data?, _ made: URL) throws {
+        guard let data else { throw Problem(words: "That font is damaged or kept shut by its maker") }
+        try data.write(to: made)
     }
 
     // MARK: Archives

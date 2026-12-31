@@ -10,6 +10,7 @@ import VantageCore
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
     private let edge = Edge(), clips = Clips(), switcher = Switcher(), sheet = Sheet(), mixer = Mixer(), health = Health(), awake = Awake(), notices = Notices(), wheel = Wheel(), blocker = Blocker(), appLock = AppLock(), safeQuit = SafeQuit(), tidy = Tidy()
+    private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
     private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
@@ -21,6 +22,9 @@ import VantageCore
 
     func applicationDidFinishLaunching(_: Notification) {
         Prefs.store.register(defaults: Prefs.start)
+        // Panels that came with 0.5 join the ones someone had already picked, once.
+        if Prefs.store.object(forKey: "notchPanels") != nil, !Prefs.on("panels5") { Prefs.store.set(Prefs.text("notchPanels") + ",Updates,Translate,Scores,Wi-Fi,Phone", forKey: "notchPanels") }
+        Prefs.store.set(true, forKey: "panels5")
         if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
         panels = ["podium": desktopPanel(PodiumWidget(model: model)), "closet": desktopPanel(ClosetWidget(model: model)),
@@ -42,6 +46,22 @@ import VantageCore
         news = News(model: model)
         news.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notices.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        notices.reply = { [weak self] text in
+            self?.notch.ask("Reply to \(text.who)", "Send") { line in
+                let sent = await Library.reply(line, to: text.guid)
+                self?.notch.answered()
+                if sent { self?.notch.say("Sent to \(text.who)") } else {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(line, forType: .string)
+                    self?.notch.say("Messages didn't take it. Your words are copied", "Open") { Library.open(text) }
+                }
+            }
+        }
+        notch.updates.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        notch.updates.install = { [weak self] in self?.installer.install($0) }
+        notch.updates.open = { [weak self] in self?.notch.show(.updates) }
+        drowse.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        emoji.say = { [weak self] in self?.notch.say($0) }
         clips.say = { [weak self] in self?.notch.say($0) }
         blocker.say = { [weak self] in self?.notch.say($0) }
         safeQuit.say = { [weak self] in self?.notch.say($0) }
@@ -63,9 +83,9 @@ import VantageCore
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         func app(_ note: Notification) -> NSRunningApplication? { note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.blocker.came(one); self?.appLock.came(one) } } }
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.blocker.came(one); self?.appLock.came(one); self?.drowse.came(one) } } }
         }
-        workspace.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.went(one) } } }
+        workspace.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.went(one); self?.drowse.went(one) } } }
         workspace.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.quit(one) } } }
         workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Night.refresh() } }
         center.addObserver(forName: .powerChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.edge.power() } }
@@ -88,6 +108,9 @@ import VantageCore
             case "settings": openSettings()
             case "launcher": openLauncher()
             case "clean": cleanKeys()
+            case "capture": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.capture() }
+            case "drop": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.drag(.air) }
+            case "side": side.held = true; DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.side.show() }
             case "walk": Walk.shared.demo(.accessibility)
             case "zoom": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.campsite.zoom(true) }
             case "convert": notch.convert(CommandLine.arguments.dropFirst(at + 3).map { URL(fileURLWithPath: $0) }, to: CommandLine.arguments[at + 2]) // for the build's own check
@@ -106,6 +129,7 @@ import VantageCore
 
     func applicationWillTerminate(_: Notification) {
         updater.install()
+        drowse.wakeAll()
         switcher.giveBack()
         mixer.stop()
         Night.set(0)
@@ -128,10 +152,12 @@ import VantageCore
         if now.timeIntervalSince(dayRead) > 60 {
             dayRead = now
             model.readPodium(always: true) // the days left and this week's hours move on without a save
-            Task { await model.readDay() }
+            Task { await model.readDay(); await model.readPeek(); rainComing() }
         }
         if Prefs.on("away"), !away.isShown, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
         notch.tick()
+        drowse.tick()
+        lastWindow.tick()
         notices.tick()
         news.tick()
         notch.loading(news.load)
@@ -169,9 +195,21 @@ import VantageCore
                        focus: !locked && focusing && Prefs.on("focusSky"), stars: Prefs.on("stars"), moon: Prefs.on("moon"), mist: Prefs.on("mist"),
                        aurora: aurora == "Every night" || (locked && aurora.hasPrefix("On the lock")), snow: snowing ? Prefs.number("snowAmount") : 0,
                        rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
-                       fireworks: !locked && !focusing && (testing ? CommandLine.arguments.contains("fireworks") : Prefs.on("newYear") && isNewYear(now)),
+                       season: locked || focusing ? nil : dressed(now),
                        phase: Prefs.on("moonPhase") ? (moonPhase(now) * 60).rounded() / 60 : 0.5,
                        clock: locked || (Prefs.on("clockDesktop") && !focusing) ? .chosen : nil, photoVersion: photoVersion)
+    }
+
+    private func dressed(_ now: Date) -> Season? {
+        if testing { return CommandLine.arguments.firstIndex(of: "--season").flatMap { Season(rawValue: CommandLine.arguments[$0 + 1]) } }
+        return season(now).flatMap { Prefs.on($0.key) ? $0 : nil }
+    }
+
+    private var rainTold = Date.distantPast
+    private func rainComing() {
+        guard Prefs.on("sayRain"), let news = model.peek?.news(), news.starts, news.minutes <= 45, Date().timeIntervalSince(rainTold) > 7200 else { return }
+        rainTold = Date()
+        notch.say(news.words)
     }
 
     private var ridge: RidgeLine? {
@@ -223,7 +261,7 @@ import VantageCore
         case .mic: notch.flipMic()
         case .clips: sheet.toggle("clips", .foot, keys: { [weak self] in self?.clips.key($0, close) ?? false }) { ClipsView(clips: clips, close: close) }
         case .controls: sheet.toggle("controls", .corner) { ScrollView(showsIndicators: false) { ControlsView(mixer: mixer, mic: notch.mic, awake: awake, close: close) }.fixedSize(horizontal: true, vertical: false) }
-        case .health: sheet.toggle("health", .whole) { HealthView(health: health) }
+        case .health: sheet.toggle("health", .whole) { HealthView(health: health, run: { [weak self] act in close(); self?.run(act) }) }
         case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
         case .notices: sheet.toggle("notices", .corner) { NoticesView(notices: notices, model: model, close: close) }
         case .day: sheet.toggle("day", .corner) { DayView(model: model).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34)) }
@@ -243,6 +281,16 @@ import VantageCore
             if on { Prefs.store.set(true, forKey: "night") }
         case .awake: awake.flip(); notch.say(awake.on ? "Staying awake until you turn this off" : "Sleeping as usual again")
         case .clean: cleanKeys()
+        case .capture: notch.capture()
+        case .emoji: sheet.toggle("emoji", .tall, keys: { [weak self] in self?.emoji.key($0, close) ?? false }) { EmojiView(emoji: emoji, close: close) }
+        case .side: side.show()
+        case .startup: sheet.toggle("startup", .whole) { StartupView(startup: startup) }
+        case .remover: sheet.toggle("remover", .whole) { RemoverView(remover: remover) }
+        case .updates: notch.show(.updates)
+        case .translate: notch.translate(ScreenActions.selectedText() ?? "")
+        case .scores: notch.show(.scores)
+        case .wifi: notch.show(.wifi)
+        case .phone: notch.show(.phone)
         case .talk: voice.assistant.wake()
         case .lock: showAway()
         case .settings: openSettings()
@@ -266,6 +314,12 @@ import VantageCore
         key(8, kVK_ANSI_H, Prefs.on("healthKey")) { [weak self] in self?.run(.health) }
         key(9, kVK_ANSI_W, Prefs.on("boardKey")) { [weak self] in self?.run(.board) }
         key(10, kVK_ANSI_B, Prefs.on("noticesKey")) { [weak self] in self?.run(.notices) }
+        key(11, kVK_ANSI_L, Prefs.on("translateKey")) { [weak self] in self?.run(.translate) }
+        key(12, kVK_ANSI_Q, Prefs.on("captureKey")) { [weak self] in self?.run(.capture) }
+        key(13, kVK_Space, Prefs.on("emojiKey"), [controlKey, cmdKey]) { [weak self] in self?.run(.emoji) }
+        snippets.match()
+        wheelWay.match()
+        side.match()
         clips.match()
         switcher.match()
         levelKeys.match()
@@ -315,9 +369,9 @@ import VantageCore
     }
 
     /// A Control Option shortcut that follows its setting.
-    private func key(_ id: UInt32, _ code: Int, _ on: Bool, released: (() -> Void)? = nil, _ action: @escaping () -> Void) {
+    private func key(_ id: UInt32, _ code: Int, _ on: Bool, _ with: [Int] = [controlKey, optionKey], released: (() -> Void)? = nil, _ action: @escaping () -> Void) {
         guard on != keysOn.contains(id) else { return }
-        if on { keysOn.insert(id); HotKeys.set(id, code, controlKey | optionKey, released: released, action) } else { keysOn.remove(id); HotKeys.clear(id) }
+        if on { keysOn.insert(id); if !HotKeys.set(id, code, with.reduce(0, |), released: released, action) { NSLog("Shortcut \(id) belongs to another app") } } else { keysOn.remove(id); HotKeys.clear(id) }
     }
 
     // MARK: Voice
@@ -455,7 +509,7 @@ import VantageCore
         add("Search Everything  ⌃⌥Space", #selector(openLauncher))
         menu.addItem(.separator())
         for (act, key) in [(Act.board, "W"), (.controls, "P"), (.health, "H"), (.notices, "B"), (.clips, "V")] { add("\(act.rawValue)  ⌃⌥\(key)", #selector(pickAct), value: act.rawValue) }
-        for act in [Act.words, .color, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
+        for act in [Act.capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))
@@ -472,6 +526,8 @@ import VantageCore
 
     @objc private func pickAct(_ item: NSMenuItem) { if let act = (item.representedObject as? String).flatMap(Act.init) { run(act) } }
 
+    @objc private func openStartup() { run(.startup) }
+    @objc private func openRemover() { run(.remover) }
     @objc private func arrangeBar() { tidy.arrange(true) }
     @objc private func arrangedBar() { tidy.arrange(false) }
     @objc private func showWidgetSettings() { settings?.close(); settings = nil; showSettings(.widgets) }
