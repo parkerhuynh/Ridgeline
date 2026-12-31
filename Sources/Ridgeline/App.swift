@@ -158,6 +158,7 @@ import VantageCore
                 NSLog("menu bar after moving the first to the end: \(bar.icons.map(\.name)) \(bar.said)")
             }
             case "talk": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.voice.talk.land(CommandLine.arguments[at + 2]) } // for the build's own check
+            case "gmail": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Due.shared.connect() } // and this
             case "clean": cleanKeys()
             case "hold": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.keyList.demo() }
             case "pull": for step in 1...40 { DispatchQueue.main.asyncAfter(deadline: .now() + 6 + Double(step) / 20) { self.notch.pull(Double(step) * 3.2) } }; DispatchQueue.main.asyncAfter(deadline: .now() + 11) { self.notch.letGo() }

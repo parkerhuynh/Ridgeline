@@ -149,7 +149,7 @@ struct SettingsView: View {
                     .id(page) // each page starts at its top
                     .onChange(of: found, initial: true) { _, next in
                         guard let next else { return }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { withAnimation(.easeOut(duration: 0.25)) { scroll.scrollTo(next.name, anchor: .center) } } // once its page is there
+                        for wait in [0.1, 0.7] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if found == next { withAnimation(.easeOut(duration: 0.25)) { scroll.scrollTo(next.name, anchor: .center) } } } } // once its page is there, and again once the notch has grown
                     }
                 }
             }

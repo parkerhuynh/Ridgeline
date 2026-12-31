@@ -21,17 +21,21 @@ class One(socketserver.StreamRequestHandler):
 socketserver.ThreadingTCPServer(("127.0.0.1", 9143), One).serve_forever()
 P
 python3 /tmp/gmail.py > /tmp/gmail.txt 2>&1 & server=$!; sleep 2
-start --mail 9143; shot due-reminder; stop reminder
+"$app" --test --mail 9143 >> "$log" 2>&1 & pid=$!; for i in 1 2 3 4 5 6 7 8; do sleep 2; screencapture -x "$out/run-reminder$i.png"; done; stop reminder
+python3 -c 'import plistlib,subprocess,json,sys; d=plistlib.loads(subprocess.check_output(["defaults","export",sys.argv[1],"-"])); print("reminders said:", list(json.loads(d["dueKept"])["told"]))' $id >> "$log" 2>&1
 start --mail 9143 --show Due; shot due; stop due
-kill $server; sed 's/^/mail: /' /tmp/gmail.txt >> "$log"; grep -qE "SELECT|STORE" /tmp/gmail.txt && echo "the mail SHOULD NOT be changed" >> "$log"
+sed 's/^/mail: /' /tmp/gmail.txt >> "$log"; grep -qE "SELECT|STORE" /tmp/gmail.txt && echo "the mail SHOULD NOT be changed" >> "$log"
 defaults read $id dueKept > /dev/null 2>&1 || echo "the mail WAS NOT read" >> "$log"
 for page in Notch Voice; do start --show settings --page $page; shot "due-$page"; stop "$page"; done
 start --show settings --find "Deadlines in my Gmail"; shot due-find; stop find
+start --show gmail; shot due-connect; stop connect
+# what keeping the list costs: seconds of processor in 30 seconds, off and on
+for on in NO YES; do "$app" --test --mail 9143 -due $on >> "$log" 2>&1 & pid=$!; sleep 25; a=$(ps -o time= -p $pid); sleep 30; echo "cost due=$on: $a to $(ps -o time= -p $pid), $(ps -o rss= -p $pid) KB" >> "$log"; kill $pid; wait $pid 2>/dev/null; done; kill $server
 echo -n "Hello." > /tmp/typed.txt; open -e /tmp/typed.txt; sleep 4; osascript -e 'tell application "System Events" to key code 125 using command down'
 "$app" --test --show talk "um so I I think, uh, we should meet Tuesday" >> "$log" 2>&1 & pid=$!; sleep 2; osascript -e 'tell application "TextEdit" to activate'; sleep 12; shot talk; stop talk
-said=$(osascript -e 'tell application "TextEdit" to get text of document 1'); echo "typed: $said" >> "$log"; [ "$said" = "Hello. So I think we should meet Tuesday" ] || echo "the words WAS NOT typed as said" >> "$log"
+osascript -e 'tell application "System Events" to keystroke "s" using command down'; sleep 2; said=$(cat /tmp/typed.txt); echo "typed: $said" >> "$log"; [ "$said" = "Hello. So I think we should meet Tuesday" ] || echo "the words WAS NOT typed as said" >> "$log"
 # without a text box the words wait on the clipboard
-osascript -e 'tell application "TextEdit" to quit saving no'; open -a Calculator; sleep 2; "$app" --test --show talk "keep this" >> "$log" 2>&1 & sleep 3; osascript -e 'tell application "Calculator" to activate'; sleep 7; screencapture -x "$out/run-talk-copied.png"; pkill -x Ridgeline
+pkill -x TextEdit; open -a Calculator; sleep 2; "$app" --test --show talk "keep this" >> "$log" 2>&1 & sleep 3; osascript -e 'tell application "Calculator" to activate'; sleep 7; screencapture -x "$out/run-talk-copied.png"; pkill -x Ridgeline
 [ "$(pbpaste)" = "Keep this" ] || echo "the words WAS NOT copied" >> "$log"
 # holding the key begins to listen, or asks for the microphone
 cat > /tmp/hold.swift <<'C'
