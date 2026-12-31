@@ -449,6 +449,18 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
         } done: { [weak self] in self?.canUndo("Compress", made: $0.map(\.to)) }
     }
 
+    /// Saves an edited copy of each photo beside its original.
+    func edit(_ words: String, _ photos: [URL], _ make: @escaping @Sendable (URL) throws -> Photo) {
+        run(words, photos.count) {
+            each(photos) { file in
+                let photo = try make(file), end = photo.ending(file), same = end == file.pathExtension
+                let to = spare(in: file.deletingLastPathComponent(), for: same ? file : file.deletingPathExtension().appendingPathExtension(end), copy: same)
+                try photo.save(to)
+                return to
+            }
+        } done: { [weak self] in self?.canUndo("Edit Photo", made: $0.map(\.to)) }
+    }
+
     func copy() {
         guard !picked.isEmpty else { return }
         NSPasteboard.general.clearContents()
