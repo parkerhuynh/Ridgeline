@@ -19,6 +19,9 @@ P
 cp "$support/Podium/app/data/state.json" /tmp/plain.json
 app=build/Ridgeline.app/Contents/MacOS/Ridgeline; id=io.github.parkerhuynh.ridgeline
 log="$out/app.txt"; touch "$log"
+# GitHub's Macs may have Reduce Motion on, which would hide what moves
+still() { osascript -l JavaScript -e 'ObjC.import("AppKit"); "Reduce Motion: " + $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion' >> "$log" 2>&1; }
+still; sudo defaults write com.apple.universalaccess reduceMotion -bool false; defaults write com.apple.universalaccess reduceMotion -bool false 2>> "$log"; still
 shot() { screencapture -x "$out/run-$1.png"; }
 start() { "$app" --test "$@" >> "$log" 2>&1 & pid=$!; sleep 9; }
 stop() { kill -0 $pid && echo "$1: still running" >> "$log" || echo "$1: STOPPED" >> "$log"; ps -o %cpu=,rss= -p $pid >> "$log"; kill $pid 2>/dev/null; wait $pid 2>/dev/null; sleep 1; }
