@@ -241,7 +241,7 @@ private final class PhoneCall {
         clear()
         let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.level = .statusBar
+        window.level = .screenSaver // above a full-screen panel of ours too
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         window.backgroundColor = .clear
         window.isOpaque = false
@@ -337,7 +337,7 @@ struct PhoneCode: View {
                 Text("Point your iPhone's camera here").multilineTextAlignment(.center).foregroundStyle(quiet)
             }
         }
-        .frame(width: 190)
+        .frame(width: 168)
     }
     private func note(_ icon: String, _ words: String) -> some View {
         VStack(spacing: 12) {

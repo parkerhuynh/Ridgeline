@@ -21,6 +21,6 @@ Every part has its own switch.
 
 **Photos and your iPhone**
 - Right-click a photo in a file window to crop, turn or resize it, or remove its background. It saves a copy.
-- Send photos, files and links from your iPhone: turn it on in Settings > Notch and scan the code in the notch's Phone panel. Drag with a finger, and it lands on your Mac's desktop where you let go.
+- Send photos, files and links from your iPhone: press Show the Code in Settings > Notch and scan it. No app needed. Drag with a finger, and it lands on your Mac's desktop where you let go.
 
 Ridgeline updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.

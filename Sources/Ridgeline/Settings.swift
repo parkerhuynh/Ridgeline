@@ -1233,7 +1233,8 @@ private struct NotchPage: View {
             Card(title: "Dragging a file") { Switch("Offer AirDrop too", "dropSend", "Drop on the left half to keep or convert it, or the right half to send it.") }
             DueCard()
             Card(title: "Your iPhone") {
-                Switch("Send things here with a finger", "phoneSync", "Pick photos or paste a link on Ridgeline's page on your phone, then drag them onto this Mac. The notch's Phone panel has the code to scan. It works while both are on the same Wi-Fi, and what you send isn't scrambled on the way, so use it on Wi-Fi you trust.")
+                Switch("Send things here with a finger", "phoneSync", "Pick photos or paste a link on Ridgeline's page on your phone, then drag them onto this Mac. It works while both are on the same Wi-Fi, and what you send isn't scrambled on the way, so use it on Wi-Fi you trust.")
+                Line(name: "Connect a phone", note: "Opens the notch with a code for its camera.") { Button("Show the Code") { NSApp.sendAction(Selector(("showPhone")), to: nil, from: nil) } }
                 Line(name: "Forget connected phones", note: "They need to scan a new code.") { Button("Forget") { NSApp.sendAction(Selector(("forgetPhones")), to: nil, from: nil) } }
             }
             Leagues()

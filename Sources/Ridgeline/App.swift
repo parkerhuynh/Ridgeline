@@ -784,6 +784,7 @@ import VantageCore
 
     @objc private func openStartup() { run(.startup) }
     @objc private func openRemover() { run(.remover) }
+    @objc private func showPhone() { settings?.close(); Prefs.store.set(true, forKey: "phoneSync"); Prefs.store.set(false, forKey: "phoneSeen"); notch.phone.match(); notch.show(.phone) }
     @objc private func editWidgets() { settings?.close(); notch.close(); home.edit(nil) }
     @objc private func forgetPhones() { notch.phone.forget(); notch.say("Connected phones are forgotten") }
     @objc private func arrangeBar() { tidy.arrange(true) }

@@ -108,7 +108,7 @@ import SwiftUI
     private static let settingsSize = CGSize(width: 880, height: 580)
 
     /// Under a camera 32 points tall.
-    static let heights: [Panel: CGFloat] = [.now: 266, .day: 290, .todo: 216, .timer: 266, .notes: 292, .files: 282, .claude: 262, .mirror: 252, .apps: 370, .updates: 400, .translate: 340, .scores: 370, .wifi: 340, .phone: 382]
+    static let heights: [Panel: CGFloat] = [.now: 266, .day: 290, .todo: 216, .timer: 266, .notes: 292, .files: 282, .claude: 262, .mirror: 252, .apps: 370, .updates: 400, .translate: 340, .scores: 370, .wifi: 340, .phone: 372]
 
     var size: CGSize {
         if open == .settings { return CGSize(width: Self.settingsSize.width, height: cutout.height + min(Self.settingsSize.height, (Self.screen?.visibleFrame.height ?? 900) - 40)) }
