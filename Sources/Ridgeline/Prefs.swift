@@ -26,7 +26,7 @@ enum Prefs {
         "appUpdates": true, "translateKey": true, "captureKey": true, "emojiKey": true, "snippets": true, "side": true, "dropSend": true, "sayRain": true, "scoreLeagues": "NBA,NFL", "scoreTeams": "",
         "drowse": true, "drowseMinutes": 30.0, "drowseOffer": true, "quitEmpty": false, "dockHides": false, "wheelFlip": false, "clipClears": false, "clipMinutes": 5.0,
         "seasonLunarNewYear": true, "seasonValentinesDay": true, "seasonStPatricksDay": true, "seasonSpring": true, "seasonFourthofJuly": true, "seasonDiwali": true, "seasonHalloween": true, "seasonThanksgiving": true, "seasonChristmas": true,
-        "realStars": true, "lastLight": true, "wind": true, "fireBattery": true, "flight": true, "pullTimer": true, "holdKeys": true, "holdSeconds": 0.7, "park": true, "stickies": true, "sayDone": true, "mistMenus": true,
+        "realStars": true, "lastLight": true, "wind": true, "fireBattery": true, "flight": true, "pullTimer": true, "holdKeys": true, "holdSeconds": 0.7, "park": true, "stickies": true, "sayDone": true, "slidePanels": true,
         "dim": false, "dimAmount": 0.55, "parkKey": true, "stickyKey": true,
         "lockWidgets": true, "lockNext": true, "lockHours": true, "lockWeather": true, "lockBattery": true, "lockNews": true,
         "lockClock": true, "ownFiles": true, "filesLook": "Icons", "filesOrder": "Name", "filesHidden": false, "filesPinned": "", "ownControls": true, "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true,
