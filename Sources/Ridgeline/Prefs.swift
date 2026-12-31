@@ -28,6 +28,7 @@ enum Prefs {
         "realStars": true, "lastLight": true, "wind": true, "fireBattery": true, "flight": true, "pullTimer": true, "holdKeys": true, "holdSeconds": 0.7, "park": true, "stickies": true, "sayDone": true, "slidePanels": true, "clearControls": true,
         "dim": false, "dimAmount": 0.55, "parkKey": true, "stickyKey": true,
         "lockWidgets": true, "lockNext": true, "lockHours": true, "lockWeather": true, "lockBattery": true, "lockNews": true,
+        "captionKey": true, "captionFrom": "", "captionTo": "", "captionBoth": false, "captionHears": "The Mac", "captionSize": 26.0, "captionLines": 2.0, "captionBack": "Soft shade", "captionPlace": "",
         "lockClock": true, "ownFiles": true, "filesLook": "Icons", "filesOrder": "Name", "filesFlipped": false, "recentsOrder": "Date", "recentsFlipped": false, "filesHidden": false, "filesPinned": "", "ownControls": true, "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true, "gameMode": true,
     ]
 

@@ -32,12 +32,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share from your browser, changes what opens at login and converts files with Pages, Numbers and Keynote, when you ask. It also swaps Finder windows for its own while that is on.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
-<key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S, while it answers so you can interrupt, or for Hey Vantage if you turn that on. Your voice stays on this Mac.</string>
+<key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S, while it answers so you can interrupt, or for Hey Vantage or captions of the room if you turn those on. Your voice stays on this Mac.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Ridgeline turns what you say into text on this Mac. It is never sent to Apple.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Ridgeline installs apps from the DMGs you download.</string>
 <key>NSFileProviderDomainUsageDescription</key><string>Ridgeline shows your Dropbox and other cloud folders in its file windows.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside.</string>
-<key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down. It passes their sound straight to your speakers and records nothing.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down, and writes live captions when you turn them on. It records nothing.</string>
 <key>NSLocationUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
 <key>NSNetworkVolumesUsageDescription</key><string>Ridgeline shows what is on your network drives in its file windows.</string>

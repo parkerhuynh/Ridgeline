@@ -231,4 +231,16 @@ check(daysUntil(at(30, 1), from: at(29, 23), calendar: calendar) == 1 && daysUnt
 check(Checked.read("x milk\n\n eggs \nxylophone").map(\.done) == [true, false, false] && Checked.write(Checked.read("x milk\neggs")) == "x milk\neggs", "a checklist")
 check(siteAddress(" nytimes.com/games ")?.absoluteString == "https://nytimes.com/games" && siteAddress("http://a.com")?.scheme == "https" && siteAddress("file:///etc/passwd") == nil && siteAddress("hello there") == nil && siteAddress("https://") == nil, "website addresses")
 
+let ten: (String) -> Bool = { $0.count <= 10 }
+var caption = CaptionLines()
+caption.live = "one two three"
+check(caption.last(2, fits: ten).map(\.words) == ["one two", "three"], "captions break at spaces")
+caption.settle("one two three.", fits: ten)
+let before = caption.last(3, fits: ten)
+caption.live = "Four five"
+let after = caption.last(3, fits: ten)
+check(after.map { $0.words.trimmingCharacters(in: .whitespaces) } == ["one two", "three.", "Four five"] && before.map(\.id) == Array(after.map(\.id).prefix(2)), "full caption lines stay put: \(after)")
+caption.settle(" 今日はとても良い天気ですね", fits: ten)
+check(caption.last(9, fits: ten).map(\.words).joined() == "one twothree. 今日はとても良い天気ですね" && caption.last(9, fits: ten).allSatisfy { ten($0.words) } && CaptionLines().last(2, fits: ten).isEmpty, "captions without spaces: \(caption.last(9, fits: ten))")
+
 print("All checks passed")

@@ -10,7 +10,7 @@ import VantageCore
     private let model = Model(), media = Media(), away = Away(), lockClock = LockClock(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
     private let edge = Edge(), clips = Clips(), switcher = Switcher(), sheet = Sheet(), mixer = Mixer(), health = Health(), awake = Awake(), notices = Notices(), wheel = Wheel(), blocker = Blocker(), appLock = AppLock(), safeQuit = SafeQuit(), tidy = Tidy()
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
-    private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace()
+    private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace(), captions = Captions()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
     private lazy var noticeCenter = Corner(look: { .black }) { [notices, model] corner in AnyView(CenterView(center: corner, notices: notices, model: model)) }
     private lazy var controls = Corner(look: { Prefs.on("clearControls") ? .clear : .fade }) { [weak self] corner in
@@ -111,6 +111,7 @@ import VantageCore
         drowse.say = { [weak self] in self?.notch.say($0, $1, $2) }
         emoji.say = { [weak self] in self?.notch.say($0) }
         clips.say = { [weak self] in self?.notch.say($0) }
+        captions.say = { [weak self] in self?.notch.say($0) }
         blocker.say = { [weak self] in self?.notch.say($0) }
         safeQuit.say = { [weak self] in self?.notch.say($0) }
         wheel.run = { [weak self] in self?.run($0) }
@@ -185,6 +186,7 @@ import VantageCore
                 NSLog("menu bar after moving the first to the end: \(bar.icons.map(\.name)) \(bar.said)")
             }
             case "clean": cleanKeys()
+            case "captions": captions.demo(URL(fileURLWithPath: CommandLine.arguments[at + 2]))
             case "hold": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.keyList.demo() }
             case "pull": for step in 1...40 { DispatchQueue.main.asyncAfter(deadline: .now() + 6 + Double(step) / 20) { self.notch.pull(Double(step) * 3.2) } }; DispatchQueue.main.asyncAfter(deadline: .now() + 11) { self.notch.letGo() }
             case "arrive": DispatchQueue.main.asyncAfter(deadline: .now() + 8.2) { self.walls.forEach { $0.stage.arrive() } }
@@ -218,6 +220,7 @@ import VantageCore
         drowse.wakeAll()
         switcher.giveBack()
         mixer.stop()
+        captions.stop()
         Night.set(0)
         if notch.mic.muted { notch.mic.set(false) }
         AppleDock.restore(forget: false)
@@ -232,6 +235,7 @@ import VantageCore
         let now = Date()
         if Front.look() { apply() }
         if now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2) < 1 { notch.makeRoom() }
+        captions.match() // a full-screen video is what they're for
         if Front.quiet { return notch.tick() } // only the timer you started carries on
         model.readPodium()
         if now.timeIntervalSince(slowRead) > 1800 {
@@ -451,6 +455,7 @@ import VantageCore
         case .wifi: notch.show(.wifi)
         case .phone: notch.show(.phone)
         case .talk: voice.assistant.wake()
+        case .captions: captions.toggle()
         case .lock: showAway()
         case .settings: openSettings()
         case .browse: Files.open()
@@ -537,6 +542,8 @@ import VantageCore
         keys.match(13, "emoji", Prefs.on("emojiKey")) { [weak self] in self?.run(.emoji) }
         keys.match(14, "park", Prefs.on("park") && Prefs.on("parkKey")) { [weak self] in self?.run(.park) }
         keys.match(15, "sticky", Prefs.on("stickies") && Prefs.on("stickyKey")) { [weak self] in self?.run(.sticky) }
+        keys.match(20, "captions", Prefs.on("captionKey")) { [weak self] in self?.run(.captions) }
+        captions.match()
         dimmer.match()
         keyList.match()
         stickies.match()

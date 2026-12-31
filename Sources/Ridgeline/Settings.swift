@@ -38,7 +38,7 @@ enum SettingsPage: String, CaseIterable {
         case .panels: "Controls, clipboard and notifications, each one shortcut away"
         case .power: "What the screen does with the charger, the volume keys and the evening"
         case .windows: "Put windows side by side, with the same shortcuts as Rectangle"
-        case .voice: "Vantage's voice and assistant, without opening Vantage"
+        case .voice: "Vantage's voice and assistant without opening Vantage, and live captions"
         case .notch: "What it holds, what it shows and how it looks"
         case .tools: "Small jobs Ridgeline does for you"
         case .permissions: "What macOS lets Ridgeline do"
@@ -81,7 +81,7 @@ struct FoundSetting: Hashable {
     let page: SettingsPage, name: String, note: String
 
     /// Pieces that sit on a page under a name of their own.
-    private static let parts: [String: SettingsPage] = ["SideFolders": .dock, "SnippetList": .tools, "Leagues": .notch, "LockedApps": .lock, "BarSetups": .bar]
+    private static let parts: [String: SettingsPage] = ["SideFolders": .dock, "SnippetList": .tools, "Leagues": .notch, "LockedApps": .lock, "CaptionsCard": .voice, "BarSetups": .bar]
     private static let pages: [String: SettingsPage] = ["Sky": .sky, "Ridge": .ridge, "Clock": .clock, "Lock": .lock, "Widgets": .widgets, "Focus": .focus, "Dock": .dock, "Bar": .bar, "Notch": .notch, "Voice": .voice,
                                                        "Windows": .windows, "Panels": .panels, "Power": .power, "Tools": .tools, "Permissions": .permissions, "Updates": .updates]
     @MainActor static let all: [FoundSetting] = {
@@ -1020,6 +1020,25 @@ private struct VoicePage: View {
                     if !voice.notebook.isEmpty { Button("Forget Everything") { _ = voice.notebook.forget("everything") } }
                 }
             }
+        }
+        CaptionsCard()
+    }
+}
+
+private struct CaptionsCard: View {
+    @AppStorage("captionTo") private var to = ""
+    @AppStorage("captionPlace") private var place = ""
+    @AppStorage("captionLines") private var lines = 2.0
+    var body: some View {
+        Card(title: "Live captions") {
+            Switch("Live captions with a shortcut", "captionKey", "For any video, class or call. The words are worked out on this Mac and never kept.", keys: "captions")
+            Line(name: "Languages", note: "What's spoken, and what you read. A new language downloads once.") { CaptionLanguages() }
+            if !to.isEmpty { Switch("Show the spoken words too", "captionBoth", "Small, above the translation.") }
+            Choice("Listen to", "captionHears", ["The Mac", "The room"])
+            Amount("Caption size", "captionSize", 16...48)
+            Line(name: "Caption lines") { Stepper("\(Int(lines))", value: $lines, in: 1...5).monospacedDigit() }
+            Choice("Behind the words", "captionBack", ["Soft shade", "Dark", "Nothing"])
+            if !place.isEmpty { Line(name: "Moved from the bottom of the screen") { Button("Put Back") { place = "" } } }
         }
     }
 }
