@@ -7,14 +7,14 @@ struct TourView: View {
     struct Stop { let icon: String, title: String, words: String, keys: String, name: String, act: Act? }
     static var stops: [Stop] { [
         Stop(icon: "mountain.2", title: "The mountain is your day", words: "The climber crosses the ridge from morning to night, with your events along the way and a tent at the end. The sky, snow, wind and stars are the real ones outside. Click the climber to go closer.", keys: "climber", name: "The climber", act: nil),
-        Stop(icon: "rectangle.topthird.inset.filled", title: "The notch holds everything", words: "Click it for music, notes, files and Claude's limits. Drag it down for a timer. Drop files on it to keep them. Every setting is behind its gear.", keys: "notch", name: "The notch", act: .notes),
+        Stop(icon: "rectangle.topthird.inset.filled", title: "The notch holds everything", words: "Click it for music, your day, Podium's to-dos, notes, files and Claude's limits. Drag it down for a timer. Drop files on it to keep them. Every setting is in it too, last in the row.", keys: "notch", name: "The notch", act: .notes),
         Stop(icon: "dock.rectangle", title: "One dock", words: "Rest the pointer on an app to see its windows. Right-click to quit it. Drag icons into the order you like.", keys: "dock", name: "Ridgeline's dock", act: nil),
         Stop(icon: "folder", title: "Your files", words: "Folders open in Ridgeline's own windows. Press Space for a quick look, and Command Z to undo anything.", keys: "ownFiles", name: "Ridgeline's file windows", act: .browse),
         Stop(icon: "rectangle.lefthalf.filled", title: "Windows that stay tidy", words: "Drag one to an edge, or press \(Shortcuts.keys(Snap.leftHalf.rawValue).words). Rest it on the right edge a moment longer and it parks there until you click it.", keys: "park", name: "Park windows at the edge", act: nil),
         Stop(icon: "command", title: "Hold Command", words: "Every shortcut in the app you're using, for as long as you hold it. Hold Control and Option for the tool wheel instead.", keys: "holdKeys", name: "Show shortcuts", act: nil),
         Stop(icon: "magnifyingglass", title: "Search everything", words: "\(Shortcuts.keys("launcher").words) finds apps, files, notes and messages, and does sums.", keys: "searchAll", name: "Search files, notes and messages too", act: nil),
-        Stop(icon: "circle.lefthalf.filled", title: "Dim the rest", words: "Darkens everything behind the window you're in. It's in the notch, next to the gear, and starts off.", keys: "dim", name: "Dim the rest", act: nil),
-        Stop(icon: "ladybug", title: "If something looks wrong", words: "Press the ladybug in the notch. It saves a picture of your screen and what you say went wrong in one file, ready to send. Nothing leaves your Mac by itself.", keys: "", name: "", act: nil),
+        Stop(icon: "circle.lefthalf.filled", title: "Dim the rest", words: "Darkens everything behind the window you're in. It's in the notch's settings, at the bottom right, and starts off.", keys: "dim", name: "Dim the rest", act: nil),
+        Stop(icon: "ladybug", title: "If something looks wrong", words: "Press the ladybug in the notch's settings. It saves a picture of your screen and what you say went wrong in one file, ready to send. Nothing leaves your Mac by itself.", keys: "", name: "", act: nil),
     ] }
     let run: (Act) -> Void, close: () -> Void
     @ObservedObject var place: TourPlace

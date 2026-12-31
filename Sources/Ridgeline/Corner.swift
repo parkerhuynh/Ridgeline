@@ -1,10 +1,12 @@
 import RidgelineCore
 import SwiftUI
 
-/// Everything that came in, growing out of the top right corner when you click the time.
-@MainActor final class NoticeCenter: ObservableObject {
+/// A panel that grows out of the top right corner, for notifications and for controls.
+@MainActor final class Corner: ObservableObject {
+    /// Black covers the bar and shows the time again. The other two start behind the bar, so its icons stay where they are.
+    enum Look { case black, clear, fade }
     @Published fileprivate(set) var isOpen = false
-    fileprivate let notices: Notices, model: Model
+    private let look: () -> Look, content: (Corner) -> AnyView
     private var panel: KeyPanel?, monitor: Any?, leaving: DispatchWorkItem?
     static let width: CGFloat = 464
     static let still = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -15,7 +17,7 @@ import SwiftUI
         override func constrainFrameRect(_ frame: NSRect, to _: NSScreen?) -> NSRect { frame }
     }
 
-    init(notices: Notices, model: Model) { (self.notices, self.model) = (notices, model) }
+    init(look: @escaping () -> Look, content: @escaping (Corner) -> AnyView) { (self.look, self.content) = (look, content) }
 
     func toggle() { isOpen ? close() : open() }
 
@@ -24,18 +26,19 @@ import SwiftUI
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.screens.first else { return }
         leaving?.cancel()
         panel?.orderOut(nil)
-        let tall = min(880, screen.frame.height - 40), next = CenterPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let look = look(), side: CGFloat = look == .fade ? 760 : Self.width + 40
+        let most = min(880, screen.frame.height - 40), tall = look == .fade ? screen.frame.height : most, next = CenterPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         next.isReleasedWhenClosed = false
-        next.level = .popUpMenu // the shape is attached to the corner, over the bar
+        next.level = look == .black ? .popUpMenu : NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue - 1)
         next.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         next.backgroundColor = .clear
         next.isOpaque = false
         next.hasShadow = false
         next.hidesOnDeactivate = false
         next.leave = { [weak self] in self?.close() }
-        next.contentView = ClickThroughHost(rootView: CenterView(center: self, notices: notices, model: model, bar: max(screen.frame.maxY - screen.visibleFrame.maxY, 24), most: tall - 22)
+        next.contentView = ClickThroughHost(rootView: CornerView(corner: self, look: look, content: content(self), bar: max(screen.frame.maxY - screen.visibleFrame.maxY, 24), most: most - 22)
             .font(.system(size: 13)).foregroundStyle(bright).buttonStyle(.plain).environment(\.colorScheme, .dark).tint(warm))
-        next.setFrame(NSRect(x: screen.frame.maxX - Self.width - 40, y: screen.frame.maxY - tall, width: Self.width + 40, height: tall), display: true)
+        next.setFrame(NSRect(x: screen.frame.maxX - side, y: screen.frame.maxY - tall, width: side, height: tall), display: true)
         next.makeKeyAndOrderFront(nil)
         panel = next
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
@@ -47,7 +50,7 @@ import SwiftUI
         isOpen = false
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        let work = DispatchWorkItem { last.orderOut(nil) }
+        let work = DispatchWorkItem { [weak self] in last.orderOut(nil); last.contentView = nil; if self?.panel === last { self?.panel = nil } }
         leaving = work
         DispatchQueue.main.asyncAfter(deadline: .now() + (Self.still() ? 0 : 0.6), execute: work)
     }
@@ -107,55 +110,76 @@ private struct TallKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-private struct CenterView: View {
-    @ObservedObject var center: NoticeCenter
-    @ObservedObject var notices: Notices
-    @ObservedObject var model: Model
-    let bar: CGFloat, most: CGFloat
+private struct CornerView: View {
+    @ObservedObject var corner: Corner
+    let look: Corner.Look, content: AnyView, bar: CGFloat, most: CGFloat
     @State private var wide: CGFloat = 130
     @State private var tall: CGFloat = 0
-    @State private var content: CGFloat = 200
-    @State private var opened: String?
-    @State private var month = false
-    @AppStorage("quietUntil") private var quiet = 0.0
+    @State private var high: CGFloat = 200
 
     var body: some View {
         let shape = CornerShape(wide: wide, tall: tall)
         ZStack(alignment: .topTrailing) {
-            shape.fill(.black).accessibilityHidden(true)
-            ScrollView(showsIndicators: false) {
-                column.background(GeometryReader { Color.clear.preference(key: TallKey.self, value: $0.size.height) })
+            Group {
+                switch look {
+                case .black: shape.fill(.black)
+                case .clear: ZStack { Frost(); LinearGradient(colors: [Color(nsColor: NSColor(hex: "#141e30")).opacity(0.22), Color(nsColor: NSColor(hex: "#0c1422")).opacity(0.34)], startPoint: .top, endPoint: .bottom) }.mask { shape }
+                case .fade:
+                    let dark = Color(nsColor: NSColor(hex: "#04080f"))
+                    LinearGradient(stops: [.init(color: dark.opacity(0), location: 0), .init(color: dark.opacity(0.9), location: 0.34), .init(color: dark.opacity(0.96), location: 1)], startPoint: .leading, endPoint: .trailing)
+                        .opacity(corner.isOpen ? 1 : 0).animation(.easeOut(duration: 0.3), value: corner.isOpen)
+                }
             }
-            .scrollDisabled(content + 58 <= most)
-            .frame(width: 400, height: max(min(content, most - 58), 0))
+            .accessibilityHidden(true)
+            ScrollView(showsIndicators: false) {
+                content.background(GeometryReader { Color.clear.preference(key: TallKey.self, value: $0.size.height) })
+            }
+            .scrollDisabled(high + 58 <= most)
+            .frame(width: 400, height: max(min(high, most - 58), 0))
             .padding(EdgeInsets(top: max(44, bar + 12), leading: 0, bottom: 0, trailing: 32))
             .mask(alignment: .topTrailing) { shape }
-            // The bar's own time is under the shape, so it's drawn again here.
-            Text(Date().formatted(.dateTime.weekday(.abbreviated).day()) + "  " + Date().formatted(date: .omitted, time: .shortened)).fontWeight(.medium).monospacedDigit()
-                .frame(height: bar).padding(.trailing, 18).contentShape(Rectangle()).onTapGesture { center.close() }
-                .opacity(center.isOpen ? 1 : 0).animation(.easeOut(duration: center.isOpen ? 0.2 : 0.1), value: center.isOpen)
+            if look == .black { // the bar's own time is under the shape, so it's drawn again here
+                Text(Date().formatted(.dateTime.weekday(.abbreviated).day()) + "  " + Date().formatted(date: .omitted, time: .shortened)).fontWeight(.medium).monospacedDigit()
+                    .frame(height: bar).padding(.trailing, 18).contentShape(Rectangle()).onTapGesture { corner.close() }
+                    .opacity(corner.isOpen ? 1 : 0).animation(.easeOut(duration: corner.isOpen ? 0.2 : 0.1), value: corner.isOpen)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .onPreferenceChange(TallKey.self) { next in MainActor.assumeIsolated { content = next; if center.isOpen { fit() } } }
-        .onChange(of: center.isOpen) { _, _ in fit() }
-        .accessibilityAction(.escape) { center.close() }
+        .onPreferenceChange(TallKey.self) { next in MainActor.assumeIsolated { high = next; if corner.isOpen { fit() } } }
+        .onChange(of: corner.isOpen) { _, _ in fit() }
+        .accessibilityAction(.escape) { corner.close() }
     }
 
     private func fit() {
-        let open = center.isOpen, to: (CGFloat, CGFloat) = open ? (NoticeCenter.width, min(content + 58, most)) : (130, 0)
-        guard !NoticeCenter.still() else { (wide, tall) = to; return }
+        let open = corner.isOpen, to: (CGFloat, CGFloat) = open ? (Corner.width, min(high + 58, most)) : (130, 0)
+        guard !Corner.still() else { (wide, tall) = to; return }
         withAnimation(.interpolatingSpring(stiffness: open ? 230 : 300, damping: open ? 24 : 34)) { wide = to.0 }
         withAnimation(.interpolatingSpring(stiffness: open ? 170 : 260, damping: open ? 21 : 32)) { tall = to.1 }
     }
 
-    /// Each part drops into place a moment after the one above it.
-    private func drop<V: View>(_ at: Int, _ view: V) -> some View {
-        let open = center.isOpen, still = NoticeCenter.still()
-        return view.opacity(open ? 1 : 0).offset(y: open || still ? 0 : -22)
+}
+
+extension View {
+    /// Each part of a corner panel drops into place a moment after the one above it.
+    @MainActor func drops(_ at: Int, _ open: Bool) -> some View {
+        let still = Corner.still()
+        return opacity(open ? 1 : 0).offset(y: open || still ? 0 : -22)
             .animation(still ? nil : open ? .timingCurve(0.2, 0.9, 0.3, 1, duration: 0.5).delay(0.09 + 0.04 * Double(min(at, 11))) : .easeOut(duration: 0.12), value: open)
     }
+}
 
-    private var column: some View {
+/// Everything that came in, by who it's from.
+struct CenterView: View {
+    @ObservedObject var center: Corner
+    @ObservedObject var notices: Notices
+    @ObservedObject var model: Model
+    @State private var opened: String?
+    @State private var month = false
+    @AppStorage("quietUntil") private var quiet = 0.0
+
+    private func drop<V: View>(_ at: Int, _ view: V) -> some View { view.drops(at, center.isOpen) }
+
+    var body: some View {
         let rows = Sender.all(notices.all), hushed = quiet > Date().timeIntervalSinceReferenceDate
         return VStack(alignment: .leading, spacing: 0) {
             drop(0, HStack(alignment: .lastTextBaseline) {
@@ -210,7 +234,7 @@ private struct CenterView: View {
         .onChange(of: center.isOpen) { _, open in if open { opened = nil; month = false; notices.forget() } }
     }
 }
-private let quietInk = Color(nsColor: NSColor(hex: "#c3ccd8"))
+let quietInk = Color(nsColor: NSColor(hex: "#c3ccd8"))
 
 private struct SenderRow: View {
     let row: Sender, isOpen: Bool, notices: Notices, close: () -> Void, press: () -> Void
