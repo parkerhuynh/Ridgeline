@@ -460,6 +460,7 @@ final class Stage {
         for (sheet, seconds) in [(Pictures.farRain, 2.3), (Pictures.nearRain, 1.7)] {
             let falling = CALayer()
             falling.opacity = Float(min(1, amount * 2))
+            falling.name = "rain"
             falling.position.x = -lean // so the slant never leaves a dry corner
             for n in [0.0, 1] {
                 let layer = CALayer()
@@ -857,7 +858,8 @@ final class Stage {
         }
     }
 
-    private func rest(_ layer: CALayer, _ on: Bool) { layer.sublayers?.forEach { ($0 as? Live)?.resting = on } }
+    /// Drops hanging in the air look broken, so a scene that isn't moving has none.
+    private func rest(_ layer: CALayer, _ on: Bool) { layer.sublayers?.filter { $0.name == "rain" }.forEach { $0.isHidden = on }; layer.sublayers?.forEach { ($0 as? Live)?.resting = on } }
 
     private func freeze(_ layer: CALayer) {
         defer { rest(layer, true) }

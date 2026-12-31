@@ -332,7 +332,7 @@ private struct SkyPage: View {
                     .onAppear { typed = city }.onSubmit { city = typed }
             }
         }
-        Card { Switch("Pause motion on battery", "pauseOnBattery", "The picture stays, but stops moving until you plug in.") }
+        Card { Switch("Pause motion on battery", "pauseOnBattery", "The picture stays, but stops moving until you plug in. Rain and snow keep falling.") }
     }
 }
 

@@ -21,4 +21,7 @@ Everything you picked, each with its own switch in Settings. A short tour shows 
 - The view flies up the mountain when you unlock.
 - Panels form out of mist and drift away.
 
+**Fixed**
+- Rain and snow keep falling when you're on battery. Before, they froze in mid-air.
+
 Ridgeline updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.

@@ -460,7 +460,7 @@ import VantageCore
         let middle = Calendar.current.startOfDay(for: Date())
         Night.match(sunrise: model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), sunset: model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600))
         voice.match(quietly: testing)
-        let desktop = scenery(locked: false), still = isStill, line = ridge
+        let desktop = scenery(locked: false), still = isStill || !(desktop.rain > 0 || desktop.snow > 0) && restsOnBattery, line = ridge // rain and snow keep falling on battery
         let moved = ridgeHeights != desktop.peak.edge
         ridgeHeights = desktop.peak.edge
         for wall in walls {
@@ -561,9 +561,11 @@ import VantageCore
 
     /// Still when the battery matters or the person has asked macOS for less motion.
     private var isStill: Bool {
-        if testing { return false }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled { return true }
-        guard Prefs.on("pauseOnBattery"), let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+        if testing { return CommandLine.arguments.contains("--still") }
+        return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+    private var restsOnBattery: Bool {
+        guard !testing, Prefs.on("pauseOnBattery"), let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() else { return false }
         return source as String == "Battery Power"
     }
