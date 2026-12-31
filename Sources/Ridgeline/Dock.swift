@@ -19,6 +19,7 @@ struct DockItem: Identifiable, Equatable {
     private(set) var lift: CGFloat = 0 // how far the widgets must move up
     fileprivate var iconSize: CGFloat = 36, away = false // away: out of sight until the pointer touches the bottom edge
     private var panel: NSPanel!, row: DockRow!
+    var floor = desktopLevel { didSet { if !raised { panel.level = floor; if panel.isVisible { panel.orderFront(nil) } } } } // where it rests: higher while the widgets are being edited
     fileprivate static let headroom: CGFloat = 60
     private var monitor: Any?, watch: Timer?
     nonisolated static let finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
@@ -146,7 +147,7 @@ struct DockItem: Identifiable, Equatable {
 
     func lower() {
         watch?.invalidate()
-        panel.level = desktopLevel
+        panel.level = floor
         panel.ignoresMouseEvents = away
         raised = false
         row.settle()

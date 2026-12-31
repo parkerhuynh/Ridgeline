@@ -34,6 +34,10 @@ if a[1] == "wallpaper" { // the number of Ridgeline's lowest window, to picture 
     print(mine.min { ($0["kCGWindowLayer"] as! Int) < ($1["kCGWindowLayer"] as! Int) }!["kCGWindowNumber"]!)
     exit(0)
 }
+if a[1] == "bottom" { // how far down the widget at this distance from the left reaches, without the 16 points of room around it
+    let mine = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]).filter { $0["kCGWindowOwnerName"] as? String == "Ridgeline" }.compactMap { CGRect(dictionaryRepresentation: $0["kCGWindowBounds"] as! CFDictionary) }
+    print(mine.first { abs($0.minX + 16 - Double(a[2])!) < 1 }.map { Int($0.maxY - 16) } ?? 0); exit(0)
+}
 if a[1] == "drag" { // from one place to another, measured from the top left, stopping before letting go when told to hold
     let from = CGPoint(x: Double(a[2])!, y: Double(a[3])!), to = CGPoint(x: Double(a[4])!, y: Double(a[5])!)
     func send(_ type: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(30000) }

@@ -27,6 +27,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Apps:** what opens with your Mac, smart sleep for ones you aren't using, and an uninstaller that finds what's left behind.
 - **Files on the tent:** drop files there and they wait, on the tent and in the notch, until you want them.
 - **Podium:** days to your next tournament, debate hours this week and today's tasks. While Podium's timer runs, an aurora hangs over the mountain, the widgets step aside and the ridge fills as you work.
+- **Widgets:** put any of 23 kinds on the desktop: time, weather, checklists, photos, your own words, buttons for apps and folders, messages, a website or one part of it, and more. Drag one to move it. Control-Option-W, or right-click one, to add widgets and change each one's size, colors, font, background and contents.
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump.
 - **Voice:** say "Hey Vantage" or press Control-Option-A. It answers, opens things, controls the Mac and takes notes, and Vantage doesn't have to be open. Teach it your voice in Settings > Voice and it only answers you. Quit Vantage if you use this, or both will answer.
@@ -43,7 +44,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Clear out Downloads:** one file at a time: keep it, put it on the tent, or put it in the Trash. Every step can be undone, and nothing is deleted.
 - **Claude Code in the notch:** Allow or Don't Allow its questions from the notch, and hear when it's done. Turn it on in Settings > Notch.
 - **Report a bug:** the ladybug in the notch saves a picture of your screen, what you say went wrong and what Ridgeline was doing in one file in Downloads.
-- **Panels:** search everything, a clipboard shelf, nine app widgets and Mac health. Notifications and the control panel grow out of the top right corner: click the time for one, the switches icon for the other. The control panel has the song, brightness, volume for each app, switches and batteries, and is see-through or dark. See the shortcuts below.
+- **Panels:** search everything, a clipboard shelf and Mac health. Notifications and the control panel grow out of the top right corner: click the time for one, the switches icon for the other. The control panel has the song, brightness, volume for each app, switches and batteries, and is see-through or dark. See the shortcuts below.
 - **Menu bar:** plain time at the far right that opens your notifications and calendar, all the way into the corner, and a dot that tucks icons away. Drag your icons into any order, or hide any app's, in Settings > Menu Bar.
 - **Focus:** while Podium's timer runs, the sites and apps you choose close as soon as they open. App lock asks for Touch ID or your password before an app shows.
 - **Light and power:** a glow for the charger and a low battery, and a warmer screen after sunset.
@@ -64,7 +65,7 @@ Hold Control and Option, then press:
 | A | Voice |
 | S (hold) | Voice memo, into the notch's notes |
 | V, then 1 to 5 | Clipboard shelf |
-| W | App widgets |
+| W | Edit the widgets on your desktop |
 | P | Control panel |
 | H | Mac health |
 | B | Notifications |
@@ -122,6 +123,7 @@ Closet's files, notes, messages and notifications are only read, stay on this Ma
 - your Mac's location to about a kilometer, or a city's, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
 - the check for new versions, to GitHub
 - a song's name and artist, to [LRCLIB](https://lrclib.net), if lyrics are on
+- the websites you put on your desktop
 - a question for the assistant, to Wikipedia, or to OpenRouter if you add your own key
 - the natural voice and voice matching, downloaded once from GitHub if you turn them on
 
