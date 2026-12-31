@@ -620,7 +620,7 @@ private struct CampCards: View {
     @AppStorage("outfitSeason") private var bySeason = true
     var body: some View {
         Card(title: "Your dog") {
-            Switch("A dog at camp", "dog", "It follows the climber, sleeps by the fire and gets up when someone writes to you. Up close, click it to pet it, or click the snow to throw a stick.")
+            Switch("A dog at camp", "dog", "Click the climber to see it up close. It sleeps by the fire and gets up when someone writes to you. Click it to pet it, or click the snow to throw a stick.")
             if dog {
                 Line(name: "Name") { TextField("Name", text: $name).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 200) }
                 Choice("Breed", "dogBreed", Dog.breeds.map(\.name), menu: true)
