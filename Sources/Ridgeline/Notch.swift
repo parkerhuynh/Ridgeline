@@ -5,12 +5,12 @@ import SwiftUI
 
 /// The black shape around the camera. Closed, it can show a little on each side. Open, it holds the panels you picked.
 @MainActor final class Notch: ObservableObject {
-    enum Panel: String, CaseIterable { case now = "Now", mirror = "Mirror", notes = "Notes", apps = "Apps", files = "Files", timer = "Timer", day = "Day", updates = "Updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi", phone = "Phone", settings = "Settings"
+    enum Panel: String, CaseIterable { case now = "Now", mirror = "Mirror", notes = "Notes", apps = "Apps", files = "Files", timer = "Timer", day = "Day", updates = "Updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi", phone = "Phone", due = "Due", settings = "Settings"
         static let picks = allCases.filter { $0 != .settings } // Settings is always there, behind the gear
         var icon: String {
             switch self {
             case .now: "play.circle"; case .mirror: "person.crop.square"; case .notes: "pencil"; case .apps: "square.grid.2x2"; case .files: "tent"; case .timer: "timer"; case .day: "calendar"
-            case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"; case .settings: "gearshape"
+            case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"; case .due: "checklist"; case .settings: "gearshape"
             }
         }
     }
@@ -97,7 +97,7 @@ import SwiftUI
     var size: CGSize {
         if open == .settings { return CGSize(width: Self.settingsSize.width, height: cutout.height + min(Self.settingsSize.height, (Self.screen?.visibleFrame.height ?? 900) - 40)) }
         if let open {
-            let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230, .updates: 262, .translate: 230, .scores: 250, .wifi: 214, .phone: 230]
+            let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230, .updates: 262, .translate: 230, .scores: 250, .wifi: 214, .phone: 230, .due: 270]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
         if let pull { return CGSize(width: max(cutout.width, 170 + min(CGFloat(pulled(pull)), 20) * 3.3), height: cutout.height + min(max(pull, 0), 300)) }

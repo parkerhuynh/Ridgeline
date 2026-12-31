@@ -70,6 +70,16 @@ enum ScreenActions {
         return value(focused, kAXSelectedTextAttribute) as? String
     }
 
+    /// The character right before the cursor, where the app tells.
+    static func letterBefore() -> Character? {
+        guard let app = frontApp(), let focused = element(value(app, kAXFocusedUIElementAttribute)), let at = value(focused, kAXSelectedTextRangeAttribute), CFGetTypeID(at) == AXValueGetTypeID() else { return nil }
+        var range = CFRange(), found: CFTypeRef?
+        guard AXValueGetValue(at as! AXValue, .cfRange, &range), range.location > 0 else { return nil }
+        range = CFRange(location: range.location - 1, length: 1)
+        guard let ask = AXValueCreate(.cfRange, &range), AXUIElementCopyParameterizedAttributeValue(focused, kAXStringForRangeParameterizedAttribute as CFString, ask, &found) == .success else { return nil }
+        return (found as? String)?.last
+    }
+
     static func place(_ place: Order.Place) -> Bool {
         guard let app = frontApp() else {
             guard let own = NSApp.mainWindow, place == .minimized else { return false }

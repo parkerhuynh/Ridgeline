@@ -159,6 +159,7 @@ struct NotchView: View {
         case .scores: ScoresPanel(scores: notch.scores, tint: tint)
         case .wifi: WifiPanel(doctor: notch.doctor, tint: tint)
         case .phone: PhonePanel(notch: notch, tint: tint)
+        case .due: DuePanel(due: .shared, tint: tint)
         case .settings: notch.settings().id(notch.page)
         }
     }

@@ -81,7 +81,7 @@ struct FoundSetting: Hashable {
     let page: SettingsPage, name: String, note: String
 
     /// Pieces that sit on a page under a name of their own.
-    private static let parts: [String: SettingsPage] = ["SideFolders": .dock, "SnippetList": .tools, "Leagues": .notch, "LockedApps": .lock, "BarSetups": .bar]
+    private static let parts: [String: SettingsPage] = ["SideFolders": .dock, "SnippetList": .tools, "Leagues": .notch, "LockedApps": .lock, "BarSetups": .bar, "TalkCard": .voice, "DueCard": .notch]
     private static let pages: [String: SettingsPage] = ["Sky": .sky, "Ridge": .ridge, "Clock": .clock, "Lock": .lock, "Widgets": .widgets, "Focus": .focus, "Dock": .dock, "Bar": .bar, "Notch": .notch, "Voice": .voice,
                                                        "Windows": .windows, "Panels": .panels, "Power": .power, "Tools": .tools, "Permissions": .permissions, "Updates": .updates]
     @MainActor static let all: [FoundSetting] = {
@@ -164,6 +164,7 @@ struct SettingsView: View {
         .ignoresSafeArea()
         .tint(Color(nsColor: NSColor(hex: "#4c9bff")))
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in changes += 1 }
+        .onAppear { if Due.connecting { Due.connecting = false; found = FoundSetting(page: .notch, name: "Deadlines in my Gmail", note: "") } }
         .onAppear { if let at = CommandLine.arguments.firstIndex(of: "--find"), CommandLine.arguments.count > at + 1 { search = CommandLine.arguments[at + 1]; if let first = FoundSetting.matching(search).first { go(first) } } }
     }
 
@@ -834,6 +835,55 @@ private struct Leagues: View {
     }
 }
 
+private struct TalkCard: View {
+    @AppStorage("talk") private var on = false
+    var body: some View {
+        Card(title: "Voice typing") {
+            Switch("Hold a key and talk to type", "talk", "In any app. Hold the key, talk, let go, and the words land where your cursor is. It all happens on this Mac.")
+            if on {
+                NeedsAccess()
+                Choice("Key to hold", "talkKey", Talk.keys)
+                Switch("Clean up what I say", "talkPolish", "Keeps only the correction when you say “Tuesday, no, Wednesday”. Needs Apple Intelligence. Ums and repeated words go either way.")
+            }
+        }
+    }
+}
+
+private struct DueCard: View {
+    @ObservedObject private var due = Due.shared
+    @AppStorage("due") private var on = false
+    @AppStorage("dueCalendars") private var picked = ""
+    var body: some View {
+        Card(title: "Due dates") {
+            Switch("Keep a list of what's due", "due", "Calendar events that say due, deadline, homework, essay, test and the like.")
+            if on {
+                Switch("Remind me the day before", "dueBefore", "At 5 PM, or when you're next at your Mac.")
+                Switch("Remind me on the day", "dueLast", "An hour before, or at 8 AM when there's no time.")
+                if due.address.isEmpty {
+                    Line(name: "Deadlines in my Gmail", note: due.status ?? "Make an app password on Google's page, which needs 2-Step Verification, and paste it here. School and work accounts usually don't allow them.") {
+                        VStack(alignment: .trailing, spacing: 6) {
+                            TextField("Gmail address", text: $due.typedAddress, prompt: Text("Gmail address")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 210)
+                            SecureField("App password", text: $due.typedPassword, prompt: Text("App password")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 210).onSubmit { Task { await due.signIn() } }
+                            HStack {
+                                Button("Make One…") { NSWorkspace.shared.open(URL(string: "https://myaccount.google.com/apppasswords")!) }
+                                Button("Connect") { Task { await due.signIn() } }.disabled(due.busy)
+                            }
+                        }
+                    }
+                } else {
+                    Line(name: "Deadlines in my Gmail", note: due.status ?? "Reads \(due.address) every 15 minutes and changes nothing. The password is in your keychain.") { Button("Disconnect") { due.signOut() } }
+                }
+                ForEach(Due.calendars, id: \.calendarIdentifier) { one in
+                    let all = picked.split(separator: ",").map(String.init), id = one.calendarIdentifier
+                    Line(name: "Everything in \(one.title)") {
+                        Toggle("Everything in \(one.title)", isOn: Binding { all.contains(id) } set: { on in picked = (on ? all + [id] : all.filter { $0 != id }).joined(separator: ","); due.gather() }).toggleStyle(.switch).labelsHidden()
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Apps picked from the ones on this Mac.
 private struct AppChooser: View {
     let name: String, key: String
@@ -980,6 +1030,7 @@ private struct VoicePage: View {
             }
             Switch("Hold a key to write a note", "voiceMemo", "Control Option S. Hold it, talk, let go. The words land in the notch's notes.")
         }
+        TalkCard()
         if on {
             Card(title: "Its voice") {
                 Line(name: "George", note: natural.problem ?? (natural.installed ? "A natural British voice" : "A natural British voice. Downloads once, 112 MB, then works offline.")) {
@@ -1128,6 +1179,7 @@ private struct NotchPage: View {
                 Amount("Roundness", "notchCorner", 8...40)
             }
             Card(title: "Dragging a file") { Switch("Offer AirDrop too", "dropSend", "Drop on the left half to keep or convert it, or the right half to send it.") }
+            DueCard()
             Leagues()
             Card(title: "Claude Code") {
                 Line(name: "Answer its questions here", note: "Adds a few lines to Claude Code's settings, and takes them out when you turn this off. Nothing is ever allowed without you. If Ridgeline is closed or you don't answer, Claude asks in its own window as usual.") {
@@ -1161,6 +1213,7 @@ private struct NotchPage: View {
         case .scores: "Your teams' games"
         case .wifi: "Finds what's wrong with your connection"
         case .phone: "Sends this page, your clipboard, a note or files to your phone"
+        case .due: "What's due, from your calendar and Gmail"
         case .settings: "" // always there
         }
     }
