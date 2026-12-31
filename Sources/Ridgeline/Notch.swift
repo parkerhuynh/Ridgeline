@@ -5,12 +5,12 @@ import SwiftUI
 
 /// The black shape around the camera. Closed, it can show a little on each side. Open, it holds the panels you picked.
 @MainActor final class Notch: ObservableObject {
-    enum Panel: String, CaseIterable { case now = "Now", day = "Day", todo = "To do", due = "Due", timer = "Timer", notes = "Notes", files = "Files", claude = "Claude", mirror = "Mirror", apps = "Apps", updates = "Updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi", phone = "Phone", settings = "Settings"
-        static let picks = allCases.filter { $0 != .settings } // Settings is always there, behind the gear
+    enum Panel: String, CaseIterable { case now = "Now", day = "Day", todo = "To do", due = "Due", timer = "Timer", notes = "Notes", files = "Files", claude = "Claude", mirror = "Mirror", apps = "Apps", updates = "Updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi", phone = "Phone", settings = "Settings", find = "Find", leave = "Leave"
+        static let picks = allCases.filter { ![.settings, .find, .leave].contains($0) } // Settings is always there, behind the gear. The last two come by themselves
         var icon: String {
             switch self {
             case .now: "music.note"; case .mirror: "person"; case .notes: "pencil"; case .apps: "square.grid.2x2"; case .files: "doc"; case .timer: "timer"; case .day: "calendar"; case .todo: "checkmark.circle"; case .due: "calendar.badge.exclamationmark"; case .claude: "sparkle"
-            case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"; case .settings: "slider.horizontal.3"
+            case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"; case .settings: "slider.horizontal.3"; case .find: "magnifyingglass"; case .leave: "car"
             }
         }
         var name: String { switch self { case .now: "Music"; case .day: "Your day"; default: rawValue } }
@@ -29,7 +29,9 @@ import SwiftUI
 
     struct Level: Equatable { let bright: Bool, part: Double, off: Bool }
 
-    @Published private(set) var open: Panel?
+    @Published private(set) var open: Panel? { didSet { if oldValue == .find, open != .find { launcher?.close() } } }
+    var launcher: Launcher?
+    let trip = Trip()
     @Published private(set) var level: Level? // while you press the volume or brightness keys
     @Published private(set) var notice: Notice?
     @Published private(set) var question: Question? // while you type one line
@@ -57,7 +59,7 @@ import SwiftUI
         if Front.fills { return room = real ? .camera : .none }
         let taken = Front.bar(on: screen), middle = screen.frame.width / 2
         func hits(_ half: CGFloat) -> Bool { taken.contains { $0.upperBound > middle - half + 1 && $0.lowerBound < middle + half - 1 } }
-        room = !real && hits(cutout.width / 2) ? .none : hits(cutout.width / 2 + (load == nil ? wings : 115)) ? .camera : .all
+        room = !real && hits(cutout.width / 2) ? .none : hits(cutout.width / 2 + (load == nil && !trip.isBeside ? wings : 115)) ? .camera : .all
     }
     var opened: () -> Void = {}
     var settings: () -> AnyView = { AnyView(EmptyView()) }
@@ -82,6 +84,7 @@ import SwiftUI
         panel.becomesKeyOnlyIfNeeded = true
         panel.contentView = NotchRoom(ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic, voice: voice, todos: todos).font(.system(size: 13)).foregroundStyle(bright)
             .buttonStyle(.plain).environment(\.colorScheme, .dark)))
+        panel.pressed = { [weak self] event in self?.open == .find && self?.launcher?.handle(key: Int(event.keyCode)) == true }
         // A window to choose files from, or a question, belongs in front of the notch.
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if NSApp.modalWindow != nil { self?.panel.level = .normal } } }
     }
@@ -102,9 +105,9 @@ import SwiftUI
         fit()
     }
 
-    var panels: [Panel] { chosen(Prefs.text("notchPanels")).filter { $0 != .settings } }
+    var panels: [Panel] { chosen(Prefs.text("notchPanels")).filter { Panel.picks.contains($0) } }
     /// How wide the open panel is.
-    var across: CGFloat { open == .settings ? Self.settingsSize.width : 560 }
+    var across: CGFloat { open == .settings ? Self.settingsSize.width : open == .find ? 720 : open == .leave ? 664 : 560 }
     private static let settingsSize = CGSize(width: 880, height: 580)
 
     /// Under a camera 32 points tall.
@@ -112,6 +115,8 @@ import SwiftUI
 
     var size: CGSize {
         if open == .settings { return CGSize(width: Self.settingsSize.width, height: cutout.height + min(Self.settingsSize.height, (Self.screen?.visibleFrame.height ?? 900) - 40)) }
+        if open == .find { return CGSize(width: across, height: cutout.height + 10 + (launcher.map(FindPanel.height) ?? 0)) }
+        if open == .leave { return CGSize(width: across, height: cutout.height + (trip.now?.path.isEmpty == false ? 262 : 118) + (byHand ? 48 : 0)) }
         if let open { return CGSize(width: across, height: cutout.height - 32 + (open == .due ? 172 + 44 * CGFloat(Due.shared.lines) : open == .todo && model.podium != nil ? 216 + 44 * CGFloat(min(todos.items.count, 4)) : open == .mirror && Mirror.allowed ? 420 : Self.heights[open] ?? 290)) }
         if let pull { return CGSize(width: max(cutout.width, 170 + min(CGFloat(pulled(pull)), 20) * 3.3), height: cutout.height + min(max(pull, 0), 300)) }
         if claude.asking != nil { return CGSize(width: max(cutout.width + 300, 500), height: cutout.height + (claude.asking!.ask.about.isEmpty ? 152 : 174)) }
@@ -158,7 +163,7 @@ import SwiftUI
 
     // MARK: Opening
 
-    func toggle() { open == nil ? show(ends != nil && panels.contains(.timer) ? .timer : panels.first ?? .now) : close() }
+    func toggle() { byHand = open == nil; open == nil ? show(trip.isBeside ? .leave : ends != nil && panels.contains(.timer) ? .timer : panels.first ?? .now) : close() }
 
     /// The window takes its new room first and the shape grows inside it a moment later, so nothing is cut off.
     private func grow(_ change: @escaping () -> Void) {
@@ -177,7 +182,7 @@ import SwiftUI
         if question != nil { answered() }
         opened()
         grow { [weak self] in self?.open = next; self?.notice = nil }
-        if next == .notes || next == .translate { panel.makeKey() } // so you can type right away
+        if [.notes, .translate, .find].contains(next) { panel.makeKey() } // so you can type right away
         panel.becomesKeyOnlyIfNeeded = next != .todo // its field doesn't ask for the keyboard by itself
         if next == .now || next == .timer { model.objectWillChange.send() }
         if monitor == nil {
@@ -323,6 +328,7 @@ import SwiftUI
             NSSound(named: "Glass")?.play()
             say("Time")
         }
+        leave()
         guard !Front.quiet else { return }
         todos.changed = { [weak self] in self?.fit() }
         Due.shared.changed = { [weak self] in self?.fit() }
@@ -402,7 +408,12 @@ import SwiftUI
 
     struct Ear: Equatable { let icon: String, words: String, value: String }
     @Published private var flash: Ear? // the charger, for a moment
-    var ear: Ear? { flash ?? (room == .all ? load : nil).map { Ear(icon: "arrow.down", words: $0.name, value: "\(Int($0.part * 100))%") } }
+    var ear: Ear? {
+        if let flash { return flash }
+        guard room == .all else { return nil }
+        if let words = trip.ear { return Ear(icon: "", words: "Leave", value: words) }
+        return load.map { Ear(icon: "arrow.down", words: $0.name, value: "\(Int($0.part * 100))%") }
+    }
     private var plugged: Bool?
     private func watchCharger() {
         guard let now = Battery.now else { return }
@@ -440,6 +451,19 @@ import SwiftUI
         }
     }
 
+    /// Time to go. It opens by itself once you're not in the middle of something, and folds up again if you don't come.
+    private func leave() {
+        if trip.tick() { changes += 1; fit() }
+        if open == .leave, trip.now == nil { close() }
+        guard trip.due, isIdle, Prefs.on("notch") else { return }
+        (trip.due, byHand) = (false, false)
+        show(.leave)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in if self?.open == .leave, self?.entered == false { self?.close() } }
+    }
+    /// The search has more or fewer lines to show.
+    func found() { if open == .find { changes += 1; fit() } }
+    private(set) var byHand = false // you opened it, so the way to the other panels is there too
+
     func hold(_ more: [URL]) {
         for file in more where file.isFileURL && !files.contains(file) { files.append(file) }
         keep()
@@ -473,7 +497,11 @@ class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     /// A menu for a right click, or a click with Control held.
     var rightClicked: () -> NSMenu? = { nil }
+    /// true for a key that isn't for the text you're typing.
+    var pressed: (NSEvent) -> Bool = { _ in false }
     override func sendEvent(_ event: NSEvent) {
+        // While an input method is composing text, Return and the arrows belong to it.
+        if event.type == .keyDown, (firstResponder as? NSTextView)?.hasMarkedText() != true, pressed(event) { return }
         if event.type == .leftMouseDown, !isKeyWindow {
             var hit = contentView?.hitTest(event.locationInWindow)
             while let view = hit, !(view is NSTextField || view is NSTextView) { hit = view.superview }

@@ -8,7 +8,7 @@ enum Act: String, CaseIterable {
          talk = "Talk to Vantage", timer = "Speech timer", mirror = "Mirror", files = "Files in the tent", lock = "Show the lock screen", settings = "Ridgeline settings",
          capture = "Quick capture", emoji = "Emoji and symbols", side = "Folders at the edge", startup = "What opens with my Mac", remover = "Uninstall an app", updates = "App updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi doctor", phone = "Send to my phone", browse = "File windows", shot = "Picture of the screen",
          dim = "Dim the rest", park = "Park this window", sticky = "Note for this app", sweep = "Clear out Downloads", report = "Report a bug", tour = "Short tour", news = "What's new",
-         captions = "Live captions", due = "What's due"
+         captions = "Live captions", due = "What's due", sleep = "Sleep"
 
     var icon: String {
         switch self {
@@ -19,6 +19,7 @@ enum Act: String, CaseIterable {
         case .dim: "circle.lefthalf.filled"; case .park: "rectangle.righthalf.inset.filled.arrow.right"; case .sticky: "note.text"; case .sweep: "arrow.down.circle.dotted"; case .report: "ladybug"; case .tour: "map"; case .news: "sparkles"
         case .captions: "captions.bubble"
         case .due: "checklist"
+        case .sleep: "moon.zzz"
         }
     }
     static let first: [Act] = [.mic, .clips, .left, .words, .podium, .notes, .warmth, .clean]
@@ -140,7 +141,7 @@ private struct WheelView: View {
                 if let link = item.link { say(words, "Join") { NSWorkspace.shared.open(link) } } else { say(words, nil, nil) }
             }
         }
-        let watch = Prefs.on("sayLoads")
+        let say = Prefs.on("sayLoads"), watch = say || Prefs.on("nightCheck")
         if watch, listener == nil {
             // Browsers tell Finder how far a download is, which is how its icon fills up. This listens to the same thing.
             listener = Progress.addSubscriber(forFileURL: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]) { [weak self] progress in
@@ -149,9 +150,12 @@ private struct WheelView: View {
             }
         } else if !watch, let old = listener { Progress.removeSubscriber(old); listener = nil; loads = [] }
         loads.removeAll { $0.isFinished || $0.isCancelled }
-        let next = loads.last.map { Load(name: Self.name($0), part: $0.fractionCompleted) }
+        let next = !say ? nil : loads.last.map { Load(name: Self.name($0), part: $0.fractionCompleted) }
         if next != load { load = next }
     }
+
+    /// The downloads still coming in.
+    var running: [String] { loads.filter { !$0.isFinished && !$0.isCancelled }.map(Self.name) }
 
     private static func name(_ progress: Progress) -> String {
         var url = progress.fileURL
@@ -160,7 +164,7 @@ private struct WheelView: View {
     }
     private func ended(_ progress: Progress) {
         loads.removeAll { $0 === progress }
-        guard progress.fractionCompleted >= 1, !progress.isCancelled else { return }
+        guard Prefs.on("sayLoads"), progress.fractionCompleted >= 1, !progress.isCancelled else { return }
         let name = Self.name(progress)
         if name.hasSuffix(".dmg"), Prefs.on("installImages") { return } // the installer speaks up about that one
         let file = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].appendingPathComponent(name)

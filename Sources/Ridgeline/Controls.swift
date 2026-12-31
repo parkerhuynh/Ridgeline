@@ -61,6 +61,8 @@ struct ControlsView: View {
             HStack(spacing: 0) {
                 foot("gearshape", "Settings") { run(.settings) }
                 Spacer(minLength: 0)
+                foot("moon.zzz", "Sleep") { run(.sleep) }
+                Spacer(minLength: 0)
                 foot("lock", "Lock the screen") { run(.lock) }
                 Spacer(minLength: 0)
                 foot("camera.viewfinder", "Picture of the screen") { run(.shot) }

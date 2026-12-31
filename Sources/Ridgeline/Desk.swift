@@ -146,7 +146,7 @@ struct FrontWindow: Equatable {
         }
     }
 
-    private nonisolated static func menus(_ pid: pid_t) -> [Group] {
+    nonisolated static func menus(_ pid: pid_t) -> [Group] {
         func value(_ element: AXUIElement, _ name: String) -> Any? { var out: CFTypeRef?; return AXUIElementCopyAttributeValue(element, name as CFString, &out) == .success ? out : nil }
         func children(_ element: AXUIElement) -> [AXUIElement] { value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
         let app = AXUIElementCreateApplication(pid)
