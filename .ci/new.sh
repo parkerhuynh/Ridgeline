@@ -9,7 +9,7 @@ start; shot new-closed; stop closed
 # the still picture of each day too, since the windows below cover some of it
 for one in "$out"/Day*.png; do cp "$one" "$out/run-$(basename "$one" | tr -d " ")"; done
 pkill -x TextEdit; pkill -x "System Settings"; pkill -x Calculator; sleep 1; /tmp/click move 0 -600
-for day in "Lunar New Year" "Halloween" "Christmas" "Spring" "Thanksgiving"; do [ "$day" = Spring -o "$day" = Thanksgiving ] && defaults write $id sky Day; start --season "$day"; shot "day-${day%% *}"; stop "$day"; done
+for day in "Lunar New Year" "Halloween" "Christmas" "Valentine's Day" "Spring" "Thanksgiving"; do [ "$day" = Spring ] && defaults write $id sky Day; start --season "$day"; shot "day-${day%% *}"; stop "$day"; done
 defaults write $id sky Night
 # Emoji by keyboard into a real app, then a snippet.
 defaults write $id snippetList -data "$(printf '[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","short":";hi","long":"Hello there"}]' | xxd -p | tr -d '\n')"

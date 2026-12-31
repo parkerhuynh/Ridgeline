@@ -1,7 +1,7 @@
 import AppKit
 import RidgelineCore
 
-/// What the mountain wears on its special days. Core Animation copies one small drawing on the graphics chip for every petal, leaf and light.
+/// What the mountain wears on its special days.
 enum Festive {
     /// In the sky, so the peak stands in front of it.
     static func sky(_ season: Season, _ frame: CGRect) -> CALayer? {
@@ -10,22 +10,7 @@ enum Festive {
         switch season {
         case .lunar:
             // Paper lanterns let go from the valley, the near ones larger and faster.
-            for (rate, size, speed) in [(0.5, 0.2, 13.0), (0.28, 0.36, 19), (0.12, 0.62, 27)] {
-                let cell = CAEmitterCell()
-                cell.contents = lantern
-                cell.birthRate = Float(rate)
-                cell.lifetime = Float(820 / speed)
-                cell.velocity = speed
-                cell.velocityRange = speed * 0.25
-                cell.emissionLongitude = -.pi / 2
-                cell.emissionRange = 0.3
-                cell.xAcceleration = 0.12
-                cell.scale = size
-                cell.scaleRange = size * 0.25
-                cell.scaleSpeed = -size * speed / 2600
-                cell.alphaSpeed = Float(-speed / 1100)
-                whole.addSublayer(cloud([cell], from: CGPoint(x: 720, y: 700), wide: 1300))
-            }
+            return Flurry([lantern], [.init(count: 34, size: 22, speed: 13, alpha: 0.85, drift: 2, sway: 8), .init(count: 13, size: 42, speed: 19, alpha: 1, drift: 3, sway: 12), .init(count: 4, size: 74, speed: 27, alpha: 1, drift: 4, sway: 16)], up: true, top: 700, height: 820)
         case .halloween:
             let moon = CALayer()
             moon.frame = CGRect(x: 760, y: 90, width: 236, height: 236)
@@ -39,32 +24,13 @@ enum Festive {
 
     /// In front of everything.
     static func air(_ season: Season, _ frame: CGRect) -> CALayer? {
-        func fall(_ pictures: [CGImage?], _ rate: Double, _ size: Double, _ speed: Double, drift: Double) -> CALayer {
-            let cells = pictures.flatMap { picture in
-                [(1.0, 1.0), (0.45, 1.7)].map { much, near -> CAEmitterCell in
-                    let cell = CAEmitterCell()
-                    cell.contents = picture
-                    cell.birthRate = Float(rate * much)
-                    cell.lifetime = Float(1300 / (speed * near))
-                    cell.velocity = speed * near
-                    cell.velocityRange = speed * 0.4
-                    cell.emissionLongitude = .pi / 2 - 0.5
-                    cell.emissionRange = 0.5
-                    cell.xAcceleration = drift
-                    cell.spin = 0.7
-                    cell.spinRange = 2.4
-                    cell.scale = size * near
-                    cell.scaleRange = size * 0.5
-                    cell.alphaRange = 0.25
-                    return cell
-                }
-            }
-            return cloud(cells, from: CGPoint(x: 560, y: -40), wide: 1900)
+        func fall(_ pictures: [CGImage?], _ count: Int, _ size: Float, _ speed: Float, drift: Float) -> CALayer? {
+            Flurry(pictures, [.init(count: count, size: size, speed: speed, alpha: 0.95, drift: drift, sway: 16, spin: 0.7, tumble: 1.6), .init(count: count / 4, size: size * 1.8, speed: speed * 1.7, alpha: 1, drift: drift * 1.7, sway: 26, spin: 0.9, tumble: 2)])
         }
         switch season {
-        case .valentine: return fall([petal("#d6374a", "#7c0f22"), petal("#e8707c", "#a02a3d")], 0.8, 0.3, 42, drift: 1.4)
-        case .spring: return fall([petal("#fbe6ec", "#e4a9bb"), petal("#fff6f7", "#f0c9d3")], 1.5, 0.2, 34, drift: 1.6)
-        case .thanksgiving: return fall([leaf("#c8662a", "#7c3212"), leaf("#d89a34", "#8f5716"), leaf("#a83a24", "#5c1a10")], 0.55, 0.36, 48, drift: 2)
+        case .valentine: return fall([petal("#d6374a", "#7c0f22"), petal("#e8707c", "#a02a3d")], 44, 22, 42, drift: 16)
+        case .spring: return fall([petal("#fbe6ec", "#e4a9bb"), petal("#fff6f7", "#f0c9d3")], 110, 15, 34, drift: 16)
+        case .thanksgiving: return fall([leaf("#c8662a", "#7c3212"), leaf("#d89a34", "#8f5716"), leaf("#a83a24", "#5c1a10")], 44, 32, 48, drift: 20)
         case .christmas, .diwali:
             let whole = CALayer()
             whole.frame = frame
@@ -72,17 +38,6 @@ enum Festive {
             return whole
         default: return nil
         }
-    }
-
-    private static func cloud(_ cells: [CAEmitterCell], from: CGPoint, wide: Double) -> CAEmitterLayer {
-        let all = CAEmitterLayer()
-        all.frame = CGRect(origin: .zero, size: Stage.size)
-        all.emitterShape = .line
-        all.emitterPosition = from
-        all.emitterSize = CGSize(width: wide, height: 1)
-        all.emitterCells = cells
-        all.beginTime = CACurrentMediaTime() - 30 // it began a while ago
-        return all
     }
 
     /// Small bulbs on a wire that sags between posts, or clay lamps standing in the snow.

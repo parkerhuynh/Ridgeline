@@ -551,27 +551,10 @@ final class Stage {
     }
 
     private func snow(_ amount: Double) {
-        let clouds = CAEmitterLayer()
-        clouds.frame = world.bounds
-        clouds.emitterShape = .line
-        clouds.emitterPosition = CGPoint(x: 720, y: -20)
-        clouds.emitterSize = CGSize(width: 1700, height: 1)
-        clouds.emitterCells = [(3.0, 0.08, 34.0, 0.5), (1.6, 0.14, 52, 0.7), (0.6, 0.23, 80, 0.85)].map { rate, size, speed, alpha in
-            let cell = CAEmitterCell()
-            cell.contents = Pictures.flake
-            cell.birthRate = Float(rate * amount * 6)
-            cell.lifetime = Float(960 / speed)
-            cell.velocity = speed
-            cell.velocityRange = speed * 0.3
-            cell.emissionLongitude = .pi / 2 // down, since the picture is measured from the top
-            cell.emissionRange = 0.25
-            cell.scale = size
-            cell.scaleRange = size * 0.4
-            cell.color = CGColor(gray: 1, alpha: alpha)
-            return cell
+        let depths = [(500.0, 1.9, 34.0, 0.5), (180, 3.4, 52, 0.7), (44, 5.5, 80, 0.85)].map { many, size, speed, alpha in
+            Flurry.Depth(count: Int(many * amount), size: Float(size * 1.5), speed: Float(speed), alpha: Float(alpha), drift: 5, sway: 14)
         }
-        clouds.beginTime = CACurrentMediaTime() - 25 // it has been snowing for a while already
-        scene.addSublayer(clouds)
+        if let flakes = Flurry([Pictures.flake], depths) { scene.addSublayer(flakes) }
     }
 
     private func animate(_ layer: CALayer, _ key: String, _ from: CGFloat, _ to: CGFloat, _ seconds: Double, reverses: Bool) {
@@ -791,10 +774,14 @@ final class Stage {
             scene.beginTime = 0
             scene.beginTime = scene.convertTime(CACurrentMediaTime(), from: nil) - pausedAt
             camp.still = false
+            rest(scene, false)
         }
     }
 
+    private func rest(_ layer: CALayer, _ on: Bool) { layer.sublayers?.forEach { ($0 as? Flurry)?.resting = on } }
+
     private func freeze(_ layer: CALayer) {
+        defer { rest(layer, true) }
         let time = layer.convertTime(CACurrentMediaTime(), from: nil)
         layer.speed = 0
         layer.timeOffset = time
