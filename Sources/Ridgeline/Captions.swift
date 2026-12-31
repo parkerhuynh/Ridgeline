@@ -248,9 +248,9 @@ import Translation
             NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: made, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.moved() } }
         }
         guard let panel, let screen = (panel.isVisible ? panel.screen : nil) ?? NSScreen.main else { return }
-        let size = CGSize(width: Self.width + 80, height: 58 + Self.size * (1.3 * Prefs.number("captionLines") + (Self.to != nil && Prefs.on("captionBoth") ? 0.9 : 0)) + 28)
+        let size = CGSize(width: Self.width + 124, height: 84 + Self.size * (1.3 * Prefs.number("captionLines") + (Self.to != nil && Prefs.on("captionBoth") ? 0.9 : 0)) + 28)
         let place = Prefs.text("captionPlace").split(separator: ",").compactMap { Double($0) }, room = screen.visibleFrame
-        let middle = place.count == 2 ? screen.frame.minX + screen.frame.width * place[0] : room.midX, foot = place.count == 2 ? screen.frame.minY + screen.frame.height * place[1] : max(room.minY, screen.frame.minY + 90) + 12 // clear of the dock
+        let middle = place.count == 2 ? screen.frame.minX + screen.frame.width * place[0] : room.midX, foot = place.count == 2 ? screen.frame.minY + screen.frame.height * place[1] : max(room.minY, screen.frame.minY + 90) - 10 // clear of the dock, under the shade's soft edge
         panel.setFrame(NSRect(x: min(max(middle - size.width / 2, room.minX), max(room.minX, room.maxX - size.width)), y: min(max(foot, screen.frame.minY), room.maxY - size.height), width: size.width, height: size.height), display: true)
         panel.orderFrontRegardless()
     }
@@ -336,7 +336,7 @@ private struct CaptionsView: View {
             .overlay { Grip() }
             .accessibilityElement(children: .combine)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 34).padding(.bottom, 26) // room for the shade's soft edge
         .whileHovered { over = $0; captions.over = $0 }
         .opacity(empty && !over ? 0 : 1)
         .animation(still ? nil : .easeOut(duration: 0.3), value: empty)
