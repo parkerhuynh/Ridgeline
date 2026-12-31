@@ -49,6 +49,8 @@ final class Camp {
         layer.isHidden = true
     }
 
+    func feed(flare: Bool) { fire.feed(flare: flare) }
+
     /// Puts the tent on the mountain's edge. The climber finds the new spot the next time they're shown.
     func settle() {
         tent.frame = Self.tentFrame
@@ -193,6 +195,7 @@ final class Camp {
 final class Campfire {
     /// Its position is where the coals lie.
     let layer = CALayer(), pit = CALayer()
+    private let burning = CALayer()
     private let picture = CALayer(), warmth = CAGradientLayer(), back = CALayer(), front = CALayer(), wide: Double, small: Bool
 
     /// `between` goes inside the flames: the logs and stones nearest to you.
@@ -209,11 +212,33 @@ final class Campfire {
         picture.contents = Pictures.cloud("flame")
         picture.frame = CGRect(x: -wide / 2, y: -tall, width: wide, height: tall)
         back.addSublayer(picture)
-        ([warmth] + (small ? [pit] : []) + [back] + [between].compactMap { $0 } + [front]).forEach(layer.addSublayer)
+        ([warmth] + (small ? [pit] : []) + [burning, back] + [between].compactMap { $0 } + [front]).forEach(layer.addSublayer)
+        feed()
+    }
+
+    /// The fire is as high as the battery is full. Plugging in the charger throws a log on.
+    func feed(flare: Bool = false) {
+        let size = 0.42 + 0.58 * Outside.fuel, tall = CATransform3DMakeScale(0.5 + 0.5 * size, size, 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for part in [back, front] { part.transform = tall }
+        burning.opacity = Float(size)
+        warmth.transform = CATransform3DMakeScale(0.6 + 0.4 * size, 0.6 + 0.4 * size, 1)
+        CATransaction.commit()
+        guard flare else { return }
+        for part in [back, front, warmth] {
+            let leap = CAKeyframeAnimation(keyPath: "transform.scale")
+            leap.values = [1, 1.75, 1.45, 1.6, 1.2, 1].map { $0 * (part === warmth ? 1 : size) }
+            leap.keyTimes = [0, 0.12, 0.3, 0.45, 0.75, 1]
+            leap.duration = 3.4
+            leap.calculationMode = .cubic
+            part.add(leap, forKey: "flare")
+        }
     }
 
     func burn(_ on: Bool) {
         warmth.removeAllAnimations()
+        burning.sublayers?.forEach { $0.removeFromSuperlayer() }
         for part in [back, front] { part.sublayers?.filter { $0 is Flame }.forEach { $0.removeFromSuperlayer() } }
         picture.isHidden = false
         guard on else { return }
@@ -221,6 +246,7 @@ final class Campfire {
         guard let flame = Flame(wide: wide, sharp: small ? 3 : 2, sparks: small ? 6 : 34) else { return }
         picture.isHidden = true
         back.addSublayer(flame)
+        if Prefs.on("wind"), let smoke = Smoke(wide: wide * (small ? 0.62 : 0.4)) { burning.addSublayer(smoke) }
         // Some of the flames come out on your side of the logs.
         if !small, let near = Flame(wide: wide * 0.64, sharp: 2, strength: 0.8, mirrored: true) { near.position.y -= 4; front.addSublayer(near) }
     }
@@ -280,6 +306,7 @@ final class CloseUp {
             near.addSublayer(part)
         }
         let fire = Campfire(wide: 150, between: near)
+        self.fire = fire
         fire.layer.position = at
         fire.burn(!still)
         layer.addSublayer(fire.layer)
@@ -321,6 +348,8 @@ final class CloseUp {
     /// Where the climber stands, for clicking.
     static let climber = CGRect(x: stop.x - 130, y: stop.y - 330, width: 260, height: 350)
     private let sky: Sky, turns: [Camp.Clip]
+    private var fire: Campfire?
+    func feed(flare: Bool) { fire?.feed(flare: flare) }
     private var turn = 0
     private var body: CALayer?, now: Camp.Clip?, move = 0
 

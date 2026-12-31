@@ -223,7 +223,7 @@ private final class Gas {
 
 /// One view of the burning gas, with sparks that rise off it.
 final class Flame: Live {
-    private struct Shape { var size: SIMD2<Float>, wide: Float, time: Float, strength: Float, flip: Float }
+    private struct Shape { var size: SIMD2<Float>, wide: Float, time: Float, strength: Float, flip: Float, lean: Float = 0 }
     private static let gasLook = style(source, "whole", "glow"), sparkLook = style(source, "spark", "ember")
     private var shape = Shape(size: .zero, wide: 0, time: 0, strength: 1, flip: 0), sparks = 0
 
@@ -242,6 +242,7 @@ final class Flame: Live {
     override func paint(_ brush: MTLRenderCommandEncoder, _ time: Float) {
         guard let gas = Self.gasLook, let spark = Self.sparkLook, let heat = Gas.shared?.picture else { return }
         shape.time = time
+        shape.lean = Float(Outside.wind)
         brush.setVertexBytes(&shape, length: MemoryLayout<Shape>.stride, index: 0)
         brush.setFragmentBytes(&shape, length: MemoryLayout<Shape>.stride, index: 0)
         brush.setFragmentTexture(heat, index: 0)
@@ -255,7 +256,7 @@ final class Flame: Live {
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Shape { float2 size; float wide, time, strength, flip; };
+    struct Shape { float2 size; float wide, time, strength, flip, lean; };
     struct One { float4 at [[position]]; float2 uv; float light; };
     static float luck(uint i, uint k) {
         uint h = i * 374761393u + k * 668265263u;
@@ -268,7 +269,8 @@ final class Flame: Live {
     vertex One whole(uint corner [[vertex_id]], constant Shape &s [[buffer(0)]]) {
         One o;
         o.uv = float2(corner & 1, corner >> 1);
-        o.at = place((o.uv - float2(0.5, 0)) * s.wide * float2(1, 1.75), s);
+        float gusts = s.lean * (0.75 + 0.25 * sin(s.time * 2.3) * sin(s.time * 0.9));
+        o.at = place((o.uv - float2(0.5 - gusts * 0.42 * o.uv.y, 0)) * s.wide * float2(1, 1.75 - 0.35 * gusts), s);
         if (s.flip > 0) o.uv.x = 1 - o.uv.x;
         o.light = 1;
         return o;
@@ -284,7 +286,7 @@ final class Flame: Live {
     vertex One spark(uint corner [[vertex_id]], uint i [[instance_id]], constant Shape &s [[buffer(0)]]) {
         float life = 1.1 + 1.6 * luck(i, 1), way = s.time / (life + 1.5 * luck(i, 2)) + luck(i, 3), along = fract(way) * (life + 1.5 * luck(i, 2)) / life;
         uint lap = i + uint(way) * 7919u;
-        float up = along * (0.75 + 0.5 * luck(lap, 4)) * s.size.y, sway = sin(along * 7 + 6.28 * luck(lap, 6)) * 0.05 + (luck(lap, 7) - 0.5) * 0.45 * along;
+        float up = along * (0.75 + 0.5 * luck(lap, 4)) * s.size.y, sway = sin(along * 7 + 6.28 * luck(lap, 6)) * 0.05 + (luck(lap, 7) - 0.5) * 0.45 * along + s.lean * 1.1 * along;
         float2 c = float2((luck(lap, 5) - 0.5) * 0.32 * s.wide + sway * s.wide, 0.12 * s.wide + up);
         One o;
         o.uv = float2(corner & 1, corner >> 1) * 2 - 1;

@@ -4,7 +4,7 @@ import JavaScriptCore
 import RidgelineCore
 
 struct Weather: Equatable {
-    var code = 0, sunrise = Date(), sunset = Date()
+    var code = 0, sunrise = Date(), sunset = Date(), wind = 0.0, cloud = 0.0 // meters a second, and 0 to 1
     var lows: [Double] = [], highs: [Double] = [] // feels like, today and tomorrow, in Fahrenheit
 }
 
@@ -86,7 +86,8 @@ struct Outfit: Equatable {
         func news() -> (words: String, starts: Bool, minutes: Int)? { rainNews(amounts, from: from, now: Date(), snow: isSnow(code) || now < 33) }
     }
     @Published private(set) var peek: Peek?
-    private var here: City?, peeked = Date.distantPast
+    private(set) var here: City?
+    private var peeked = Date.distantPast
     func degrees(_ fahrenheit: Double) -> String { "\(Int((celsius ? (fahrenheit - 32) / 1.8 : fahrenheit).rounded()))°" }
 
     func readPeek() async {
@@ -107,15 +108,15 @@ struct Outfit: Equatable {
         guard let city = await place() else { (here, peek) = (nil, nil); return weather = nil }
         if city.lat != here?.lat || city.lon != here?.lon { here = city; peeked = .distantPast }
         struct Answer: Decodable {
-            struct Current: Decodable { let weather_code: Int }
+            struct Current: Decodable { let weather_code: Int, wind_speed_10m: Double?, cloud_cover: Double? }
             struct Daily: Decodable { let sunrise: [Double], sunset: [Double], apparent_temperature_min: [Double?], apparent_temperature_max: [Double?] }
             let current: Current, daily: Daily
         }
-        let query = "latitude=\(city.lat)&longitude=\(city.lon)&current=weather_code&daily=sunrise,sunset,apparent_temperature_min,apparent_temperature_max"
+        let query = "latitude=\(city.lat)&longitude=\(city.lon)&current=weather_code,wind_speed_10m,cloud_cover&wind_speed_unit=ms&daily=sunrise,sunset,apparent_temperature_min,apparent_temperature_max"
             + "&temperature_unit=fahrenheit&timeformat=unixtime&timezone=auto&forecast_days=2"
         guard let answer: Answer = await get("https://api.open-meteo.com/v1/forecast?\(query)"),
               let rise = answer.daily.sunrise.first, let set = answer.daily.sunset.first else { return }
-        weather = Weather(code: answer.current.weather_code, sunrise: Date(timeIntervalSince1970: rise), sunset: Date(timeIntervalSince1970: set),
+        weather = Weather(code: answer.current.weather_code, sunrise: Date(timeIntervalSince1970: rise), sunset: Date(timeIntervalSince1970: set), wind: answer.current.wind_speed_10m ?? 0, cloud: (answer.current.cloud_cover ?? 0) / 100,
                           lows: answer.daily.apparent_temperature_min.compactMap { $0 }, highs: answer.daily.apparent_temperature_max.compactMap { $0 })
     }
 

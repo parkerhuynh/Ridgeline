@@ -12,6 +12,8 @@ struct Scenery: Equatable {
     var phase = 0.5 // of the moon, see moonPhase
     var clock: ClockFace?
     var photoVersion = 0
+    var heaven: NightSky.Spot?, clear = 1.0 // the real stars from there, and how much of them the clouds leave
+    var lastLight = false, wind = 0.0
 }
 
 struct ClockFace: Equatable {
@@ -42,6 +44,7 @@ struct RidgeLine: Equatable {
     var climber = false, lamp = false // a person in place of the dot, with a headlamp when it's dark
     var trail = true // the line along the edge and the footprints
     var solid = false // a full line in place of footprints
+    var wind = 0.0
     var flag: String? // what the flag on the summit says, once there is one
 }
 
@@ -69,6 +72,35 @@ final class Stage {
         fog.frame = world.bounds
         fog.opacity = 0
         world.addSublayer(fog)
+    }
+
+    // MARK: The real sky
+
+    private var night: NightSky?, sunlit: LastLight?
+    /// Moves the stars and the last light along. Safe to call every second.
+    func turn(_ now: Date, light: Double?) {
+        night?.turnTo(now)
+        sunlit?.climb(light)
+    }
+    /// A place in the window, or nil once the pointer is somewhere else.
+    func look(_ point: CGPoint?) {
+        guard let night else { return }
+        let at = point.map { root.convert($0, to: world) }
+        night.look(at.flatMap { $0.y < ridgeY($0.x) - 14 ? $0 : nil }) // not through the mountain
+    }
+
+    /// From the valley up to where you always see it from, when you unlock the Mac.
+    func arrive() {
+        guard !paused, near == nil else { return }
+        let fly = CABasicAnimation(keyPath: "sublayerTransform"), fade = CABasicAnimation(keyPath: "opacity")
+        fly.fromValue = CATransform3DTranslate(CATransform3DMakeScale(1.9, 1.9, 1), 90, 205, 0)
+        fly.toValue = CATransform3DIdentity
+        fly.duration = 2.6
+        fly.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 0.8, 0.24, 1)
+        fade.fromValue = 0.2
+        fade.duration = 0.7
+        world.add(fly, forKey: "fly")
+        world.add(fade, forKey: "arrive")
     }
 
     // MARK: Fog and stars
@@ -187,6 +219,7 @@ final class Stage {
         CATransaction.commit()
     }
 
+    func feed(flare: Bool) { camp.feed(flare: flare); near?.feed(flare: flare) }
     /// A place on the 1440 by 900 picture, in the window's own points.
     func place(_ frame: CGRect) -> CGRect { world.convert(frame, to: root) }
     var climber: CGRect? { camp.climber }
@@ -217,6 +250,7 @@ final class Stage {
         date = nil
         scene = CALayer()
         scene.frame = world.bounds
+        (night, sunlit) = (nil, nil)
         build(next)
         world.insertSublayer(scene, below: ridge)
         ridge.isHidden = next.wall != .mountain
@@ -284,7 +318,11 @@ final class Stage {
                                            : [(0, cgColor("#03060d")), (0.45, cgColor("#0b1528")), (0.7, cgColor("#1d2c48"))])
             }
             if s.sky == .night {
-                if s.stars { _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
+                if s.stars, let spot = s.heaven {
+                    let real = NightSky(spot, clear: s.clear, sharp: sharpness)
+                    scene.addSublayer(real.layer)
+                    night = real
+                } else if s.stars { _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
                 if s.aurora || s.season == .patrick { aurora() } else if s.moon, s.season != .halloween { moon(s.phase) }
             }
         }
@@ -295,6 +333,11 @@ final class Stage {
         }
         if s.clock?.behind == true { addClock(s.clock) }
         picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, rain: s.rain > 0))
+        if s.lastLight, s.sky == .dusk, !s.focus, s.rain == 0, s.snow == 0 {
+            let light = LastLight(s.peak, world.bounds)
+            scene.addSublayer(light.layer)
+            sunlit = light
+        }
         if s.rain > 0, !s.focus { clouds([(CGRect(x: 150, y: 130, width: 760, height: 190), 0.6), (CGRect(x: 560, y: 170, width: 820, height: 170), 0.48)], dark: s.sky == .night) }
         if s.clock?.behind == false { addClock(s.clock) }
         if let day = s.season, !s.focus {
@@ -417,6 +460,7 @@ final class Stage {
         for (sheet, seconds) in [(Pictures.farRain, 2.3), (Pictures.nearRain, 1.7)] {
             let falling = CALayer()
             falling.opacity = Float(min(1, amount * 2))
+            falling.name = "rain"
             falling.position.x = -lean // so the slant never leaves a dry corner
             for n in [0.0, 1] {
                 let layer = CALayer()
@@ -555,8 +599,10 @@ final class Stage {
     }
 
     private func snow(_ amount: Double) {
-        let depths = [(500.0, 1.9, 34.0, 0.5), (180, 3.4, 52, 0.7), (44, 5.5, 80, 0.85)].map { many, size, speed, alpha in
-            Flurry.Depth(count: Int(many * amount), size: Float(size * 1.5), speed: Float(speed), alpha: Float(alpha), drift: 5, sway: 14)
+        let wind = shown?.wind ?? 0
+        let depths = [(500.0, 1.9, 34.0, 0.5), (180, 3.4, 52, 0.7), (44, 5.5, 80, 0.85)].map { (many: Double, size: Double, speed: Double, alpha: Double) -> Flurry.Depth in
+            let drift = 5 + wind * (90 + speed * 2) // the wind takes it sideways
+            return Flurry.Depth(count: Int(many * amount), size: Float(size * 1.5), speed: Float(speed), alpha: Float(alpha), drift: Float(drift), sway: 14)
         }
         if let flakes = Flurry([Pictures.flake], depths) { scene.addSublayer(flakes) }
     }
@@ -676,7 +722,7 @@ final class Stage {
         if let flag = next.flag {
             let top = ridgeY(summit) - 34
             draw([(0, 34), (0, 0)], at: CGPoint(x: summit, y: top), stroke: .white, width: 1.6)
-            draw([(1, 0), (21, 6), (1, 13)], at: CGPoint(x: summit, y: top), fill: cgColor("#ff6e5c"))
+            fly(at: CGPoint(x: summit + 1, y: top), next.wind)
             if !next.marks.contains(where: { abs($0.at * reach - summit) < 150 }) { label(flag, "Goal reached", x: summit, above: top - 4) }
         }
         guard next.climber else {
@@ -684,6 +730,36 @@ final class Stage {
             dot(here, 6, .white)
             return
         }
+    }
+
+    /// The flag hangs in still air, and stands out straight and beats faster the harder it blows.
+    private func fly(at: CGPoint, _ wind: Double) {
+        let cloth = CAShapeLayer(), droop = 1.15 * (1 - min(wind * 2.6, 1)), steps = 24
+        func shape(_ time: Double) -> CGPath {
+            var top = [CGPoint](), low = [CGPoint](), x = at.x, y = at.y
+            for i in 0...10 {
+                let s = Double(i) / 10
+                top.append(CGPoint(x: x, y: y))
+                low.append(CGPoint(x: x + sin(droop) * -3 * (1 - s), y: y + 13 * (1 - s * 0.55)))
+                let turn = droop + (0.12 + 0.5 * min(wind * 1.6, 1)) * s * sin(2 * .pi * (time - s * 0.9))
+                x += cos(turn) * 2.3
+                y += sin(turn) * 2.3
+            }
+            let path = CGMutablePath()
+            path.addLines(between: top + low.reversed())
+            path.closeSubpath()
+            return path
+        }
+        cloth.path = shape(0)
+        cloth.fillColor = cgColor("#ff6e5c")
+        cloth.contentsScale = sharpness
+        ridge.addSublayer(cloth)
+        guard !paused else { return }
+        let beat = CAKeyframeAnimation(keyPath: "path")
+        beat.values = (0...steps).map { shape(Double($0) / Double(steps)) }
+        beat.duration = 3.2 - 2.5 * min(wind * 1.4, 1)
+        beat.repeatCount = .infinity
+        cloth.add(beat, forKey: "beat")
     }
 
     /// Where the tent is: near the right edge, or higher up on a peak that falls away behind the widgets.
@@ -782,7 +858,8 @@ final class Stage {
         }
     }
 
-    private func rest(_ layer: CALayer, _ on: Bool) { layer.sublayers?.forEach { ($0 as? Live)?.resting = on } }
+    /// Drops hanging in the air look broken, so a scene that isn't moving has none.
+    private func rest(_ layer: CALayer, _ on: Bool) { layer.sublayers?.filter { $0.name == "rain" }.forEach { $0.isHidden = on }; layer.sublayers?.forEach { ($0 as? Live)?.resting = on } }
 
     private func freeze(_ layer: CALayer) {
         defer { rest(layer, true) }

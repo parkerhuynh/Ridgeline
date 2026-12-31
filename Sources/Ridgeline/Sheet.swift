@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor final class Sheet {
     enum Shade { case whole, corner, foot, tall }
     private(set) var showing = ""
-    private var panel: SheetPanel?
+    private var panel: SheetPanel?, mist = Mist()
 
     private final class SheetPanel: KeyPanel {
         var leave: () -> Void = {}, pressed: (NSEvent) -> Bool = { _ in false }
@@ -31,12 +31,15 @@ import SwiftUI
         next.hidesOnDeactivate = false
         next.leave = { [weak self] in self?.close() }
         next.pressed = keys
-        next.contentView = ClickThroughHost(rootView: Backdrop(shade: shade, top: screen.frame.maxY - screen.visibleFrame.maxY, leave: { [weak self] in self?.close() }, content: view())
+        let fresh = Mist()
+        mist = fresh
+        next.contentView = ClickThroughHost(rootView: Backdrop(shade: shade, top: screen.frame.maxY - screen.visibleFrame.maxY, leave: { [weak self] in self?.close() }, mist: fresh, content: view())
             .font(.system(size: 13)).foregroundStyle(bright).buttonStyle(.plain).environment(\.colorScheme, .dark).tint(warm))
         next.setFrame(screen.frame, display: true)
         next.alphaValue = 0
         next.makeKeyAndOrderFront(nil)
         next.animator().alphaValue = 1
+        if Mist.on { DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.55)) { fresh.part = 1 } } } else { fresh.part = 1 }
         panel = next
         showing = name
     }
@@ -46,12 +49,15 @@ import SwiftUI
         panel = nil
         showing = ""
         last.ignoresMouseEvents = true
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.16; last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
+        if Mist.on { mist.leaving = true; withAnimation(.easeIn(duration: 0.4)) { mist.part = 0 } }
+        NSAnimationContext.runAnimationGroup({ $0.duration = Mist.on ? 0.42 : 0.16; last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
     }
 }
 
 private struct Backdrop<V: View>: View {
-    let shade: Sheet.Shade, top: CGFloat, leave: () -> Void, content: V
+    let shade: Sheet.Shade, top: CGFloat, leave: () -> Void
+    @ObservedObject var mist: Mist
+    let content: V
     var body: some View {
         ZStack(alignment: shade == .corner ? .topTrailing : shade == .foot || shade == .tall ? .bottom : .center) {
             Group {
@@ -62,12 +68,33 @@ private struct Backdrop<V: View>: View {
                 }
             }
             .contentShape(Rectangle()).onTapGesture(perform: leave).accessibilityLabel("Close").accessibilityAddTraits(.isButton)
-            content.padding(.top, shade == .foot || shade == .tall ? 0 : top)
+            content.modifier(OutOfMist(part: mist.part, leaving: mist.leaving)).padding(.top, shade == .foot || shade == .tall ? 0 : top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityAction(.escape, leave)
     }
     private func dark(_ part: Double) -> Color { Color(nsColor: NSColor(hex: "#04080f")).opacity(part) }
+}
+
+/// How far a panel has come out of the mist. It leaves by drifting off with it.
+@MainActor private final class Mist: ObservableObject {
+    @Published var part = 0.0
+    @Published var leaving = false
+    static var on: Bool { Prefs.on("mistMenus") && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+}
+private struct OutOfMist: ViewModifier, Animatable {
+    var part: Double
+    let leaving: Bool
+    var animatableData: Double { get { part } set { part = newValue } }
+    func body(content: Content) -> some View {
+        let thick = part * (1 - part) * 4, far = 1 - part
+        content.opacity(part * part).blur(radius: far * 22).offset(x: leaving ? far * 70 : 0, y: leaving ? -far * 26 : far * 18)
+            .background { bank("cloud1", 0.55 * thick, far * (leaving ? 190 : -120), 1.5 + far * 0.4) }
+            .overlay { bank("cloud2", 0.4 * thick, far * (leaving ? 260 : 150), 1.3 + far * 0.5) }
+    }
+    @ViewBuilder private func bank(_ name: String, _ opacity: Double, _ x: Double, _ size: Double) -> some View {
+        if opacity > 0.004, let cloud = Pictures.cloud(name) { Image(decorative: cloud, scale: 1).resizable().scaleEffect(size).offset(x: x).opacity(opacity).allowsHitTesting(false) }
+    }
 }
 
 /// Everything behind, out of focus.

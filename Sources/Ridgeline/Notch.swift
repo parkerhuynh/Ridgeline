@@ -34,6 +34,8 @@ import SwiftUI
     @Published private(set) var notice: Notice?
     @Published private(set) var question: Question? // while you type one line
     @Published private(set) var dragging: Half?     // while a file is held over it
+    @Published private(set) var pull: CGFloat?      // how far down it's being pulled, for a timer
+    let claude = ClaudeHooks()
     @Published private(set) var toTranslate = ""
     @Published private(set) var limits: ClaudeLimits?
     @Published private(set) var ends: Date?     // the countdown while it runs
@@ -83,7 +85,7 @@ import SwiftUI
         fit()
     }
 
-    var width: CGFloat { max(Prefs.number("notchWidth"), 520) }
+    var width: CGFloat { max(Prefs.number("notchWidth"), 520, panels.count > 5 ? cutout.width + 2 * (CGFloat((panels.count + 4) / 2) * 25 + 84) : 0) } // room for every symbol beside the camera
     var panels: [Panel] { chosen(Prefs.text("notchPanels")).filter { $0 != .settings } }
     /// How wide the open panel is.
     var across: CGFloat { open == .settings ? Self.settingsSize.width : width }
@@ -95,6 +97,8 @@ import SwiftUI
             let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230, .updates: 262, .translate: 230, .scores: 250, .wifi: 214, .phone: 230]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
         }
+        if let pull { return CGSize(width: max(cutout.width, 170 + min(CGFloat(pulled(pull)), 20) * 3.3), height: cutout.height + min(max(pull, 0), 300)) }
+        if claude.asking != nil { return CGSize(width: max(cutout.width + 300, 500), height: cutout.height + (claude.asking!.ask.about.isEmpty ? 152 : 174)) }
         if dragging != nil { return CGSize(width: max(cutout.width + 260, 460), height: cutout.height + 134) }
         if question != nil { return CGSize(width: max(cutout.width + 330, 520), height: cutout.height + 60) }
         if level != nil { return CGSize(width: max(cutout.width + 90, 290), height: cutout.height + 40) }
@@ -107,6 +111,7 @@ import SwiftUI
     /// The window is only ever as big as what it shows, so it never covers anything else. It grows before the shape does and shrinks after.
     private func fit() {
         guard Prefs.on("notch"), let screen = NSScreen.screens.first else { return panel.orderOut(nil) }
+        guard pull == nil else { return } // it has all the room it needs until you let go
         closing?.cancel()
         func frame(_ size: CGSize) -> NSRect {
             let size = CGSize(width: size.width + 40, height: size.height + (open == nil ? 0 : 20)) // room for the curves at the top, and a little bounce
@@ -233,6 +238,7 @@ import SwiftUI
     }
     func capture() { ask("Essay outline Friday 4pm", "Keep") { [weak self] line in let said = await Capture.keep(line); self?.answered(); self?.say(said) } }
 
+    var report: () -> Void = {}
     func translate(_ words: String) { toTranslate = words; show(.translate) }
 
     /// The shape changes as you cross it, so a moment passes before it closes again.
@@ -256,6 +262,15 @@ import SwiftUI
     func hush() {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { notice = nil }
         fit()
+    }
+
+    /// Claude Code has a question, or it's been answered.
+    func claudeAsks() {
+        if claude.asking != nil {
+            close()
+            NSSound(named: "Tink")?.play()
+            grow { [weak self] in self?.notice = nil; self?.changes += 1 }
+        } else { withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) { changes += 1 }; fit() }
     }
 
     /// The assistant began, said more or finished.
@@ -296,7 +311,13 @@ import SwiftUI
     }
 
     /// What each side of the closed notch says. Empty when there's nothing to say, so the notch stays small.
-    var sides: [String] { load.map { ["↓", "\(Int($0.part * 100))%"] } ?? ["notchLeft", "notchRight"].map { words(Side(rawValue: Prefs.text($0)) ?? .nothing) } }
+    var sides: [String] { load.map { ["↓", "\(Int($0.part * 100))%"] } ?? ["notchLeft", "notchRight"].map { words(kind($0)) } }
+
+    /// What a side holds. A running timer takes the right one when it has no place of its own.
+    func kind(_ key: String) -> Side {
+        if key == "notchRight", ends != nil, Prefs.text("notchLeft") != Side.timer.rawValue { return .timer }
+        return Side(rawValue: Prefs.text(key)) ?? .nothing
+    }
 
     private func words(_ side: Side) -> String {
         switch side {
@@ -318,11 +339,24 @@ import SwiftUI
 
     // MARK: Timer
 
+    /// Pulls the notch down for minutes. Letting go starts them.
+    func pull(_ by: CGFloat) {
+        guard open == nil, question == nil, claude.asking == nil, Prefs.on("pullTimer") else { return }
+        if pull == nil { grow { [weak self] in self?.notice = nil; self?.pull = by } } else { withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.8)) { pull = by } }
+    }
+    func letGo() {
+        guard let pull else { return }
+        let minutes = pulled(pull)
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { self.pull = nil; if minutes > 0 { startTimer(Double(minutes) * 60) } }
+        fit()
+    }
+    private(set) var whole = 480.0 // how long the timer was set for, for the light around the notch
+
     var left: Double { ends?.timeIntervalSinceNow ?? paused }
-    func runTimer() { if let ends { paused = max(ends.timeIntervalSinceNow, 0); self.ends = nil } else { ends = Date().addingTimeInterval(paused) } }
-    func startTimer(_ seconds: Double) { ends = Date().addingTimeInterval(seconds) }
+    func runTimer() { if let ends { paused = max(ends.timeIntervalSinceNow, 0); self.ends = nil } else { whole = max(whole, paused); ends = Date().addingTimeInterval(paused) } }
+    func startTimer(_ seconds: Double) { whole = seconds; ends = Date().addingTimeInterval(seconds) }
     func pauseTimer() { if ends != nil { runTimer() } }
-    func setTimer(_ seconds: Double) { if ends != nil { ends = Date().addingTimeInterval(seconds) } else { paused = seconds } }
+    func setTimer(_ seconds: Double) { whole = seconds; if ends != nil { ends = Date().addingTimeInterval(seconds) } else { paused = seconds } }
 
     // MARK: Microphone
 
@@ -373,12 +407,12 @@ class KeyPanel: NSPanel {
 
 /// Claude Code tells its status line how much of your plan is used, after each reply. This listens in, and passes everything on to the status line you had.
 enum ClaudeLine {
-    private static let folder = Model.support.appendingPathComponent("Ridgeline")
+    static let folder = Model.support.appendingPathComponent("Ridgeline")
     static let answer = folder.appendingPathComponent("claude.json")
     private static let script = folder.appendingPathComponent("claude-line.sh")
     private static let settings = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json").resolvingSymlinksInPath()
 
-    private static func read() -> [String: Any]? {
+    static func read() -> [String: Any]? {
         guard let data = try? Data(contentsOf: settings) else { return FileManager.default.fileExists(atPath: settings.path) ? nil : [:] }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
@@ -394,12 +428,6 @@ enum ClaudeLine {
         guard on != (now == ours) else { return true }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try FileManager.default.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: settings.path) {
-                let copy = folder.appendingPathComponent("claude-settings-before.json")
-                try? FileManager.default.removeItem(at: copy)
-                try FileManager.default.copyItem(at: settings, to: copy)
-            }
             if on {
                 Prefs.store.set(now, forKey: "claudeLineBefore")
                 var line = all["statusLine"] as? [String: Any] ?? ["type": "command"]
@@ -421,9 +449,20 @@ enum ClaudeLine {
                 line["command"] = before
                 all["statusLine"] = line
             } else { all["statusLine"] = nil }
-            try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: settings, options: .atomic)
+            try save(all)
             return true
         } catch { return false }
+    }
+
+    /// Keeps a copy of the file as it was, first.
+    static func save(_ all: [String: Any]) throws {
+        try FileManager.default.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: settings.path) {
+            let copy = folder.appendingPathComponent("claude-settings-before.json")
+            try? FileManager.default.removeItem(at: copy)
+            try FileManager.default.copyItem(at: settings, to: copy)
+        }
+        try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: settings, options: .atomic)
     }
 }
 

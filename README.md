@@ -18,6 +18,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Sky:** dawn, day, dusk and night follow the real sunrise and sunset. Snow falls when it's snowing where you are. Rain and storms roll in when it's raining. The moon has tonight's real phase. Aurora shows on the lock screen at night, or every night.
 - **The mountain:** the Southern Alps, Fuji, the Matterhorn or Half Dome. Now and then an eagle glides past or a goat crosses the ridge.
 - **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
+- **The real world outside:** tonight's real stars from where you are, with a constellation's name when you point at it. Sunset climbs to the summit and warms the panels. The snow, flag, flames and smoke blow with the real wind. The campfire is your battery, and the view flies up the mountain when you unlock.
 - **Your tasks:** a shooting star follows each one you finish in Podium.
 - **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and the mountain dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween.
 - **More in the notch:** updates for your other apps, translation, scores, a Wi-Fi doctor, sending things to your phone, answering messages, and one line before it rains. Drag a file up to keep, convert or AirDrop it.
@@ -35,6 +36,13 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Files:** Ridgeline's own file windows take the place of Finder's. Icons or a list, search, Space for a quick look, the usual shortcuts, and undo. Settings > Dock gives you Finder back.
 - **Folders:** the ones on your desktop become lamps, lit while something from the last day is inside.
 - **Windows:** Rectangle's shortcuts for halves, corners, thirds and more, or drag a window to an edge. They're listed in Settings > Windows. While Rectangle is open, Ridgeline leaves windows to it. Command-Tab shows pictures of your windows.
+- **Parked windows:** hold a window at the right edge a moment and it waits there as a sliver until you click it. All of them come back when Ridgeline quits.
+- **Dim the rest:** darkens everything behind the window you're in. One button in the notch turns it on and off.
+- **Hold Command:** the shortcuts of the app you're using, for as long as you hold it.
+- **Notes that stay with an app:** each shows only while you're in its app.
+- **Clear out Downloads:** one file at a time: keep it, put it on the tent, or put it in the Trash. Every step can be undone, and nothing is deleted.
+- **Claude Code in the notch:** Allow or Don't Allow its questions from the notch, and hear when it's done. Turn it on in Settings > Notch.
+- **Report a bug:** the ladybug in the notch saves a picture of your screen, what you say went wrong and what Ridgeline was doing in one file in Downloads.
 - **Panels:** search everything, a clipboard shelf, notifications, nine app widgets, a control panel behind the switches icon with sound for each app, and Mac health. See the shortcuts below.
 - **Menu bar:** plain time at the far right that opens your notifications and calendar, all the way into the corner, and a dot that tucks icons away. Drag your icons into any order in Settings > Menu Bar.
 - **Focus:** while Podium's timer runs, the sites and apps you choose close as soon as they open. App lock asks for Touch ID or your password before an app shows.
@@ -63,6 +71,8 @@ Hold Control and Option, then press:
 | L | Translate what's selected |
 | Q | Quick capture, onto your calendar or into notes |
 | M | Mute the microphone |
+| X | Park the window you're in |
+| Z | The note for the app you're in |
 | Arrows, letters | Windows, listed in Settings > Windows |
 | Nothing else, for a moment | Tool wheel. Point and let go. |
 
@@ -77,6 +87,8 @@ Hold Control and Option, then press:
 
 - The file converter covers pictures, sound, video, PDFs and text documents. A Word file becomes a PDF with a close, not exact, layout, and a PDF becomes a Word file with its words but not its layout. PowerPoint, Keynote, Pages, Numbers and Excel files need Apple's free apps.
 - Clock, notifications, notes and messages: Apple's clock can only shrink, not go away. Reading notifications, Notes and Messages needs Full Disk Access.
+- The stars are the ones bright enough to see by eye. Planets aren't drawn. Without your location, they're placed by your time zone.
+- "Say when a long job is done" goes by an app's own progress or by how long it worked hard, so it can miss some.
 - Closing distracting sites works in Safari and in Chrome and its relatives, not in Firefox.
 
 ## Permissions
@@ -105,7 +117,7 @@ Ridgeline looks for a new version when it opens and every half hour, downloads i
 
 ## Privacy
 
-Podium's and Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. These go online:
+Podium's and Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. A bug report stays in Downloads until you send it; look at its picture first, because it shows your screen. Claude's questions and your answers pass through a folder on this Mac only. These go online:
 
 - your Mac's location to about a kilometer, or a city's, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
 - the check for new versions, to GitHub
@@ -115,7 +127,7 @@ Podium's and Closet's files, notes, messages and notifications are only read, st
 
 ## Credits
 
-Sound and video are converted by [FFmpeg](https://ffmpeg.org), under the LGPL 2.1; `.ci/ffmpeg.sh` builds it and its license is inside the app. The natural voice is [Kokoro](https://github.com/hexgrad/kokoro) and voice matching is [WeSpeaker](https://github.com/wenet-e2e/wespeaker), both run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). The moon is NASA's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), from Lunar Reconnaissance Orbiter pictures and heights, in the public domain.
+Sound and video are converted by [FFmpeg](https://ffmpeg.org), under the LGPL 2.1; `.ci/ffmpeg.sh` builds it and its license is inside the app. The natural voice is [Kokoro](https://github.com/hexgrad/kokoro) and voice matching is [WeSpeaker](https://github.com/wenet-e2e/wespeaker), both run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). The moon is NASA's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), from Lunar Reconnaissance Orbiter pictures and heights, in the public domain. The stars and constellations come from [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn, under the BSD license that's inside the app.
 
 ## Develop
 

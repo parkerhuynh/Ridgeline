@@ -194,8 +194,18 @@ private final class AwayWindow: NSWindow {
     private static var last: Scenery?
 
     static func match(_ scenery: Scenery) {
-        guard scenery != last, let screen = NSScreen.screens.first else { return }
+        guard scenery != last else { return }
         last = scenery
+        // Drawing it takes a good part of a second, so it waits until things have settled, such as after opening.
+        soon?.cancel()
+        let next = DispatchWorkItem { MainActor.assumeIsolated { draw(scenery) } }
+        soon = next
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: next)
+    }
+    private static var soon: DispatchWorkItem?
+
+    private static func draw(_ scenery: Scenery) {
+        guard let screen = NSScreen.screens.first else { return }
         let workspace = NSWorkspace.shared
         if let now = workspace.desktopImageURL(for: screen), !now.path.hasPrefix(folder.path) { Prefs.store.set(now.path, forKey: saved) }
         let scale = screen.backingScaleFactor, size = CGSize(width: screen.frame.width * scale, height: screen.frame.height * scale)
@@ -214,6 +224,7 @@ private final class AwayWindow: NSWindow {
 
     static func restore() {
         last = nil
+        soon?.cancel()
         guard let path = Prefs.store.string(forKey: saved), FileManager.default.fileExists(atPath: path) else { return }
         for screen in NSScreen.screens { try? NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: path), for: screen) }
         Prefs.store.removeObject(forKey: saved)

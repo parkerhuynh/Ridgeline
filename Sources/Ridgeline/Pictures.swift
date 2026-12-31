@@ -60,6 +60,21 @@ enum Pictures {
         return lit[key]
     }
 
+    private static var sunlitNow: (key: String, picture: CGImage)?
+    /// The cutout in low sun of one color.
+    static func sunlit(_ mountain: Peak, _ color: NSColor) -> CGImage? {
+        let key = "\(mountain) \(color)"
+        if let now = sunlitNow, now.key == key { return now.picture }
+        guard let peak = photo("peak\(mountain.file).webp") else { return nil }
+        let bright = CIImage(cgImage: peak).applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 2.05 * color.redComponent, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 2.05 * pow(color.greenComponent, 2), z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: 2.05 * pow(color.blueComponent, 2), w: 0),
+        ])
+        guard let made = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(bright, from: bright.extent) else { return nil }
+        sunlitNow = (key, made)
+        return made
+    }
+
     private static var clouds: [String: CGImage] = [:]
     static func cloud(_ name: String) -> CGImage? {
         if clouds[name] == nil { clouds[name] = load(name + ".webp") }
