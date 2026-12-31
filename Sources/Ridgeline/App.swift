@@ -256,6 +256,7 @@ import VantageCore
     /// Brings what's drawn on the mountain up to date with the wind, the sun and the battery.
     private func lookOutside() {
         Outside.wind = CommandLine.arguments.firstIndex(of: "--wind").flatMap { Double(CommandLine.arguments[$0 + 1]) } ?? (Prefs.on("wind") ? gust(model.weather?.wind ?? 0) : 0)
+        Outside.cold = CommandLine.arguments.contains("--cold") || (model.peek?.now ?? 60) < 28
         Outside.evening = light.map(Outside.color)
         for wall in walls { wall.stage.turn(Date(), light: light) }
         guard CommandLine.arguments.last != "flare" else { return }
@@ -309,7 +310,7 @@ import VantageCore
         if Prefs.on("flag"), let p = model.podium, p.goal > 0, p.hours >= p.goal { goal = "\(p.goal.formatted()) hours" }
         let pace = Prefs.on("climber") ? Pace(rawValue: Prefs.text("climbPace")) ?? .day : .day
         return RidgeLine(done: climbed(Date(), pace: pace, from: from, to: to), marks: pace == .day ? model.events : [], color: Prefs.text("ridgeColor"), // events belong to today's hours
-                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, trail: trail, wind: (Outside.wind * 10).rounded() / 10, flag: goal)
+                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, trail: trail, wind: (Outside.wind * 10).rounded() / 10, cold: Outside.cold, flag: goal)
     }
 
     /// Fog for the first 15 minutes after the Mac is first used in the morning.
