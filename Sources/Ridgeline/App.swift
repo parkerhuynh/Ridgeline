@@ -35,6 +35,8 @@ import VantageCore
             Prefs.store.set((had.split(separator: ",").map(String.init) + new).joined(separator: ","), forKey: "notchPanels")
         }
         Prefs.store.set(true, forKey: "panels7")
+        if Prefs.store.object(forKey: "notchPanels") != nil, !Prefs.on("panelsDue"), !Prefs.text("notchPanels").contains("Due") { Prefs.store.set(Prefs.text("notchPanels") + ",Due", forKey: "notchPanels") }
+        Prefs.store.set(true, forKey: "panelsDue")
         if Prefs.store.object(forKey: "fade") as? Bool == false { Prefs.store.set("Clear", forKey: "barLook"); Prefs.store.removeObject(forKey: "fade") } // what it was called before 0.4
         if Prefs.text("wheelActs").contains("App widgets") { Prefs.store.set(Prefs.text("wheelActs").replacingOccurrences(of: "App widgets", with: Act.board.rawValue), forKey: "wheelActs") } // what it was called before 0.7
         day.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
@@ -86,6 +88,9 @@ import VantageCore
         }
         addStatusItem()
         addEditMenu()
+        Due.shared.say = { [weak self] in self?.notch.say($0, "Show", note: $1, icon: "calendar.badge.exclamationmark", $2) }
+        Due.shared.open = { [weak self] in self?.notch.show(.due) }
+        Due.shared.connect = { [weak self] in Due.connecting = true; self?.showSettings(.notch) }
         levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
         dayBar = DayBar { [weak self] in self?.run(.notices) } switches: { [weak self] in self?.run(.controls) }
         BarIcons.hold = { [weak self] in self?.notch.held = $0 }
@@ -185,6 +190,8 @@ import VantageCore
                 try? await Task.sleep(for: .seconds(3))
                 NSLog("menu bar after moving the first to the end: \(bar.icons.map(\.name)) \(bar.said)")
             }
+            case "talk": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.voice.talk.land(CommandLine.arguments[at + 2]) } // for the build's own check
+            case "gmail": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Due.shared.connect() } // and this
             case "clean": cleanKeys()
             case "captions": captions.demo(URL(fileURLWithPath: CommandLine.arguments[at + 2]))
             case "hold": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.keyList.demo() }
@@ -259,6 +266,7 @@ import VantageCore
         Files.match()
         notices.tick()
         news.tick()
+        Due.shared.tick()
         notch.loading(news.load)
         blocker.match(focusing: model.podium?.focusStart != nil)
         appLock.tick()
@@ -457,6 +465,7 @@ import VantageCore
         case .scores: notch.show(.scores)
         case .wifi: notch.show(.wifi)
         case .phone: notch.show(.phone)
+        case .due: notch.show(.due)
         case .talk: voice.assistant.wake()
         case .captions: captions.toggle()
         case .lock: showAway()
@@ -566,6 +575,7 @@ import VantageCore
         let middle = Calendar.current.startOfDay(for: Date())
         Night.match(sunrise: model.weather?.sunrise ?? middle.addingTimeInterval(7 * 3600), sunset: model.weather?.sunset ?? middle.addingTimeInterval(18 * 3600))
         voice.match(quietly: testing || Front.quiet)
+        voice.talk.match()
         let (desktop, line, hours, today) = paint()
         campsite.match(walls.first, on: desktop.wall == .mountain && line?.climber == true)
         if away.isShown || !lockClock.stages.isEmpty {

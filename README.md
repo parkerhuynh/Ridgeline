@@ -33,6 +33,8 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump.
 - **Voice:** say "Hey Vantage" or press Control-Option-A. It answers, opens things, controls the Mac and takes notes, and Vantage doesn't have to be open. Teach it your voice in Settings > Voice and it only answers you. Quit Vantage if you use this, or both will answer.
 - **Live captions:** Control-Option-O puts words on the screen for any video, class or call, worked out on this Mac and never kept. Point at them to pick the languages, translate, or listen to the room instead. Drag them anywhere.
+- **Voice typing:** hold Right Option in any app, talk and let go. The words land where your cursor is, without the ums. Say "new line" or "scratch that" along the way. Settings > Voice changes the key.
+- **Due dates:** a list in the notch of what's due in the next 30 days, from your calendar and, if you connect it, your Gmail. It reminds you the day before and on the day. Check one off and it's gone.
 - **Notch:** one thing at a time: what's playing, your day, Podium's to-dos, timer, notes, files, Claude's limits, a mirror and links to your apps, with a row of icons to move between them. Click it or press Control-Option-N. It is the black of the camera notch, grows out of it like a drop and closes when the pointer leaves. A to-do you check off or add there changes in Podium too. Every setting is behind its gear, and Settings > Notch picks what else is in it and where. The volume and brightness keys show a level inside it. It also says when headphones connect, something is about to start or a download is coming in.
 - **Lock screen clock:** your clock over Apple's when you lock the Mac, and full screen after five minutes away or from the menu, with widgets if you like. Font, weight, size, color, position and more are in Settings.
 - **Dock:** what's pinned in Apple's Dock plus what's running, in one row of see-through icons, or full color ones if you prefer. Drag an icon to move it. Rest the pointer on an app to see its windows, or right-click it to hide it, close its windows or quit it. Push the pointer to the bottom edge to bring the dock over your windows; it can also stay hidden until then. Downloads and Trash are at the end.
@@ -69,6 +71,7 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 | N | Notch |
 | A | Voice |
 | S (hold) | Voice memo, into the notch's notes |
+| Right Option alone (hold) | Voice typing, in any app |
 | V, then 1 to 5 | Clipboard shelf |
 | W | Edit the widgets on your desktop |
 | P | Control panel |
@@ -96,6 +99,7 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 - Clock, notifications, notes and messages: Apple's clock can only shrink, not go away. Reading notifications, Notes and Messages needs Full Disk Access.
 - Live captions need macOS 26, and you pick the spoken language yourself. Older Macs use Apple's dictation model, which leaves out some punctuation. Each language downloads once.
 - The stars are the ones bright enough to see by eye. Planets aren't drawn. Without your location, they're placed by your time zone.
+- Due dates go by words such as "due", "deadline" and "turn in" near a date, so an unusual email can be missed. Google doesn't offer app passwords on most school and work accounts.
 - "Say when a long job is done" goes by an app's own progress or by how long it worked hard, so it can miss some.
 - Closing distracting sites works in Safari and in Chrome and its relatives, not in Firefox.
 
@@ -108,7 +112,7 @@ Ridgeline takes you to each settings page when you install it, and again when so
 | Accessibility | Moving windows, the tool wheel, the volume and brightness bar, cleaning mode, Command-Tab |
 | Screen Recording | Pictures of windows |
 | Full Disk Access | Notifications, and finding notes and messages |
-| Microphone, Speech Recognition | Voice, memos, and captions of the room |
+| Microphone, Speech Recognition | Voice, voice typing, memos, and captions of the room |
 | Camera | The mirror |
 | System Audio Recording | Sound for each app, and live captions |
 | Location | Weather and sunset where you are |
@@ -128,6 +132,7 @@ Ridgeline looks for a new version when it opens and every half hour, downloads i
 Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. Podium's are too, except its to-do list when you check one off or add one in the notch. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. A bug report stays in Downloads until you send it; look at its picture first, because it shows your screen. Claude's questions and your answers pass through a folder on this Mac only. These go online:
 
 - your Mac's location to about a kilometer, or a city's, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
+- your Gmail address and app password, to Gmail only, if you connect it for due dates. The inbox is opened read-only, and what it finds stays on this Mac
 - the check for new versions, to GitHub
 - a song's name and artist, to [LRCLIB](https://lrclib.net), if lyrics are on
 - the websites you put on your desktop

@@ -8,7 +8,7 @@ enum Act: String, CaseIterable {
          talk = "Talk to Vantage", timer = "Speech timer", mirror = "Mirror", files = "Files in the tent", lock = "Show the lock screen", settings = "Ridgeline settings",
          capture = "Quick capture", emoji = "Emoji and symbols", side = "Folders at the edge", startup = "What opens with my Mac", remover = "Uninstall an app", updates = "App updates", translate = "Translate", scores = "Scores", wifi = "Wi-Fi doctor", phone = "Send to my phone", browse = "File windows", shot = "Picture of the screen",
          dim = "Dim the rest", park = "Park this window", sticky = "Note for this app", sweep = "Clear out Downloads", report = "Report a bug", tour = "Short tour", news = "What's new",
-         captions = "Live captions"
+         captions = "Live captions", due = "What's due"
 
     var icon: String {
         switch self {
@@ -18,6 +18,7 @@ enum Act: String, CaseIterable {
         case .capture: "square.and.pencil"; case .emoji: "face.smiling"; case .side: "sidebar.left"; case .startup: "power"; case .remover: "trash"; case .updates: "arrow.down.app"; case .translate: "character.bubble"; case .scores: "sportscourt"; case .wifi: "wifi"; case .phone: "iphone"; case .browse: "folder"; case .shot: "camera.viewfinder"
         case .dim: "circle.lefthalf.filled"; case .park: "rectangle.righthalf.inset.filled.arrow.right"; case .sticky: "note.text"; case .sweep: "arrow.down.circle.dotted"; case .report: "ladybug"; case .tour: "map"; case .news: "sparkles"
         case .captions: "captions.bubble"
+        case .due: "checklist"
         }
     }
     static let first: [Act] = [.mic, .clips, .left, .words, .podium, .notes, .warmth, .clean]
