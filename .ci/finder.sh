@@ -1,0 +1,21 @@
+#!/bin/bash
+# What came with 0.7.0: tabs, the list with its folders and columns, Recents, and Dropbox in the sidebar.
+. .ci/setup.sh
+keys() { osascript -e "tell application \"System Events\" to $1" 2>> "$log"; sleep "${2:-1}"; }
+defaults write $id sky Night; defaults write $id snow Never; defaults write $id rain Never; defaults write $id filesLook Icons
+f=/tmp/files3; rm -rf $f /tmp/box; mkdir -p "$f/Trips/Alps" $f/Music "/tmp/box/Dropbox/Debate files" "$HOME/.dropbox"; cp Resources/mountain.jpg $f/Peak.jpg; echo hello > $f/notes.txt; echo "a,b" > $f/list.csv; echo day > "$f/Trips/packing.txt"; echo hut > "$f/Trips/Alps/huts.txt"; echo plan > "/tmp/box/Dropbox/plan.txt"
+echo '{"personal":{"path":"/tmp/box/Dropbox"}}' > "$HOME/.dropbox/info.json"
+# something for Recents to find, on a Mac whose Spotlight may be off
+sudo mdutil -i on / >> "$log" 2>&1; mkdir -p "$HOME/Documents/Cards"; for n in Uniqueness Links Impacts; do echo "$n" > "$HOME/Documents/Cards/$n.txt"; open -a TextEdit "$HOME/Documents/Cards/$n.txt"; sleep 1; done; sleep 5; pkill -x TextEdit
+start --show files $f; keys "keystroke \"f\" using {command down, shift down}" 4; shot finder-recents-icons; keys "keystroke \"[\" using command down" 2; shot finder-icons
+keys 'keystroke "2" using command down' 2; keys 'keystroke "trips"'; keys 'key code 124' 2; keys 'key code 125'; keys 'key code 124' 2; shot finder-list
+# what's picked is inside a folder that's open in the list, and that's where its copy goes
+keys 'keystroke "packing"' 2; keys 'keystroke "d" using command down' 2; echo "after duplicating in an open folder: $(ls $f/Trips | tr '\n' ' ')" >> "$log"; [ -e "$f/Trips/packing copy.txt" ] || echo "a copy in an open folder WAS NOT made" >> "$log"
+keys 'keystroke "packing copy"' 2; keys 'key code 36'; keys 'keystroke "bags"'; keys 'key code 36' 2; [ -e "$f/Trips/bags.txt" ] || echo "a file in an open folder WAS NOT renamed: $(ls $f/Trips | tr '\n' ' ')" >> "$log"
+keys 'keystroke "1" using command down' 2; keys 'key code 51 using command down' 2; [ -e "$f/Trips/bags.txt" ] || echo "a file out of sight went to the Trash and SHOULD NOT" >> "$log"
+keys 'keystroke "2" using command down'; keys 'keystroke "t" using command down' 4; shot finder-recents
+open /tmp/box/Dropbox; sleep 5; shot finder-dropbox
+tabs() { osascript -e 'tell application "System Events" to tell (first process whose name is "Ridgeline") to get name of windows' 2>&1; }
+echo "in Dropbox: $(tabs)" >> "$log"; keys 'key code 48 using control down' 2; echo "after Control Tab: $(tabs)" >> "$log"; keys 'keystroke "[" using {command down, shift down}' 2; echo "and back: $(tabs)" >> "$log"
+keys 'keystroke "w" using command down' 2; echo "after closing a tab: $(tabs)" >> "$log"; shot finder-closed
+keys 'keystroke "h" using {command down, shift down}' 2; keys 'keystroke "f" using command down'; keys 'keystroke "uniq"' 4; shot finder-search; stop finder

@@ -31,6 +31,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S, while it answers so you can interrupt, or for Hey Vantage if you turn that on. Your voice stays on this Mac.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Ridgeline turns what you say into text on this Mac. It is never sent to Apple.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Ridgeline installs apps from the DMGs you download.</string>
+<key>NSFileProviderDomainUsageDescription</key><string>Ridgeline shows your Dropbox and other cloud folders in its file windows.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down. It passes their sound straight to your speakers and records nothing.</string>
 <key>NSLocationUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
