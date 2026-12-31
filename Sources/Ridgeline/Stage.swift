@@ -54,7 +54,7 @@ final class Stage {
     static let size = CGSize(width: 1440, height: 900)
     let root = CALayer()
     private let world = CALayer(), ridge = CALayer(), camp = Camp()
-    private var scene = CALayer()
+    private var sheet = CALayer(), scene = CALayer() // the sheet fades, even while the scene on it is frozen
     private var clock: CATextLayer?, date: CATextLayer?
     private var shown: Scenery?, line: RidgeLine?
     private var sharpness: CGFloat = 2, paused = false
@@ -65,7 +65,7 @@ final class Stage {
         world.bounds = CGRect(origin: .zero, size: Self.size)
         world.isGeometryFlipped = true
         root.addSublayer(world)
-        world.addSublayer(scene)
+        world.addSublayer(sheet)
         ridge.frame = world.bounds
         world.addSublayer(ridge)
         world.addSublayer(camp.layer)
@@ -204,7 +204,7 @@ final class Stage {
         star.position = to
         star.opacity = 0
         star.setAffineTransform(CGAffineTransform(rotationAngle: turn))
-        world.insertSublayer(star, above: scene)
+        world.insertSublayer(star, above: sheet)
         let go = CABasicAnimation(keyPath: "position"), glow = CAKeyframeAnimation(keyPath: "opacity"), both = CAAnimationGroup()
         go.fromValue = from
         go.toValue = to
@@ -237,13 +237,14 @@ final class Stage {
 
     // MARK: Scenery
 
-    func show(_ next: Scenery, fade: Bool = true) {
+    /// A new sky blends in over the old one, over as many seconds as asked. A window that has just opened doesn't wait.
+    func show(_ next: Scenery, fade: Bool = true, over seconds: Double = 1.2) {
         guard next != shown else { return }
         // Dragging a slider changes only these, many times a second, so they don't fade.
         var before = shown, after = next
         before?.clock = nil; before?.snow = 0; before?.rain = 0; after.clock = nil; after.snow = 0; after.rain = 0
         let fade = fade && before != after
-        let old = scene
+        let old = sheet, seconds = shown == nil ? 1.2 : seconds
         shown = next
         clock = nil
         date = nil
@@ -251,19 +252,23 @@ final class Stage {
         scene.frame = world.bounds
         (night, sunlit) = (nil, nil)
         build(next)
-        world.insertSublayer(scene, below: ridge)
+        sheet = CALayer()
+        sheet.frame = world.bounds
+        sheet.addSublayer(scene)
+        world.insertSublayer(sheet, below: ridge)
         ridge.isHidden = next.wall != .mountain
         camp.layer.isHidden = ridge.isHidden
-        if let line { camp.show(line, sky: next.focus ? .night : next.sky, rain: next.rain > 0, snow: next.snow > 0) }
+        if let line { camp.show(line, sky: next.focus ? .night : next.sky, rain: next.rain > 0, snow: next.snow > 0, over: fade ? seconds : 0) }
         if paused { freeze(scene) }
-        guard fade, !paused else { return old.removeFromSuperlayer() }
+        guard fade else { return old.removeFromSuperlayer() }
         let appear = CABasicAnimation(keyPath: "opacity")
         appear.fromValue = 0
         appear.toValue = 1
-        appear.duration = 1.2
+        appear.duration = seconds
+        appear.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         CATransaction.begin()
         CATransaction.setCompletionBlock { old.removeFromSuperlayer() }
-        scene.add(appear, forKey: "appear")
+        sheet.add(appear, forKey: "appear")
         CATransaction.commit()
     }
 
@@ -297,7 +302,18 @@ final class Stage {
 
     private func mountain(_ s: Scenery) {
         picture(Pictures.mountain(s.peak))
-        if s.focus {
+        if s.focus, s.aurora {
+            gradient([(0, cgColor("#02060f")), (0.42, cgColor("#061a24")), (0.7, cgColor("#0d3336"))])
+            stars(s)
+            wander(glow("#1fae7c", 0.42, CGRect(x: -420, y: 60, width: 1600, height: 760)), 58)
+            wander(glow("#6b4fd8", 0.34, CGRect(x: 520, y: -260, width: 1300, height: 820)), -74)
+            if s.moon {
+                let before = scene.sublayers?.count ?? 0
+                moon(s.phase)
+                scene.sublayers?.dropFirst(before).forEach { $0.opacity = 0.35 } // the lights are the brightest thing up there
+            }
+            aurora()
+        } else if s.focus {
             // The three lights of Podium's own focus screen, behind the peak.
             gradient([(0, cgColor("#0b0d14")), (1, cgColor("#141a2c"))])
             wander(glow("#3b6fe0", 0.95, CGRect(x: -500, y: -430, width: 1500, height: 1100)), 44)
@@ -317,11 +333,7 @@ final class Stage {
                                            : [(0, cgColor("#03060d")), (0.45, cgColor("#0b1528")), (0.7, cgColor("#1d2c48"))])
             }
             if s.sky == .night {
-                if s.stars, let spot = s.heaven {
-                    let real = NightSky(spot, clear: s.clear, sharp: sharpness)
-                    scene.addSublayer(real.layer)
-                    night = real
-                } else if s.stars { _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
+                stars(s)
                 if s.aurora || s.season == .patrick { aurora() } else if s.moon, s.season != .halloween { moon(s.phase) }
             }
         }
@@ -331,7 +343,7 @@ final class Stage {
             if day == .halloween ? s.sky != .day : true, let layer = Festive.sky(day, world.bounds) { scene.addSublayer(layer) }
         }
         if s.clock?.behind == true { addClock(s.clock) }
-        picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, rain: s.rain > 0))
+        picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, aurora: s.focus && s.aurora, rain: s.rain > 0))
         if s.lastLight, s.sky == .dusk, !s.focus, s.rain == 0, s.snow == 0 {
             let light = LastLight(s.peak, world.bounds)
             scene.addSublayer(light.layer)
@@ -343,6 +355,14 @@ final class Stage {
             if [.christmas, .diwali].contains(day) ? s.sky != .day : true, let layer = Festive.air(day, world.bounds) { scene.addSublayer(layer) }
             if day == .christmas, s.snow == 0, s.rain == 0 { snow(0.3) }
         }
+    }
+
+    private func stars(_ s: Scenery) {
+        guard s.stars else { return }
+        guard let spot = s.heaven else { return _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
+        let real = NightSky(spot, clear: s.clear, sharp: sharpness)
+        scene.addSublayer(real.layer)
+        night = real
     }
 
     private func picture(_ image: CGImage?) {
@@ -843,7 +863,6 @@ final class Stage {
         guard next != paused else { return }
         paused = next
         if paused {
-            scene.removeAnimation(forKey: "appear") // a scene must not freeze half faded in
             freeze(scene)
             camp.still = true
         } else {

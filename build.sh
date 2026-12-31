@@ -11,6 +11,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --arch "$arch" --show-bin-path)/Ridgeline" "$app/Contents/MacOS/"
 cp Resources/* "$app/Contents/Resources/"
+# The name and note of every setting, for the search in Settings
+perl -ne '$p = $1 if /^private struct (\w+)/; while (/\b(?:Switch|Choice|Amount|Shade)\("([^"\\]+)", "\w+"(?:, "([^"\\]+)")?|\bLine\(name: "([^"\\]+)"(?:, note: "([^"\\]+)")?/g) { print "$p\t", $1 // $3, "\t", $2 // $4 // "", "\n" }' \
+    Sources/Ridgeline/Settings.swift > "$app/Contents/Resources/settings.tsv"
 if [ -x tools/ffmpeg ]; then # made by .ci/ffmpeg.sh; without it the converter leaves out MP3, WebP and most video
     mkdir "$app/Contents/Helpers" && cp tools/ffmpeg "$app/Contents/Helpers/" && cp tools/ffmpeg-license.txt "$app/Contents/Resources/"
 fi
