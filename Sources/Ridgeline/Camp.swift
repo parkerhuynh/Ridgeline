@@ -126,16 +126,20 @@ final class Camp {
 
     private func dress() { sky.map { body.contents = Pictures.sprite("climber" + air.wear, $0, keep: false) } }
 
-    func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool) {
+    func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool, over seconds: Double = 0) {
         guard let next, next.climber else { layer.isHidden = true; line = nil; x = nil; return }
         layer.isHidden = false
         wanted = Air(rain: rain, snow: snow, wind: next.wind, cold: next.cold)
         if sky != newSky {
             sky = newSky
-            tent.contents = Pictures.sprite("tent_dark", newSky)
-            fire.pit.contents = Pictures.sprite("pit", newSky)
-            glow.contents = Pictures.sprite("tent_lit", newSky)
-            stones.sublayers?.forEach { $0.contents = Pictures.sprite("rock", newSky) }
+            for (part, name) in [(tent, "tent_dark"), (fire.pit, "pit"), (glow, "tent_lit")] + (stones.sublayers ?? []).map({ ($0, "rock") }) {
+                let blend = CABasicAnimation(keyPath: "contents")
+                blend.fromValue = part.contents
+                part.contents = Pictures.sprite(name, newSky)
+                blend.toValue = part.contents
+                blend.duration = seconds
+                if seconds > 0, blend.fromValue != nil { part.add(blend, forKey: "light") } else { part.removeAnimation(forKey: "light") }
+            }
             dress()
         }
         glow.isHidden = !next.lamp
