@@ -23,6 +23,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Your tasks:** a shooting star follows each one you finish in Podium.
 - **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and the mountain dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween.
 - **More in the notch:** updates for your other apps, translation, scores, a Wi-Fi doctor, sending things to your phone, answering messages, and one line before it rains. Drag a file up to keep, convert or AirDrop it.
+- **From your iPhone:** drag photos, files and links onto the Mac with a finger. In the notch's Phone panel press **Connect** and scan the code with your iPhone's camera. The page that opens shows a small Mac: drag what you picked onto it, and it moves on the real screen until you let go. No app and no account.
 - **Emoji and symbols:** Control Command Space, in place of Apple's.
 - **Folders at the edge:** rest the pointer at the middle of the left edge.
 - **Apps:** what opens with your Mac, smart sleep for ones you aren't using, and an uninstaller that finds what's left behind.
@@ -88,6 +89,7 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 
 ## Limits
 
+- Sending from your iPhone needs both devices on the same Wi-Fi, and some school and hotel networks keep devices apart. What you send goes straight to your Mac, but it isn't encrypted on the way, so use it on Wi-Fi you trust. It stays off until you press Connect, and never listens on Wi-Fi without a password. An iPhone can't drag past its own screen, so the drag starts on that page, not in Photos.
 - On Apple's lock screen, Ridgeline covers the clock and picture. The password box and the icons at the top right stay Apple's. The full-screen clock you open from the menu doesn't lock the Mac.
 - Dropbox and other clouds need their own app on the Mac, and macOS asks once before Ridgeline can look in each. Color tags are the seven colors; a tag without one stays on its file but isn't shown. Recents, tags and searching inside folders come from Spotlight, so they only know what it does. Finder's own windows are swapped only when you open one from inside Finder, and that one can still show for a moment. Put Back knows only what Finder or Ridgeline wrote down when it went in the Trash.
 - Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So do **Close Windows** in the dock's menu and moving windows.

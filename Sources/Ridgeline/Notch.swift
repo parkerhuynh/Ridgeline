@@ -61,7 +61,7 @@ import SwiftUI
     }
     var opened: () -> Void = {}
     var settings: () -> AnyView = { AnyView(EmptyView()) }
-    let model: Model, media: Media, voice: Voice, mic = Mic(), todos = Todos(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor()
+    let model: Model, media: Media, voice: Voice, mic = Mic(), todos = Todos(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor(), phone = PhoneLink()
     @Published var hovering = false { didSet { if hovering != oldValue { fit() } } }
     private var panel: KeyPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 

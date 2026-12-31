@@ -1232,6 +1232,10 @@ private struct NotchPage: View {
             }
             Card(title: "Dragging a file") { Switch("Offer AirDrop too", "dropSend", "Drop on the left half to keep or convert it, or the right half to send it.") }
             DueCard()
+            Card(title: "Your iPhone") {
+                Switch("Send things here with a finger", "phoneSync", "Pick photos or paste a link on Ridgeline's page on your phone, then drag them onto this Mac. The notch's Phone panel has the code to scan. It works while both are on the same Wi-Fi, and what you send isn't scrambled on the way, so use it on Wi-Fi you trust.")
+                Line(name: "Forget connected phones", note: "They need to scan a new code.") { Button("Forget") { NSApp.sendAction(Selector(("forgetPhones")), to: nil, from: nil) } }
+            }
             Leagues()
             Card(title: "Claude Code") {
                 Line(name: "Answer its questions here", note: "Adds a few lines to Claude Code's settings, and takes them out when you turn this off. Nothing is ever allowed without you. If Ridgeline is closed or you don't answer, Claude asks in its own window as usual.") {
@@ -1266,7 +1270,7 @@ private struct NotchPage: View {
         case .translate: "Between languages, on this Mac"
         case .scores: "Your teams' games"
         case .wifi: "Finds what's wrong with your connection"
-        case .phone: "Sends this page, your clipboard, a note or files to your phone"
+        case .phone: "Sends things to your phone, and has the code to send them back"
         case .due: "What's due, from your calendar and Gmail"
         case .settings: "" // always there
         }

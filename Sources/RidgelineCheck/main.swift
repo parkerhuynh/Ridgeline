@@ -282,4 +282,13 @@ let squeezed = cropped(frame, (-1, 1), by: CGSize(width: 9, height: 9))
 check(abs(squeezed.width - 0.02) < 1e-9 && abs(squeezed.maxX - 0.7) < 1e-9 && squeezed.maxY == 1 && squeezed.minY == 0.2, "a crop never closes up")
 check(grip(CGRect(x: 0, y: 0, width: 100, height: 100), at: CGPoint(x: 97, y: 50), within: 18) == (1, 0) && dots(CGRect(x: 0.999, y: 0, width: 0.001, height: 1), wide: 10, high: 3) == CGRect(x: 9, y: 0, width: 1, height: 3), "taking hold of an edge")
 
+// what the page on your phone sends
+let sent = Data("POST /drop?x=0.25&y=7 HTTP/1.1\r\nHost: mac.local\r\nX-Key: abc\r\nContent-Length: 5\r\n\r\nhello".utf8)
+if case .ready(let one, let start) = PhoneRequest.read(sent) {
+    check(one.method == "POST" && one.path == "/drop" && one.place == CGPoint(x: 0.25, y: 1) && one.headers["x-key"] == "abc" && one.length == 5 && String(decoding: sent.dropFirst(start), as: UTF8.self) == "hello", "a request from the phone")
+} else { check(false, "reading a request from the phone") }
+check(PhoneRequest.read(sent.prefix(40)) == .more && PhoneRequest.read(Data(repeating: 65, count: 20_000)) == .bad && PhoneRequest.read(Data("POST / HTTP/1.1\r\nContent-Length: -4\r\n\r\n".utf8)) == .bad, "requests that aren't whole, or aren't requests")
+check(phoneName("IMG%201.jpg") == "IMG 1.jpg" && phoneName("..%2F..%2F.zshrc") == "-..-.zshrc" && phoneName(".hidden") == "hidden" && phoneName(nil) == "From phone" && phoneName(String(repeating: "a", count: 400) + ".png").hasSuffix("a.png"), "names from the phone stay in their folder")
+check(phoneLink(" https://example.com/a \n") != nil && phoneLink("file:///etc/passwd") == nil && phoneLink("see https://example.com") == nil && phoneLink("https://") == nil, "only web links are links")
+
 print("All checks passed")

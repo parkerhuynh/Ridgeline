@@ -17,7 +17,7 @@ enum Prefs {
         "dock": true, "dockIcons": "See-through", "dockExtras": true, "dockAway": false, "dockPeek": true, "barLook": "Dark", "plainTime": true, "tidy": false, "barHides": false, "tidyArranged": true, "tidyShows": "When I click the dot", "tidyHides": "After 10 seconds", "tidyMark": "Dot", "tidySpace": "Apple's",
         "lamps": true, "fog": true, "star": true, "autoUpdate": true, "hideWidgets": true, "keepWindows": false,
         "menuIcon": true, "notch": true, "notchPanels": "Now,Day,To do,Due,Timer,Notes,Files,Claude,Mirror", "notchLeft": "Song", "notchRight": "Claude session",
-        "notchOpens": "When I click it", "notchKey": true, "notchColor": "#ffe3b8", "notchCorner": 28.0, "notchSongs": false, "notchLyrics": false,
+        "notchOpens": "When I click it", "notchKey": true, "notchColor": "#ffe3b8", "notchCorner": 28.0, "phoneSync": false, "phoneSeen": false, "notchSongs": false, "notchLyrics": false,
         "micKey": true, "micLight": true, "installImages": true, "installBins": false, "cleanMinutes": 2.0, "prepMinutes": 8.0,
         "voice": true, "voiceName": false, "voiceMemo": true, "voiceGoOn": true, "voiceInterrupt": true, "voiceSmart": true, "voiceGeorge": true, "voiceOnly": true, "voiceGmail": true, "voicePlayer": "Spotify",
         "snapKeys": true, "snapDrag": true, "switcher": true, "clips": true, "cleanLinks": false, "glowCharge": true, "glowLow": true, "levels": true, "night": true, "nightNow": false, "nightAmount": 0.5, "safeQuit": false,

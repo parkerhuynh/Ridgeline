@@ -36,12 +36,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSSpeechRecognitionUsageDescription</key><string>Ridgeline turns what you say into text on this Mac. It is never sent to Apple.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Ridgeline installs apps from the DMGs you download.</string>
 <key>NSFileProviderDomainUsageDescription</key><string>Ridgeline shows your Dropbox and other cloud folders in its file windows.</string>
-<key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside, and puts what you send from your phone there.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down, and writes live captions when you turn them on. It records nothing.</string>
 <key>NSLocationUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
 <key>NSNetworkVolumesUsageDescription</key><string>Ridgeline shows what is on your network drives in its file windows.</string>
-<key>NSLocalNetworkUsageDescription</key><string>Ridgeline finds network drives nearby when you connect to one.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Ridgeline finds network drives nearby when you connect to one, and lets your phone send things here if you turn that on.</string>
 <key>NSBonjourServices</key><array><string>_smb._tcp</string><string>_afpovertcp._tcp</string></array>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Ridgeline turns Bluetooth on and off when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
