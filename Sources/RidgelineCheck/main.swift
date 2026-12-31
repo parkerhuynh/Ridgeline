@@ -197,4 +197,7 @@ check(clouds.map(\.name) == ["Dropbox", "Box", "Google Drive (a@b.co)", "Google 
 check(isYours("/Users/x/Library/CloudStorage/Dropbox/a.txt") && isYours("/Users/x/a.txt") && !isYours("/Users/x/Library/Mail/a.txt") && !isYours("/Users/x/.git/a"), "whose files are whose")
 check(outermost(["/a", "/a/b", "/ab", "/c/d"].map { URL(fileURLWithPath: $0) }).map(\.path) == ["/a", "/ab", "/c/d"], "a file goes with its folder")
 
+check(tagColors(["Urgent\n3", "Red", "Work\n0", "Crimson\n6", "Plain"]) == [3, 6] && tagged(["Urgent\n3", "Plain"], 6, on: true) == ["Urgent\n3", "Plain", "Red\n6"], "color tags")
+check(tagged(["Urgent\n3", "Plain"], 3, on: false) == ["Plain"] && tagged(["Urgent\n3"], 3, on: true) == ["Urgent\n3"], "taking a color off")
+
 print("All checks passed")

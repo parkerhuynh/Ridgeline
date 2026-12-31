@@ -19,3 +19,18 @@ tabs() { osascript -e 'tell application "System Events" to tell (first process w
 echo "in Dropbox: $(tabs)" >> "$log"; keys 'key code 48 using control down' 2; echo "after Control Tab: $(tabs)" >> "$log"; keys 'keystroke "[" using {command down, shift down}' 2; echo "and back: $(tabs)" >> "$log"
 keys 'keystroke "w" using command down' 2; echo "after closing a tab: $(tabs)" >> "$log"; shot finder-closed
 keys 'keystroke "h" using {command down, shift down}' 2; keys 'keystroke "f" using command down'; keys 'keystroke "uniq"' 4; shot finder-search; stop finder
+# columns, and color tags that Apple's Finder reads too
+cat > /tmp/tag.swift <<'C'
+import Foundation
+let file = NSURL(fileURLWithPath: CommandLine.arguments[1]); var names: AnyObject?
+if CommandLine.arguments.count > 2 { try! file.setResourceValue(Array(CommandLine.arguments.dropFirst(2)), forKey: .tagNamesKey) }
+try? file.getResourceValue(&names, forKey: .tagNamesKey); print((names as? [String] ?? []).joined(separator: ","))
+C
+swiftc /tmp/tag.swift -o /tmp/tag; /tmp/tag $f/Peak.jpg Red Blue > /dev/null; /tmp/tag $f/Trips Green > /dev/null; /tmp/tag $f/notes.txt Yellow > /dev/null; /tmp/tag "$HOME/Documents/Cards/Links.txt" Red > /dev/null
+start --show files $f; keys 'keystroke "2" using command down' 2; keys 'keystroke "peak"' 2; shot finder-tags
+eval $(osascript -e 'tell application "Finder" to get bounds of window of desktop' | awk -F', ' '{print "w="$3" h="$4}')
+/tmp/click left $((29 - w / 2)) $((489 - h)); sleep 4; shot finder-red; keys 'keystroke "[" using command down' 2
+keys 'keystroke "3" using command down' 2; keys 'keystroke "trips"' 2; keys 'key code 124' 2; keys 'key code 124' 2; shot finder-columns
+keys 'keystroke "n" using {command down, shift down}' 2; keys 'keystroke "Swiss"'; keys 'key code 36' 2; [ -d "$f/Trips/Alps/Swiss" ] || echo "a folder in the last column WAS NOT made: $(find $f | tr '\n' ' ')" >> "$log"; shot finder-columns-new
+keys 'key code 126 using command down' 2; keys 'keystroke "bags"' 2; shot finder-columns-file
+keys 'key code 123' 2; keys 'keystroke "peak"' 2; shot finder-columns-picture; keys 'keystroke "1" using command down' 2; shot finder-tag-icons; stop columns

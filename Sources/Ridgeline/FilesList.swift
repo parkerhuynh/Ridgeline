@@ -31,27 +31,30 @@ struct FileGrid: NSViewRepresentable {
 struct FileList: NSViewRepresentable {
     @ObservedObject var browser: Browser
     let rows: [Row], picked: Set<URL>, renaming: URL?
+    var column: Int?, folder: URL? // for one of the columns: names alone
 
-    func makeCoordinator() -> ListShelf { ListShelf(browser) }
+    func makeCoordinator() -> ListShelf { ListShelf(browser, column: column, folder: folder) }
     func makeNSView(context: Context) -> NSScrollView {
         let view = ListShelfView()
         view.shelf = context.coordinator
         view.style = .plain
-        view.headerView = Headings(frame: NSRect(x: 0, y: 0, width: 100, height: 28))
+        view.headerView = column != nil ? nil : Headings(frame: NSRect(x: 0, y: 0, width: 100, height: 28))
         view.backgroundColor = .clear
         view.rowHeight = 26
         view.intercellSpacing = NSSize(width: 0, height: 0)
         view.allowsMultipleSelection = true
         view.allowsColumnReordering = false
         view.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        for (order, wide, least) in [(Browser.Order.name, 300.0, 180.0), (.changed, 180, 90), (.size, 84, 60), (.kind, 150, 70)] {
+        for (order, wide, least) in [(Browser.Order.name, 300.0, 180.0), (.changed, 180, 90), (.size, 84, 60), (.kind, 150, 70)] where column == nil || order == .name {
             let column = NSTableColumn(identifier: .init(order.rawValue))
             column.headerCell = Heading(textCell: "")
-            (column.width, column.minWidth) = (wide, least)
+            (column.width, column.minWidth) = (wide, self.column == nil ? least : 60)
             view.addTableColumn(column)
         }
-        view.autosaveName = "files" // your column widths
-        view.autosaveTableColumns = true
+        if column == nil { // your column widths
+            view.autosaveName = "files"
+            view.autosaveTableColumns = true
+        }
         view.dataSource = context.coordinator
         view.delegate = context.coordinator
         view.target = context.coordinator
@@ -77,12 +80,13 @@ private final class WideScroll: NSScrollView {
 
 /// What the icons and the list share: keeping up with the browser, keys, menus and dragging.
 @MainActor class Shelf: NSObject {
-    let browser: Browser
+    let browser: Browser, column: Int?, folder: URL?
     weak var view: NSView?
     fileprivate var entries: [Entry] = [], place: URL?, busy = false
     private var letters = "", typedAt = Date.distantPast
     static var hold: ([URL]) -> Void = { _ in }
-    init(_ browser: Browser) { self.browser = browser }
+    init(_ browser: Browser, column: Int? = nil, folder: URL? = nil) { (self.browser, self.column, self.folder) = (browser, column, folder) }
+    fileprivate var here: URL { folder ?? browser.place }
 
     fileprivate var list: Bool { false }
     fileprivate func scroll(_ view: NSView, _ scroll: NSScrollView) -> NSScrollView {
@@ -92,28 +96,30 @@ private final class WideScroll: NSScrollView {
         scroll.documentView = view
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = list
+        scroll.hasHorizontalScroller = list && column == nil
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
-        DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        if (column ?? 0) == 0 { DispatchQueue.main.async { view.window?.makeFirstResponder(view) } }
         return scroll
     }
-    fileprivate func leave(_ scroll: NSScrollView) { if place == browser.place { browser.scrolled = (scroll.contentView.bounds.origin, list) } }
+    fileprivate func leave(_ scroll: NSScrollView) { if column == nil, place == browser.place { browser.scrolled = (scroll.contentView.bounds.origin, list) } }
     /// Back to where you were in this tab, or to the top of a new folder.
     fileprivate func arrive() {
-        guard place != browser.place, let view, let clip = view.enclosingScrollView else { return }
-        place = browser.place
+        guard place != here, let view, let clip = view.enclosingScrollView else { return }
+        place = here
         view.layoutSubtreeIfNeeded()
-        if let was = browser.scrolled, was.list == list { clip.contentView.scroll(to: was.at) } else { view.scroll(NSPoint(x: 0, y: -clip.contentInsets.top)) }
+        if column == nil, let was = browser.scrolled, was.list == list { clip.contentView.scroll(to: was.at) } else { view.scroll(NSPoint(x: 0, y: -clip.contentInsets.top)) }
         clip.reflectScrolledClipView(clip.contentView)
     }
     fileprivate func entry(_ at: Int) -> Entry? { entries.indices.contains(at) ? entries[at] : nil }
     fileprivate func chose(_ at: some Sequence<Int>) {
         guard !busy else { return }
         let now = Set(at.compactMap { entry($0)?.url })
-        if now != browser.picked { DispatchQueue.main.async { self.browser.picked = now } }
+        if now != browser.picked { DispatchQueue.main.async { self.pick(now) } }
         browser.tell("")
     }
+
+    fileprivate func pick(_ files: Set<URL>) { browser.pick(files, in: column) }
 
     /// Whether it was a key for files.
     fileprivate func key(_ event: NSEvent) -> Bool {
@@ -121,13 +127,13 @@ private final class WideScroll: NSScrollView {
         switch event.keyCode {
         case 36, 76: if browser.picked.count == 1 { browser.renaming = browser.picked.first }
         case 49 where !typing: (view?.window as? FilesWindow)?.preview()
-        case 53: browser.picked = []
+        case 53: pick([])
         default:
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty, let first = word.unicodeScalars.first, CharacterSet.alphanumerics.contains(first) || typing && CharacterSet(charactersIn: " -_.").contains(first) else { return false }
             // Goes to the first name that starts with what you type.
             letters = typing ? letters + word.lowercased() : word.lowercased()
             typedAt = Date()
-            if let one = entries.first(where: { $0.name.lowercased().hasPrefix(letters) }) { browser.picked = [one.url] }
+            if let one = entries.first(where: { $0.name.lowercased().hasPrefix(letters) }) { pick([one.url]) }
         }
         return true
     }
@@ -139,7 +145,7 @@ private final class WideScroll: NSScrollView {
         let files = files(info)
         guard !files.isEmpty else { return nil }
         if let entry, entry.folder, !files.contains(entry.url) { return (entry.url, true, moves(files, entry.url) ? .move : .copy) }
-        let folder = browser.place
+        let folder = here
         guard folder.isFileURL, !files.allSatisfy({ $0.deletingLastPathComponent().path == folder.path }) || NSEvent.modifierFlags.contains(.option) else { return nil }
         return (folder, false, moves(files, folder) ? .move : .copy)
     }
@@ -157,18 +163,18 @@ private final class WideScroll: NSScrollView {
         let browser = browser, menu = NSMenu()
         func add(_ title: String, _ run: @escaping () -> Void) { menu.addItem(MenuChoice(title, run)) }
         guard let entry else {
-            browser.picked = []
+            pick([])
             guard browser.place.isFileURL else { return menu }
             add("New Folder") { browser.newFolder() }
             add("Paste") { browser.paste(moving: false) }
             menu.addItem(.separator())
-            add("Copy This Folder's Path") { [weak browser] in if let browser { put(browser.place.path) } }
-            add("Open in Terminal") { NSWorkspace.shared.open([browser.place], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), configuration: NSWorkspace.OpenConfiguration()) }
-            add("Get Info") { Files.info([browser.place]) }
-            add("Open in Apple's Finder") { Files.apple(browser.place) }
+            add("Copy This Folder's Path") { [weak browser] in if let browser { put(browser.here.path) } }
+            add("Open in Terminal") { NSWorkspace.shared.open([browser.here], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), configuration: NSWorkspace.OpenConfiguration()) }
+            add("Get Info") { Files.info([browser.here]) }
+            add("Open in Apple's Finder") { Files.apple(browser.here) }
             return menu
         }
-        if !browser.picked.contains(entry.url) { browser.picked = [entry.url] }
+        if !browser.picked.contains(entry.url) { pick([entry.url]) }
         let files = browser.chosen.isEmpty ? [entry] : browser.chosen, urls = files.map(\.url)
         add("Open") { browser.open(files) }
         if entry.folder {
@@ -196,6 +202,17 @@ private final class WideScroll: NSScrollView {
         add("Copy Path") { put(urls.map(\.path).joined(separator: "\n")) }
         add("Duplicate") { browser.duplicate() }
         add("Compress") { browser.compress() }
+        menu.addItem(.separator())
+        let worn = files.map { Set($0.colors) }, all = worn.dropFirst().reduce(worn[0]) { $0.intersection($1) }
+        let dots = NSMenu.palette(colors: tagOrder.map { tagInks[$0] }, titles: tagOrder.map { all.contains($0) ? "Remove \(tagNames[$0])" : tagNames[$0] }) { dots in
+            let now = Set(dots.selectedItems.compactMap { dots.items.firstIndex(of: $0) }.map { tagOrder[$0] })
+            if let one = now.symmetricDifference(all).first { browser.tag(files, one, on: now.contains(one)) }
+        }
+        dots.selectionMode = .selectAny
+        dots.selectedItems = zip(dots.items, tagOrder).filter { all.contains($1) }.map(\.0)
+        let tags = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
+        tags.submenu = dots
+        menu.addItem(tags)
         menu.addItem(.separator())
         add("Hold in the Notch") { Self.hold(urls) }
         add("AirDrop") { airDrop(urls) }
@@ -274,10 +291,43 @@ private final class NameField: NSTextField, NSTextFieldDelegate {
     }
 }
 
+/// Each tag's color, by its number.
+let tagInks: [NSColor] = [.clear, .systemGray, .systemGreen, .systemPurple, .systemBlue, .systemYellow, .systemRed, .systemOrange]
+
+/// A file's color tags, the last three overlapping like Finder's.
+private final class Dots: NSView {
+    var colors: [Int] = [] { didSet { isHidden = colors.isEmpty; needsDisplay = true; setAccessibilityLabel(colors.isEmpty ? nil : "Tags: " + colors.map { tagNames[$0] }.joined(separator: ", ")) } }
+    var wide: CGFloat { colors.isEmpty ? 0 : 11 + CGFloat(min(colors.count, 3) - 1) * 6 }
+    override func draw(_: NSRect) {
+        for (at, one) in colors.suffix(3).enumerated() {
+            let dot = NSBezierPath(ovalIn: NSRect(x: bounds.width - 10 - CGFloat(at) * 6, y: bounds.midY - 4.5, width: 9, height: 9))
+            tagInks[one].setFill()
+            dot.fill()
+            NSColor(white: 0.08, alpha: 1).setStroke()
+            dot.stroke()
+        }
+    }
+}
+
+/// The big picture beside the columns.
+struct Closer: NSViewRepresentable {
+    let entry: Entry
+    func makeNSView(context _: Context) -> NSImageView {
+        let view = Thumb(side: 200)
+        for way in [NSLayoutConstraint.Orientation.horizontal, .vertical] { view.setContentCompressionResistancePriority(.defaultLow, for: way) }
+        return view
+    }
+    func updateNSView(_ view: NSImageView, context _: Context) { (view as? Thumb)?.show(entry) }
+}
+
 /// A file's own picture, or its icon until that's ready.
 private final class Thumb: NSImageView {
     private static let made = NSCache<NSString, NSImage>()
-    private var entry: Entry?, asked: QLThumbnailGenerator.Request?
+    private var entry: Entry?, asked: QLThumbnailGenerator.Request?, side: CGFloat = 88
+    convenience init(side: CGFloat) {
+        self.init(frame: .zero)
+        self.side = side
+    }
 
     func show(_ next: Entry, small: Bool = false) {
         guard entry != next else { return }
@@ -292,11 +342,11 @@ private final class Thumb: NSImageView {
         }
         if next.folder { return image = Prefs.on("lamps") ? Folders.picture(lit: next.changed > Date().addingTimeInterval(-86400)) : NSWorkspace.shared.icon(forFile: next.url.path) }
         if small, let kind = UTType(filenameExtension: next.url.pathExtension), !kind.conforms(to: .image), !kind.conforms(to: .movie) { return image = NSWorkspace.shared.icon(forFile: next.url.path) } // a page this small is a white square
-        let key = "\(next.url.path) \(next.changed.timeIntervalSince1970)" as NSString
+        let key = "\(next.url.path) \(next.changed.timeIntervalSince1970) \(side)" as NSString
         if let known = Self.made.object(forKey: key) { return image = known }
         image = NSWorkspace.shared.icon(forFile: next.url.path)
         guard next.url.pathExtension != "app", !next.away else { return } // looking inside would download it
-        let ask = QLThumbnailGenerator.Request(fileAt: next.url, size: CGSize(width: 88, height: 88), scale: window?.backingScaleFactor ?? 2, representationTypes: .thumbnail)
+        let ask = QLThumbnailGenerator.Request(fileAt: next.url, size: CGSize(width: side, height: side), scale: window?.backingScaleFactor ?? 2, representationTypes: .thumbnail)
         asked = ask
         QLThumbnailGenerator.shared.generateBestRepresentation(for: ask) { [weak self] found, _ in
             guard let picture = found?.nsImage else { return } // its icon will do
@@ -376,7 +426,7 @@ private final class IconShelfView: NSCollectionView {
 /// A picture over its name.
 private final class FileTile: NSCollectionViewItem {
     static let id = NSUserInterfaceItemIdentifier("file")
-    private let picture = Thumb()
+    private let picture = Thumb(), dots = Dots(frame: NSRect(x: 90, y: 118, width: 26, height: 14))
     let name = NameField(labelWithString: "")
 
     override func loadView() {
@@ -386,14 +436,15 @@ private final class FileTile: NSCollectionViewItem {
         picture.frame = NSRect(x: 18, y: 48, width: 88, height: 88)
         name.frame = NSRect(x: 4, y: 8, width: 116, height: 34)
         name.alignment = .center
-        [picture, name].forEach(view.addSubview)
+        [picture, name, dots].forEach(view.addSubview)
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.button)
     }
     func show(_ entry: Entry, in browser: Browser) {
         picture.show(entry)
         name.show(entry, lines: 2, in: browser)
-        view.setAccessibilityLabel(entry.folder ? "\(entry.name), folder" : entry.name)
+        dots.colors = entry.colors
+        view.setAccessibilityLabel(([entry.name] + (entry.folder ? ["folder"] : []) + entry.colors.map { "\(tagNames[$0]) tag" }).joined(separator: ", "))
         paint()
     }
 
@@ -414,7 +465,7 @@ private final class FileTile: NSCollectionViewItem {
 
     func show(_ next: [Row], picked: Set<URL>, renaming: URL?) {
         guard let view = view as? NSTableView else { return }
-        if next != rows || place != browser.place {
+        if next != rows || place != here {
             rows = next
             entries = next.map(\.entry)
             busy = true
@@ -429,7 +480,13 @@ private final class FileTile: NSCollectionViewItem {
             cell.up = order == browser.order ? (order == .name || order == .kind) != browser.flipped : nil
         }
         view.headerView?.needsDisplay = true
-        let want = IndexSet(entries.indices.filter { picked.contains(entries[$0].url) })
+        var want = IndexSet(entries.indices.filter { picked.contains(entries[$0].url) })
+        // The folder that's open in the next column stays marked.
+        if let column, want.isEmpty, browser.trail.indices.contains(column), let at = entries.firstIndex(where: { $0.url == browser.trail[column] }) { want = [at] }
+        if let column, browser.reaching == column, !rows.isEmpty {
+            browser.reaching = nil
+            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        }
         if view.selectedRowIndexes != want {
             busy = true
             view.selectRowIndexes(want, byExtendingSelection: false)
@@ -445,7 +502,7 @@ private final class FileTile: NSCollectionViewItem {
         browser.fold(one.url)
         return true
     }
-    @objc func open() { if let view = view as? NSTableView, let entry = entry(view.clickedRow) { browser.open([entry], anew: NSEvent.modifierFlags.contains(.command)) } }
+    @objc func open() { if let view = view as? NSTableView, let entry = entry(view.clickedRow), column == nil || !entry.folder || NSEvent.modifierFlags.contains(.command) { browser.open([entry], anew: NSEvent.modifierFlags.contains(.command)) } }
 
     func numberOfRows(in _: NSTableView) -> Int { rows.count }
     func tableView(_ view: NSTableView, viewFor column: NSTableColumn?, row at: Int) -> NSView? {
@@ -454,7 +511,7 @@ private final class FileTile: NSCollectionViewItem {
         if order == .name {
             let cell = view.makeView(withIdentifier: column.identifier, owner: nil) as? NameCell ?? NameCell()
             cell.identifier = column.identifier
-            cell.show(rows[at], in: browser)
+            cell.show(rows[at], in: browser, column: self.column != nil)
             return cell
         }
         let cell = view.makeView(withIdentifier: column.identifier, owner: nil) as? WordsCell ?? WordsCell()
@@ -484,6 +541,7 @@ private final class FileTile: NSCollectionViewItem {
 private final class ListShelfView: NSTableView {
     weak var shelf: ListShelf?
     override func keyDown(with event: NSEvent) {
+        if event.keyCode == 123 || event.keyCode == 124, let shelf, let column = shelf.column { return shelf.browser.reach(event.keyCode == 124, from: column) }
         if event.keyCode == 123 || event.keyCode == 124, shelf?.fold(event.keyCode == 124) == true { return }
         if shelf?.key(event) != true { super.keyDown(with: event) }
     }
@@ -535,9 +593,9 @@ private final class WordsCell: NSView {
 
 /// A triangle for a folder, a small picture and the name.
 private final class NameCell: NSView {
-    private let triangle = NSButton(), picture = Thumb(), cloud = NSImageView()
+    private let triangle = NSButton(), picture = Thumb(), cloud = NSImageView(), dots = Dots()
     let name = NameField(labelWithString: "")
-    private var deep = 0, turn: () -> Void = {}
+    private var deep = 0, column = false, turn: () -> Void = {}
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -548,16 +606,19 @@ private final class NameCell: NSView {
         triangle.action = #selector(turned)
         cloud.image = NSImage(systemSymbolName: "icloud.and.arrow.down", accessibilityDescription: "Not downloaded")
         cloud.contentTintColor = NSColor(white: 1, alpha: 0.45)
-        [triangle, picture, name, cloud].forEach(addSubview)
+        [triangle, picture, name, cloud, dots].forEach(addSubview)
     }
     required init?(coder _: NSCoder) { nil }
     @objc private func turned() { turn() }
 
-    func show(_ row: Row, in browser: Browser) {
-        let entry = row.entry, open = browser.isUnfolded(entry.url)
+    func show(_ row: Row, in browser: Browser, column: Bool) {
+        let entry = row.entry, open = !column && browser.isUnfolded(entry.url)
+        self.column = column
+        dots.colors = entry.colors
         deep = row.deep
         triangle.isHidden = !entry.folder || !browser.folds
         triangle.image = NSImage(systemSymbolName: open ? "chevron.down" : "chevron.right", accessibilityDescription: open ? "Close folder" : "Open folder here")?.withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        triangle.isEnabled = !column // in a column it only says there's more
         turn = { [weak browser] in browser?.fold(entry.url) }
         cloud.isHidden = !entry.away
         picture.show(entry, small: true)
@@ -566,10 +627,13 @@ private final class NameCell: NSView {
     }
     override func layout() {
         super.layout()
-        let x = 14 + CGFloat(deep) * 18, middle = bounds.height / 2
-        triangle.frame = NSRect(x: x, y: middle - 9, width: 18, height: 18)
+        let x = column ? -2 : 14 + CGFloat(deep) * 18, middle = bounds.height / 2
+        var end = bounds.width - (column ? 14 : 6)
+        if column, !triangle.isHidden { end -= 16 }
+        triangle.frame = NSRect(x: column ? end : x, y: middle - 9, width: 18, height: 18)
         picture.frame = NSRect(x: x + 20, y: middle - 9, width: 18, height: 18)
-        cloud.frame = NSRect(x: bounds.width - 24, y: middle - 8, width: 16, height: 16)
-        name.frame = NSRect(x: x + 45, y: middle - 8.5, width: max(bounds.width - x - 45 - (cloud.isHidden ? 6 : 28), 40), height: 17)
+        if !dots.isHidden { end -= dots.wide; dots.frame = NSRect(x: end, y: middle - 7, width: dots.wide, height: 14); end -= 6 }
+        if !cloud.isHidden { end -= 16; cloud.frame = NSRect(x: end, y: middle - 8, width: 16, height: 16); end -= 6 }
+        name.frame = NSRect(x: x + 45, y: middle - 8.5, width: max(end - x - 45, 40), height: 17)
     }
 }

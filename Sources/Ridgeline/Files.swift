@@ -10,6 +10,8 @@ import SwiftUI
     static let home = FileManager.default.homeDirectoryForCurrentUser, trash = home.appendingPathComponent(".Trash")
     static let icloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
     static let recents = URL(string: "ridgeline:///Recents")! // a place to be, but not a folder
+    /// Everything with one color.
+    static func tag(_ number: Int) -> URL { URL(string: "ridgeline:///Tags/\(number)")! }
 
     /// Goes to a folder in the window that's already open, in a tab of its own, or in a new window.
     static func open(_ folder: URL? = nil, picking: [URL] = [], anew: Bool = false) {
@@ -104,7 +106,8 @@ import SwiftUI
 }
 
 struct Entry: Identifiable, Equatable, Sendable {
-    let url: URL, name: String, folder: Bool, size: Int?, changed: Date, kind: String, away: Bool
+    let url: URL, name: String, folder: Bool, size: Int?, changed: Date, kind: String, away: Bool, tags: [String]
+    var colors: [Int] { tagColors(tags) }
     var id: URL { url }
 
     static let keys: Set<URLResourceKey> = [.localizedNameKey, .isDirectoryKey, .isPackageKey, .fileSizeKey, .contentModificationDateKey, .localizedTypeDescriptionKey]
@@ -119,6 +122,26 @@ struct Entry: Identifiable, Equatable, Sendable {
         kind = about?.localizedTypeDescription ?? ""
         var facts = stat()
         away = lstat(url.path, &facts) == 0 && facts.st_flags & 0x4000_0000 != 0 // SF_DATALESS: still in the cloud
+        tags = Self.tags(url)
+    }
+
+    // MARK: Color tags
+
+    private static let tagKey = "com.apple.metadata:_kMDItemUserTags"
+    /// With their colors, which macOS's own way to ask leaves out.
+    static func tags(_ file: URL) -> [String] {
+        let long = getxattr(file.path, tagKey, nil, 0, 0, XATTR_NOFOLLOW)
+        guard long > 0 else { return [] }
+        var saved = Data(count: long)
+        guard saved.withUnsafeMutableBytes({ getxattr(file.path, tagKey, $0.baseAddress, long, 0, XATTR_NOFOLLOW) }) == long else { return [] }
+        return (try? PropertyListSerialization.propertyList(from: saved, format: nil)) as? [String] ?? []
+    }
+    static func tag(_ file: URL, _ tags: [String]) throws {
+        // macOS's own way keeps Finder up to date but forgets the colors of tags you've renamed, so those are put back after.
+        try (file as NSURL).setResourceValue(tags.map { String($0.prefix { $0 != "\n" }) }, forKey: .tagNamesKey)
+        guard !tags.isEmpty else { return }
+        let saved = try PropertyListSerialization.data(fromPropertyList: tags, format: .binary, options: 0)
+        guard saved.withUnsafeBytes({ setxattr(file.path, tagKey, $0.baseAddress, saved.count, 0, XATTR_NOFOLLOW) }) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 }
 
@@ -135,6 +158,9 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
     @Published private(set) var entries: [Entry] = []
     @Published private var unfolded: Set<URL> = [] // folders opened in the list
     @Published private var inside: [URL: [Entry]] = [:]
+    /// The folders opened one after another in columns, each inside the one before.
+    @Published private(set) var trail: [URL] = [] { didSet { unfolded = Set(trail) } }
+    var reaching: Int? // the column an arrow key is on its way to
     @Published var picked: Set<URL> = []
     @Published var typed = ""
     @Published private(set) var said = ""
@@ -168,27 +194,45 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
     var chosen: [Entry] { rows.map(\.entry).filter { picked.contains($0.url) } }
     /// Recents and search show files from all over. Everywhere else is one folder.
     var folds: Bool { place.isFileURL && typed.isEmpty }
-    var name: String { place == Files.recents ? "Recents" : place == Files.trash ? "Trash" : place.path == "/" ? "This Mac" : FileManager.default.displayName(atPath: place.path) }
+    /// The folder you're in: the last one open in columns, or else the place itself.
+    var here: URL { folds ? trail.last ?? place : place }
+    var name: String {
+        if !place.isFileURL { return place == Files.recents ? "Recents" : tagNames[Int(place.lastPathComponent) ?? 0] }
+        return Self.name(here)
+    }
+    static func name(_ place: URL) -> String { place == Files.trash ? "Trash" : place.path == "/" ? "This Mac" : FileManager.default.displayName(atPath: place.path) }
 
     // MARK: Going places
 
     func go(_ folder: URL, picking: [URL] = []) {
         let next = folder.standardizedFileURL
         wanted = Set(picking.map(onDisk))
-        guard next != place else { return look() }
+        guard next != place else {
+            trail = []
+            return look()
+        }
         back.append(place)
         ahead = []
         move(next)
     }
     func goBack() { if let last = back.popLast() { ahead.append(place); wanted = [onDisk(place)]; move(last) } }
     func goAhead() { if let next = ahead.popLast() { back.append(place); move(next) } }
-    func up() { if place.isFileURL, place.path != "/" { go(place.deletingLastPathComponent(), picking: [place]) } }
+    func up() {
+        if !trail.isEmpty {
+            let to = picked == [trail.last!] ? trail.dropLast().last : trail.last
+            trail = Array(trail.prefix { $0 != to && to != nil }) // it opens again, because it's picked
+            picked = to.map { [$0] } ?? []
+            reaching = trail.count
+            return look()
+        }
+        if place.isFileURL, place.path != "/" { go(place.deletingLastPathComponent(), picking: [place]) }
+    }
     private func move(_ next: URL) {
         place = next
         typed = ""
         picked = []
         renaming = nil
-        unfolded = []
+        trail = []
         inside = [:]
         scrolled = nil
         look()
@@ -229,15 +273,49 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
         follow()
     }
 
+    // MARK: Columns
+
+    static var inColumns: Bool { Prefs.text("filesLook") == "Columns" }
+    var columns: [(folder: URL, entries: [Entry])] { [(place, entries)] + (folds ? trail.map { ($0, inside[$0] ?? []) } : []) }
+    /// Picking a folder in one column opens it in the next. `column` is nil for icons and the list.
+    func pick(_ files: Set<URL>, in column: Int?) {
+        picked = files
+        guard let column else { return }
+        let next = Array(trail.prefix(column)) + (folds ? columns[min(column, columns.count - 1)].entries.filter { files.count == 1 && $0.folder && files.contains($0.url) }.map(\.url) : [])
+        guard next != trail else { return }
+        trail = next
+        soon?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.look() } // so running down a column with the arrow keys reads only the folder you stop on
+        soon = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+    }
+    /// Left and right go from column to column.
+    func reach(_ right: Bool, from column: Int) {
+        if right {
+            guard column < trail.count, let first = inside[trail[column]]?.first else { return }
+            reaching = column + 1
+            pick([first.url], in: column + 1)
+        } else if column > 0 {
+            reaching = column - 1
+            pick([trail[column - 1]], in: column - 1)
+        }
+    }
+    /// Icons and the list carry on from the last folder that was open in columns.
+    func settle(_ look: String) {
+        if look != "Columns", !trail.isEmpty { return go(here, picking: Array(picked)) }
+        if look != "List", trail.isEmpty { foldAll() }
+        if look == "Columns" { self.look() }
+    }
+
     // MARK: What's here
 
     func look() {
         turn += 1
-        let place = place, recents = place == Files.recents, home = Files.home, typed = typed.trimmingCharacters(in: .whitespaces), hidden = Prefs.on("filesHidden"), order = order, flipped = flipped, unfolded = unfolded, now = turn
+        let place = place, tag = place.path.hasPrefix("/Tags/") && !place.isFileURL ? Int(place.lastPathComponent) : nil, elsewhere = !place.isFileURL, home = Files.home, typed = typed.trimmingCharacters(in: .whitespaces), hidden = Prefs.on("filesHidden"), order = order, flipped = flipped, unfolded = unfolded, now = turn
         Task {
             let (found, inside) = await Task.detached { () -> ([Entry]?, [URL: [Entry]]) in
                 func list(_ folder: URL) -> [URL]? { (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(Entry.keys), options: hidden ? [] : .skipsHiddenFiles))?.map(\.standardizedFileURL) }
-                if recents { return (sorted(lately(in: home).filter { typed.isEmpty || $0.name.localizedCaseInsensitiveContains(typed) }, by: order, flipped), [:]) }
+                if elsewhere { return (sorted((tag.map { wearing($0, in: home) } ?? lately(in: home)).filter { typed.isEmpty || $0.name.localizedCaseInsensitiveContains(typed) }, by: order, flipped), [:]) }
                 guard var urls = list(place) else { return (nil, [:]) }
                 if !typed.isEmpty {
                     urls = urls.filter { $0.lastPathComponent.localizedCaseInsensitiveContains(typed) }
@@ -257,6 +335,19 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
             let here = Set(rows.map(\.entry.url))
             picked = wanted.isEmpty ? picked.intersection(here) : wanted.intersection(here)
             wanted = []
+            if Self.inColumns, folds {
+                // A folder that's gone closes, and one that's picked opens.
+                var still: [URL] = [], column = entries
+                for folder in trail where still.count == (trail.firstIndex(of: folder) ?? 0) && column.contains(where: { $0.url == folder }) {
+                    still.append(folder)
+                    column = self.inside[folder] ?? []
+                }
+                if picked.count == 1, let one = chosen.first, one.folder, !still.contains(one.url) {
+                    let parent = one.url.deletingLastPathComponent().path
+                    still = Array(still.prefix((still.firstIndex { $0.path == parent } ?? -1) + 1)) + [one.url]
+                }
+                if still != trail { trail = still; look() }
+            }
         }
         follow()
     }
@@ -325,7 +416,7 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
 
     func newFolder() {
         guard place.isFileURL else { return said = "Open a folder first" }
-        let to = place.appendingPathComponent(freeName("New folder", folder: true) { [place] in there(place.appendingPathComponent($0)) })
+        let place = here, to = place.appendingPathComponent(freeName("New folder", folder: true) { there(place.appendingPathComponent($0)) })
         do { try FileManager.default.createDirectory(at: to, withIntermediateDirectories: false) } catch { return said = error.localizedDescription }
         canUndo("New Folder", made: [to])
         wanted = [onDisk(to)]
@@ -367,7 +458,22 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
     func paste(moving: Bool) {
         guard place.isFileURL else { return said = "Open a folder first" }
         let files = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-        files.isEmpty ? (said = "There are no files on the clipboard") : bring(files, into: place, moving: moving)
+        files.isEmpty ? (said = "There are no files on the clipboard") : bring(files, into: here, moving: moving)
+    }
+
+    /// A color on every file, or off all of them.
+    func tag(_ files: [Entry], _ number: Int, on: Bool) { retag(files.map { ($0.url, tagged($0.tags, number, on: on)) }) }
+    private func retag(_ changes: [(URL, [String])]) {
+        var before: [(URL, [String])] = []
+        for (file, tags) in changes {
+            let was = Entry.tags(file)
+            guard was != tags else { continue }
+            do { try Entry.tag(file, tags); before.append((file, was)) } catch { said = error.localizedDescription }
+        }
+        guard !before.isEmpty else { return }
+        undo.registerUndo(withTarget: self) { browser in MainActor.assumeIsolated { browser.retag(before) } }
+        undo.setActionName("Tags")
+        look()
     }
 
     /// Runs away from the window, so a big copy never holds it up.
@@ -428,6 +534,10 @@ private func lately(in home: URL) -> [Entry] {
     lines(ask("/usr/bin/mdfind", ["-onlyin", home.path, "kMDItemLastUsedDate >= $time.now(-2592000) && kMDItemContentTypeTree != 'public.folder' && kMDItemContentTypeTree != 'com.apple.application'"])).filter(isYours)
         .compactMap { path in MDItemCreate(nil, path as CFString).flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }.map { (path, $0) } }
         .sorted { $0.1 > $1.1 }.prefix(200).map { Entry(URL(fileURLWithPath: $0.0).standardizedFileURL, used: $0.1) }.filter { !$0.folder }
+}
+/// Everything with a color tag. Spotlight knows a renamed tag by its color only when it was the last one put on.
+private func wearing(_ number: Int, in home: URL) -> [Entry] {
+    lines(ask("/usr/bin/mdfind", ["-onlyin", home.path, "kMDItemUserTags == '\(tagNames[number])' || kMDItemFSLabel == \(number)"])).filter(isYours).prefix(400).map { Entry(URL(fileURLWithPath: $0).standardizedFileURL) }
 }
 /// The folder that a link or an alias leads to.
 private func folderBehind(_ file: URL) -> URL? {
@@ -515,24 +625,25 @@ final class FilesWindow: NSWindow, NSWindowDelegate, QLPreviewPanelDataSource {
         case ("[", [.command, .shift]), ("{", [.command, .shift]): tabs.step(-1)
         case ("]", [.command, .shift]), ("}", [.command, .shift]): tabs.step(1)
         case ("m", .command): miniaturize(nil)
-        case ("n", .command): Files.open(browser.place, anew: true)
+        case ("n", .command): Files.open(browser.here, anew: true)
         case ("n", [.command, .shift]): browser.newFolder()
         case ("f", .command): NotificationCenter.default.post(name: Self.find, object: browser)
         case ("[", .command): browser.goBack()
         case ("]", .command): browser.goAhead()
         case ("1", .command): Prefs.store.set("Icons", forKey: "filesLook")
         case ("2", .command): Prefs.store.set("List", forKey: "filesLook")
+        case ("3", .command): Prefs.store.set("Columns", forKey: "filesLook")
         case (".", [.command, .shift]), (">", [.command, .shift]): Prefs.store.set(!Prefs.on("filesHidden"), forKey: "filesHidden"); browser.look()
         case _ where typing: return super.performKeyEquivalent(with: event)
         case (_, [.command, .shift]) where Self.shortcuts[key] != nil: browser.go(Self.shortcuts[key]!)
-        case ("i", .command): Files.info(browser.picked.isEmpty && browser.place.isFileURL ? [browser.place] : browser.chosen.map(\.url))
+        case ("i", .command): Files.info(browser.picked.isEmpty && browser.place.isFileURL ? [browser.here] : browser.chosen.map(\.url))
         case ("c", .command): browser.copy()
         case ("v", .command): browser.paste(moving: false)
         case ("v", [.command, .option]), ("√", [.command, .option]): browser.paste(moving: true)
         case ("d", .command): browser.duplicate()
         case ("o", .command): browser.open(browser.chosen)
         case ("z", .command): browser.takeBack()
-        case ("a", .command): browser.picked = Set(browser.rows.map(\.entry.url))
+        case ("a", .command): browser.picked = Set((Browser.inColumns ? browser.columns.last { !$0.entries.isEmpty }?.entries ?? [] : browser.rows.map(\.entry)).map(\.url))
         case _ where event.keyCode == 51 && held == .command: browser.bin(browser.chosen.map(\.url))
         case _ where event.keyCode == 126: browser.up()
         case _ where event.keyCode == 125: browser.open(browser.chosen)
@@ -592,21 +703,21 @@ private struct FilesView: View {
                 if tabs.all.count > 1 { strip }
                 ZStack {
                     Group {
-                        if look == "List" { FileList(browser: browser, rows: browser.rows, picked: browser.picked, renaming: browser.renaming) } else { FileGrid(browser: browser, entries: browser.entries, picked: browser.picked, renaming: browser.renaming) }
+                        if look == "Columns" { columns } else if look == "List" { FileList(browser: browser, rows: browser.rows, picked: browser.picked, renaming: browser.renaming) } else { FileGrid(browser: browser, entries: browser.entries, picked: browser.picked, renaming: browser.renaming) }
                     }
                     .id(ObjectIdentifier(browser))
-                    if browser.closed { shut } else if browser.entries.isEmpty { Text(!browser.typed.isEmpty ? "Nothing called that" : browser.place == Files.recents ? "Files you open show up here" : "Nothing here").foregroundStyle(quiet).allowsHitTesting(false) }
+                    if browser.closed { shut } else if browser.entries.isEmpty { Text(!browser.typed.isEmpty ? "Nothing called that" : browser.place == Files.recents ? "Files you open show up here" : !browser.place.isFileURL ? "Nothing has this color yet" : "Nothing here").foregroundStyle(quiet).allowsHitTesting(false) }
                 }
                 foot
             }
         }
         .background(Frost().overlay(Color(nsColor: NSColor(hex: "#04080f")).opacity(0.62))).ignoresSafeArea()
         .onAppear { titled(browser.name); mounted() }
-        .onChange(of: browser.place) { titled(browser.name) }
+        .onChange(of: browser.here) { titled(browser.name) }
         .onChange(of: browser.picked) { (NSApp.keyWindow as? FilesWindow)?.pickedChanged() }
         .onChange(of: hidden) { browser.look() }
-        .onChange(of: look) { if look != "List" { browser.foldAll() } }
-        .onChange(of: ObjectIdentifier(browser)) { if look != "List" { browser.foldAll() } }
+        .onChange(of: look) { browser.settle(look) }
+        .onChange(of: ObjectIdentifier(browser)) { browser.settle(look) }
         .task(id: browser.typed) {
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { browser.look() }
@@ -647,11 +758,24 @@ private struct FilesView: View {
                 ForEach(favorites, id: \.at) { row($0) }
                 heading("Locations")
                 ForEach(locations, id: \.at) { row($0) }
+                heading("Tags")
+                HStack(spacing: 0) { ForEach(tagOrder, id: \.self) { dot($0) } }.padding(.leading, 5)
             }
             .padding(EdgeInsets(top: 48, leading: 12, bottom: 16, trailing: 6))
         }
     }
     private func heading(_ words: String) -> some View { Text(words).font(.system(size: 11, weight: .semibold)).foregroundStyle(quiet.opacity(0.7)).padding(EdgeInsets(top: 14, leading: 10, bottom: 4, trailing: 0)).accessibilityAddTraits(.isHeader) }
+
+    /// Click for everything with that color. Drop files to give it to them.
+    private func dot(_ number: Int) -> some View {
+        let place = Files.tag(number), here = browser.place == place
+        return Button { NSEvent.modifierFlags.contains(.command) ? Files.tab(place) : browser.go(place) } label: {
+            Circle().fill(Color(nsColor: tagInks[number])).frame(width: 11, height: 11).padding(4)
+                .overlay(Circle().stroke(bright, lineWidth: 1.5).opacity(here || over == place ? 1 : 0)).frame(width: 25, height: 26).contentShape(Rectangle())
+        }
+        .help(tagNames[number]).accessibilityLabel("\(tagNames[number]) tag").accessibilityAddTraits(here ? .isSelected : [])
+        .dropDestination(for: URL.self) { files, _ in browser.tag(files.map { Entry($0) }, number, on: true); return true } isTargeted: { over = $0 ? place : nil }
+    }
 
     private func row(_ one: Place) -> some View {
         let place = one.at, here = browser.place.path == place.path
@@ -687,20 +811,21 @@ private struct FilesView: View {
             arrow("chevron.right", "Forward", browser.ahead.isEmpty) { browser.goAhead() }
             Text(browser.name).font(.system(size: 22, weight: .light)).lineLimit(1).padding(.leading, 8)
             Spacer(minLength: 16)
-            arrow("square.grid.2x2", "Show as icons", false) { look = "Icons" }.foregroundStyle(look == "List" ? quiet.opacity(0.6) : warm).accessibilityAddTraits(look == "List" ? [] : .isSelected)
-            arrow("list.bullet", "Show as a list", false) { look = "List" }.foregroundStyle(look == "List" ? warm : quiet.opacity(0.6)).accessibilityAddTraits(look == "List" ? .isSelected : [])
+            ForEach([("square.grid.2x2", "Icons"), ("list.bullet", "List"), ("rectangle.split.3x1", "Columns")], id: \.1) { icon, name in
+                arrow(icon, "Show as \(name.lowercased())", false) { look = name }.foregroundStyle(look == name ? warm : quiet.opacity(0.6)).accessibilityAddTraits(look == name ? .isSelected : [])
+            }
             arrow("plus", "New tab", false) { Files.tab(Files.recents) }
             Menu {
                 if browser.place.isFileURL { Button("New Folder") { browser.newFolder() } }
                 Button("New Tab") { Files.tab(Files.recents) }
-                Button("New Window") { Files.open(browser.place, anew: true) }
-                if !(favorites + locations).contains(where: { $0.at.path == browser.place.path }), browser.place.isFileURL { Button("Add This Folder to the Sidebar") { pinned += (pinned.isEmpty ? "" : "\n") + browser.place.path } }
+                Button("New Window") { Files.open(browser.here, anew: true) }
+                if !(favorites + locations).contains(where: { $0.at.path == browser.here.path }), browser.place.isFileURL { Button("Add This Folder to the Sidebar") { pinned += (pinned.isEmpty ? "" : "\n") + browser.here.path } }
                 Divider()
                 Picker("Sort By", selection: Binding { browser.order } set: { browser.sort(by: $0) }) { ForEach(Browser.Order.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 Toggle("Show Hidden Files", isOn: $hidden)
                 Divider()
-                if browser.place == Files.trash { Button("Empty Trash…") { emptyTrash() } }
-                Button("Open in Apple's Finder") { Files.apple(browser.place.isFileURL ? browser.place : Files.home) }
+                if browser.here == Files.trash { Button("Empty Trash…") { emptyTrash() } }
+                Button("Open in Apple's Finder") { Files.apple(browser.place.isFileURL ? browser.here : Files.home) }
             } label: { Image(systemName: "ellipsis").font(.system(size: 14)).frame(width: 34, height: 34).contentShape(Rectangle()) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
             HStack(spacing: 8) {
@@ -710,6 +835,34 @@ private struct FilesView: View {
             .padding(.horizontal, 12).frame(width: 180, height: 30).background(Capsule().fill(.white.opacity(0.08))).padding(.leading, 6)
         }
         .padding(EdgeInsets(top: 14, leading: 14, bottom: 8, trailing: 16))
+    }
+    /// A folder in each column, then a closer look at the file you've picked.
+    private var columns: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(Array(browser.columns.enumerated()), id: \.element.folder) { at, column in
+                        FileList(browser: browser, rows: column.entries.map { Row(entry: $0, deep: 0) }, picked: browser.picked, renaming: browser.renaming, column: at, folder: column.folder).frame(width: 236)
+                        Rectangle().fill(.white.opacity(0.08)).frame(width: 1)
+                    }
+                    if browser.chosen.count == 1, let one = browser.chosen.first, !one.folder { closer(one) }
+                    Color.clear.frame(width: 1).id("end")
+                }
+            }
+            .onChange(of: browser.trail) { reader.scrollTo("end", anchor: .trailing) }
+            .onChange(of: browser.picked) { reader.scrollTo("end", anchor: .trailing) }
+        }
+    }
+    private func closer(_ one: Entry) -> some View {
+        VStack(spacing: 6) {
+            Closer(entry: one).frame(width: 200, height: 200).padding(.bottom, 8)
+            Text(one.name).font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.center).lineLimit(3)
+            Text([one.kind, one.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(quiet)
+            Text("\(browser.place == Files.recents ? "Opened" : "Changed") \(one.changed.formatted(date: .abbreviated, time: .shortened))").foregroundStyle(quiet)
+            if !one.colors.isEmpty { HStack(spacing: 5) { ForEach(one.colors, id: \.self) { Circle().fill(Color(nsColor: tagInks[$0])).frame(width: 10, height: 10) } }.padding(.top, 4).accessibilityElement().accessibilityLabel("Tags: " + one.colors.map { tagNames[$0] }.joined(separator: ", ")) }
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 12)).padding(EdgeInsets(top: 24, leading: 20, bottom: 0, trailing: 20)).frame(width: 260)
     }
     private var strip: some View {
         HStack(spacing: 4) { ForEach(tabs.all, id: \.id) { TabChip(browser: $0, tabs: tabs, on: $0 === browser) } }.padding(EdgeInsets(top: 0, leading: 16, bottom: 6, trailing: 16))
@@ -725,7 +878,7 @@ private struct FilesView: View {
                     let trail = path
                     ForEach(trail, id: \.self) { step in
                         if step != trail.first { Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(quiet.opacity(0.6)) }
-                        Button(step == Files.recents ? "Recents" : step.path == "/" ? "This Mac" : FileManager.default.displayName(atPath: step.path)) { browser.go(step) }.foregroundStyle(step == trail.last ? bright : quiet)
+                        Button(!step.isFileURL ? browser.name : step.path == "/" ? "This Mac" : FileManager.default.displayName(atPath: step.path)) { browser.go(step) }.foregroundStyle(step == trail.last ? bright : quiet)
                     }
                 }
             }
@@ -737,7 +890,7 @@ private struct FilesView: View {
     private var path: [URL] {
         // Recents and search say where the one you picked is.
         let chosen = browser.chosen
-        var all = [!browser.folds && chosen.count == 1 ? chosen[0].url.deletingLastPathComponent().standardizedFileURL : browser.place]
+        var all = [!browser.folds && chosen.count == 1 ? chosen[0].url.deletingLastPathComponent().standardizedFileURL : browser.here]
         let roots = Set(locations.map(\.at.path))
         while let last = all.last, last.isFileURL, !roots.contains(last.path), last.path != "/", last.path != Files.home.path, all.count < 20 { all.append(last.deletingLastPathComponent().standardizedFileURL) }
         return all.reversed()
@@ -746,7 +899,7 @@ private struct FilesView: View {
         if !browser.busy.isEmpty { return browser.busy }
         if !browser.said.isEmpty { return browser.said }
         let chosen = browser.chosen
-        if chosen.isEmpty { return browser.entries.count == 1 ? "1 item" : "\(browser.entries.count) items" }
+        if chosen.isEmpty { let count = browser.columns.last?.entries.count ?? 0; return count == 1 ? "1 item" : "\(count) items" }
         let size = chosen.compactMap(\.size).reduce(0, +), weight = size > 0 ? ", " + ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file) : ""
         return chosen.count == 1 ? "\(chosen[0].kind)\(weight), \(chosen[0].changed.formatted(date: .abbreviated, time: .shortened))" : "\(chosen.count) picked\(weight)"
     }
@@ -782,7 +935,7 @@ private struct TabChip: View {
             Button("Close Other Tabs") { tabs.pick(browser); tabs.all.filter { $0 !== browser }.forEach { tabs.close($0) } }
             Button("Move Tab to New Window") { if tabs.close(browser) { Files.open(browser) } }
         }
-        .dropDestination(for: URL.self) { files, _ in browser.drop(files, on: browser.place) } isTargeted: { over = $0 && browser.place.isFileURL }
+        .dropDestination(for: URL.self) { files, _ in browser.drop(files, on: browser.here) } isTargeted: { over = $0 && browser.place.isFileURL }
     }
 }
 
