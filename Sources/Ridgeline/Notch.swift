@@ -474,6 +474,8 @@ class KeyPanel: NSPanel {
     /// A menu for a right click, or a click with Control held.
     var rightClicked: () -> NSMenu? = { nil }
     override func sendEvent(_ event: NSEvent) {
+        // While another app is in front, macOS gives a panel the keyboard only after the click, so a text box in it would take two.
+        if event.type == .leftMouseDown, !isKeyWindow, !becomesKeyOnlyIfNeeded || contentView?.hitTest(event.locationInWindow)?.needsPanelToBecomeKey == true { makeKey() }
         guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control), let menu = rightClicked(), let contentView else { return super.sendEvent(event) }
         NSMenu.popUpContextMenu(menu, with: event, for: contentView)
     }
