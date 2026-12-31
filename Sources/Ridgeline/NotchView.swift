@@ -55,7 +55,7 @@ struct NotchView: View {
 
     private var spot: Spot? {
         guard media.track != nil else { return nil }
-        if notch.open == .now { return Spot(x: 32, y: notch.cutout.height + 18, side: 132) }
+        if notch.open == .now { return Spot(x: 32, y: notch.cutout.height + 66, side: 132) }
         if notch.open == nil, notch.notice?.icon == "cover", notch.level == nil, !voice.isActive { return Spot(x: 22, y: notch.cutout.height + 4, side: 44) }
         return notch.isIdle && notch.ear == nil && notch.kind("notchLeft") == .song && !notch.sides[0].isEmpty ? Spot(x: 14, y: (notch.cutout.height - 20) / 2, side: 20) : nil
     }
@@ -94,9 +94,9 @@ struct NotchView: View {
             if let open = notch.open {
                 panel(open).padding(open == .settings ? EdgeInsets() : EdgeInsets(top: 10, leading: 32, bottom: 0, trailing: 32))
                     .environment(\.plainPills, open != .settings)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.bottom, open == .settings ? 58 : 62).padding(.top, top).id(open).transition(away)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.bottom, open == .settings ? 9 : 14).padding(.top, top + (open == .settings ? 54 : 48)).id(open).transition(away)
                 Group { if let level = notch.level { LevelBar(level: level, tint: tint).padding(.horizontal, 32).frame(width: 560, height: 48).transition(away) } else { row(open).transition(away) } }
-                    .padding(.bottom, open == .settings ? 5 : 14).frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.top, top)
             } else if let pull = notch.pull {
                 VStack(spacing: 0) {
                     Text("\(pulled(pull))").font(.system(size: 58, weight: .ultraLight)).monospacedDigit().contentTransition(.numericText())
@@ -134,7 +134,7 @@ struct NotchView: View {
         }
     }
 
-    /// Every panel you turned on, in one row along the bottom.
+    /// Every panel you turned on, in one row under the camera.
     private func row(_ open: Notch.Panel) -> some View {
         let all = notch.panels + [.settings]
         return HStack(spacing: 0) {
@@ -147,7 +147,7 @@ struct NotchView: View {
         .overlay(alignment: .trailing) {
             if open == .settings { HStack(spacing: 0) { nav("circle.lefthalf.filled", "Dim the rest", lit: dim) { dim.toggle() }; nav("ladybug", "Report a bug", lit: false) { notch.report() } }.offset(x: 136) }
         }
-        .fall(5)
+        .fall(0)
     }
     private func nav(_ icon: String, _ name: String, lit: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon).font(.system(size: 18, weight: .light)).frame(width: min(52, 520 / CGFloat(notch.panels.count + 1)), height: 48).contentShape(Rectangle()) }
