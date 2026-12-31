@@ -114,12 +114,17 @@ public func pinged(_ text: String) -> (time: Double?, lost: Double) {
 /// Splits "essay outline friday 4pm" into the words and the time. No date when there's no time of day in it.
 public func captured(_ text: String) -> (title: String, date: Date?) {
     let whole = NSRange(text.startIndex..., in: text)
-    guard let finder = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue), let hit = finder.matches(in: text, range: whole).first(where: { $0.date != nil }), let place = Range(hit.range, in: text) else { return (text, nil) }
+    guard let finder = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue), let hit = finder.matches(in: text, range: whole).first(where: { $0.date != nil }), let place = Range(hit.range, in: text), var date = hit.date else { return (text, nil) }
+    // macOS answers "due January 8 at 11:59 PM" with this very moment.
+    if abs(date.timeIntervalSinceNow) < 5 {
+        guard let read = moments(text, sent: Date(), calendar: .current).first(where: \.timed) else { return (text, nil) }
+        date = read.date
+    }
     let when = text[place].lowercased()
     guard when.range(of: #"\d\s*(am|pm|a\.m|p\.m)|\d:\d\d|noon|midnight"#, options: .regularExpression) != nil else { return (text, nil) }
     var title = text.replacingCharacters(in: place, with: " ").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-    title = title.replacingOccurrences(of: #"\s+(at|on|by|for|from)$"#, with: "", options: [.regularExpression, .caseInsensitive])
-    return (title.isEmpty ? text : title, hit.date)
+    title = title.replacingOccurrences(of: #"(\s+(at|on|by|for|from|is|due))+$"#, with: "", options: [.regularExpression, .caseInsensitive])
+    return (title.isEmpty ? text : title, date)
 }
 
 // MARK: Startup

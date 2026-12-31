@@ -47,7 +47,7 @@ public func deadlines(subject: String, body: String, sent: Date, calendar: Calen
 }
 
 /// The days a line names, in order, each with its time if there is one next to it. macOS has a finder for this, but it reads everything as if it were written now.
-private func moments(_ line: String, sent: Date, calendar: Calendar) -> [(place: NSRange, date: Date, timed: Bool)] {
+func moments(_ line: String, sent: Date, calendar: Calendar) -> [(place: NSRange, date: Date, timed: Bool)] {
     let month = #"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"#, week = #"(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day|mon|tues?|thur?s?|fri)"#
     let day = #"(\d{1,2})(?:st|nd|rd|th)?\b"#, year = #"(?:,?\s+(20\d\d)\b)?"#
     // 1-3 January 8, 2027   4-6 8 January 2027   7-9 1/8/27   10-12 2027-01-08   13 Friday, tomorrow
