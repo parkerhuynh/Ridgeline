@@ -57,7 +57,8 @@ import SwiftUI
     private static func came(_ window: AXUIElement) {
         var kind: CFTypeRef?
         AXUIElementCopyAttributeValue(window, kAXIdentifierAttribute as CFString, &kind)
-        guard !Files.theirs, kind as? String == "FinderWindow" else { return } // copying and Get Info stay Finder's
+        if CommandLine.arguments.contains("--takeover") { NSLog("Finder made a window: \(kind as? String ?? "no name")") }
+        guard kind as? String == "FinderWindow" else { return } // copying and Get Info stay Finder's
         NSRunningApplication(processIdentifier: watched)?.hide()
         Files.match(hidden: true)
     }

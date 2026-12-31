@@ -51,7 +51,7 @@ import SwiftUI
         guard Prefs.on("ownFiles") else { return }
         guard !asking else { return again = again || hidden }
         guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first, hidden || !Windows.open(of: finder.processIdentifier).isEmpty else { return theirs = false }
-        guard !theirs else { return }
+        guard hidden || !theirs else { return }
         asking = true
         Task {
             var said = "", found = finderWindows("")
@@ -69,8 +69,9 @@ import SwiftUI
                 say("macOS needs your OK to swap Finder's windows", "Open Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!) }
             }
             if found.folders.isEmpty { // a search or an info window, which stay Finder's
-                theirs = true
                 finder.unhide()
+                theirs = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if Windows.open(of: finder.processIdentifier).isEmpty { theirs = false } }
             }
             if again { again = false; match(hidden: true) }
         }

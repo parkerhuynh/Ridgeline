@@ -15,7 +15,19 @@ enum Pictures {
     static func art(_ key: String, _ make: () -> CGImage?) -> IOSurface? {
         if let art = shown[key]?.art { return art }
         shown = shown.filter { $0.value.art != nil }
-        guard let picture = autoreleasepool(invoking: make), let art = IOSurface(properties: [.width: picture.width, .height: picture.height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]) else { return nil }
+        tidySoon()
+        return autoreleasepool { draw(key, make) }
+    }
+    /// What was only needed to make the pictures goes back to macOS, which otherwise leaves it with Ridgeline for good.
+    static func tidySoon() {
+        tidy?.cancel()
+        let next = DispatchWorkItem { malloc_zone_pressure_relief(nil, 0) }
+        tidy = next
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: next)
+    }
+    private static var tidy: DispatchWorkItem?
+    private static func draw(_ key: String, _ make: () -> CGImage?) -> IOSurface? {
+        guard let picture = make(), let art = IOSurface(properties: [.width: picture.width, .height: picture.height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]) else { return nil }
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         art.setAttachment(CGColorSpace.sRGB, forKey: kIOSurfaceColorSpace as String)
         art.lock(options: [], seed: nil)

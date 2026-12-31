@@ -210,7 +210,7 @@ private final class AwayWindow: NSWindow {
         last = scenery
         // Drawing it takes a good part of a second, so it waits until things have settled, such as after opening.
         soon?.cancel()
-        let next = DispatchWorkItem { MainActor.assumeIsolated { draw(scenery) } }
+        let next = DispatchWorkItem { MainActor.assumeIsolated { autoreleasepool { draw(scenery) }; Pictures.tidySoon() } }
         soon = next
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: next)
     }
