@@ -1,4 +1,5 @@
 import OSLog
+import RidgelineCore
 import SwiftUI
 
 /// A short walk through what Ridgeline does. Every stop has a switch, so you can turn off what you don't want on the way.
@@ -6,14 +7,14 @@ struct TourView: View {
     struct Stop { let icon: String, title: String, words: String, keys: String, name: String, act: Act? }
     static let stops = [
         Stop(icon: "mountain.2", title: "The mountain is your day", words: "The climber crosses the ridge from morning to night, with your events along the way and a tent at the end. The sky, snow, wind and stars are the real ones outside. Click the climber to go closer.", keys: "climber", name: "The climber", act: nil),
-        Stop(icon: "rectangle.topthird.inset.filled", title: "The notch holds everything", words: "Click it for music, notes, files and Claude's limits. Drag it down for a timer. Drop files on it to keep them. Every setting is behind its gear.", keys: "notch", name: "The notch", act: .notes),
+        Stop(icon: "rectangle.topthird.inset.filled", title: "The notch holds everything", words: "Click it for music, your day, Podium's to-dos, notes, files and Claude's limits. Drag it down for a timer. Drop files on it to keep them. Every setting is in it too, last in the row.", keys: "notch", name: "The notch", act: .notes),
         Stop(icon: "dock.rectangle", title: "One dock", words: "Rest the pointer on an app to see its windows. Right-click to quit it. Drag icons into the order you like.", keys: "dock", name: "Ridgeline's dock", act: nil),
         Stop(icon: "folder", title: "Your files", words: "Folders open in Ridgeline's own windows. Press Space for a quick look, and Command Z to undo anything.", keys: "ownFiles", name: "Ridgeline's file windows", act: .browse),
         Stop(icon: "rectangle.lefthalf.filled", title: "Windows that stay tidy", words: "Drag one to an edge, or hold Control Option and press an arrow. Rest it on the right edge a moment longer and it parks there until you click it.", keys: "park", name: "Park windows at the edge", act: nil),
         Stop(icon: "command", title: "Hold Command", words: "Every shortcut in the app you're using, for as long as you hold it. Hold Control and Option for the tool wheel instead.", keys: "holdKeys", name: "Show shortcuts", act: nil),
         Stop(icon: "magnifyingglass", title: "Search everything", words: "Control Option Space finds apps, files, notes and messages, and does sums.", keys: "searchAll", name: "Search files, notes and messages too", act: nil),
-        Stop(icon: "circle.lefthalf.filled", title: "Dim the rest", words: "Darkens everything behind the window you're in. It's in the notch, next to the gear, and starts off.", keys: "dim", name: "Dim the rest", act: nil),
-        Stop(icon: "ladybug", title: "If something looks wrong", words: "Press the ladybug in the notch. It saves a picture of your screen and what you say went wrong in one file, ready to send. Nothing leaves your Mac by itself.", keys: "", name: "", act: nil),
+        Stop(icon: "circle.lefthalf.filled", title: "Dim the rest", words: "Darkens everything behind the window you're in. It's in the notch's settings, at the bottom right, and starts off.", keys: "dim", name: "Dim the rest", act: nil),
+        Stop(icon: "ladybug", title: "If something looks wrong", words: "Press the ladybug in the notch's settings. It saves a picture of your screen and what you say went wrong in one file, ready to send. Nothing leaves your Mac by itself.", keys: "", name: "", act: nil),
     ]
     let run: (Act) -> Void, close: () -> Void
     @ObservedObject var place: TourPlace
@@ -37,6 +38,32 @@ struct TourView: View {
                 Button(place.at == Self.stops.count - 1 ? "Done" : "Next") { if !place.go(1) { close() } }.buttonStyle(Pill(fill: warm, ink: ink))
             }
             .padding(.top, 34)
+        }
+        .frame(width: 640)
+    }
+}
+
+/// What came with this version, from the same notes as its release page.
+struct NewsView: View {
+    let close: () -> Void
+    private let parts = news((try? String(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/NOTES.md"), encoding: .utf8)) ?? "")
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("What's new").font(.system(size: 42, weight: .light))
+            Text("Ridgeline \(Updater.current)").font(.system(size: 18)).foregroundStyle(quiet).padding(.top, 6)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                        VStack(alignment: .leading, spacing: 8) {
+                            if !part.title.isEmpty { Text(part.title).font(.system(size: 20, weight: .medium)).foregroundStyle(warm) }
+                            ForEach(part.lines, id: \.self) { Text($0).font(.system(size: 16)).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize).frame(maxHeight: min((NSScreen.main?.frame.height ?? 900) - 330, 560)).fixedSize(horizontal: false, vertical: true).padding(.top, 30)
+            HStack { Spacer(); Button("Done", action: close).buttonStyle(Pill(fill: warm, ink: ink)).keyboardShortcut(.defaultAction) }.padding(.top, 30)
         }
         .frame(width: 640)
     }

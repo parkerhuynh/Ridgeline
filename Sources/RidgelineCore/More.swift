@@ -88,3 +88,16 @@ public func callLink(_ text: String) -> URL? {
     let pattern = #"https://[^\s<>"']*(?:zoom\.us/(?:j|my|w)/|meet\.google\.com/|teams\.microsoft\.com/|teams\.live\.com/|facetime\.apple\.com/|webex\.com/)[^\s<>"']*"#
     return text.range(of: pattern, options: .regularExpression).flatMap { URL(string: String(text[$0]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;)>"))) }
 }
+
+/// The headings and points of a version's release notes. The lines that are only for the download page are left out.
+public func news(_ notes: String) -> [(title: String, lines: [String])] {
+    var parts: [(title: String, lines: [String])] = []
+    for line in notes.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+        if line.hasPrefix("**"), line.hasSuffix("**"), line.count > 4 { parts.append((String(line.dropFirst(2).dropLast(2)), [])) }
+        else if line.hasPrefix("- ") {
+            if parts.isEmpty { parts.append(("", [])) }
+            parts[parts.count - 1].lines.append(String(line.dropFirst(2)))
+        }
+    }
+    return parts.filter { !$0.lines.isEmpty }
+}

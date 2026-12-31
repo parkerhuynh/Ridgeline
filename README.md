@@ -9,7 +9,7 @@ A live desktop for Mac, built around one mountain. Needs macOS 14 or later.
 3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to Ridgeline. You do this once per download.
 4. Ridgeline opens the settings page for each permission it uses, one after the other, with a card that says what to switch on. Skip any you don't want.
 
-Everything is in the mountain icon in the menu bar.
+Everything is in the mountain icon in the menu bar. Hide the icon in Settings > Menu Bar, and right-click the notch for the same menu. After each update, What's new shows once.
 
 To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to Applications. If `swift` is missing, run `xcode-select --install` first.
 
@@ -17,7 +17,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 
 - **Sky:** dawn, day, dusk and night follow the real sunrise and sunset. Snow falls when it's snowing where you are. Rain and storms roll in when it's raining. The moon has tonight's real phase. Aurora shows on the lock screen at night, or every night.
 - **The mountain:** the Southern Alps, Fuji, the Matterhorn or Half Dome. Now and then an eagle glides past or a goat crosses the ridge.
-- **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
+- **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. The climber sits on rocks along the way, and dresses and leans for the weather outside. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
 - **The real world outside:** tonight's real stars from where you are, with a constellation's name when you point at it. Sunset climbs to the summit and warms the panels. The snow, flag, flames and smoke blow with the real wind. The campfire is your battery, and the view flies up the mountain when you unlock.
 - **Your tasks:** a shooting star follows each one you finish in Podium.
 - **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and the mountain dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween.
@@ -27,14 +27,15 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Folders at the edge:** rest the pointer at the middle of the left edge.
 - **Apps:** what opens with your Mac, smart sleep for ones you aren't using, and an uninstaller that finds what's left behind.
 - **Files on the tent:** drop files there and they wait, on the tent and in the notch, until you want them.
-- **Podium:** days to your next tournament, debate hours this week and today's tasks. While Podium's timer runs, the sky takes on its focus colors, the widgets step aside and the ridge fills as you work.
+- **Podium:** days to your next tournament, debate hours this week and today's tasks. While Podium's timer runs, an aurora hangs over the mountain, the widgets step aside and the ridge fills as you work.
+- **Widgets:** put any of 23 kinds on the desktop: time, weather, checklists, photos, your own words, buttons for apps and folders, messages, a website or one part of it, and more. Drag one to move it. Control-Option-W, or right-click one, to add widgets and change each one's size, colors, font, background and contents.
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump.
 - **Voice:** say "Hey Vantage" or press Control-Option-A. It answers, opens things, controls the Mac and takes notes, and Vantage doesn't have to be open. Teach it your voice in Settings > Voice and it only answers you. Quit Vantage if you use this, or both will answer.
-- **Notch:** music, timer, mirror, scratchpad, Claude limits, tasks, file converter and links to your apps. Click it or press Control-Option-N. It is the black of the camera notch, grows out of it and closes when the pointer leaves. Every setting is behind its gear, and Settings > Notch picks what else is in it and where. The volume and brightness keys show a level inside it. It also says when headphones connect, something is about to start or a download is coming in.
+- **Notch:** one thing at a time: what's playing, your day, Podium's to-dos, timer, notes, files, Claude's limits, a mirror and links to your apps, with a row of icons to move between them. Click it or press Control-Option-N. It is the black of the camera notch, grows out of it like a drop and closes when the pointer leaves. A to-do you check off or add there changes in Podium too. Every setting is behind its gear, and Settings > Notch picks what else is in it and where. The volume and brightness keys show a level inside it. It also says when headphones connect, something is about to start or a download is coming in.
 - **Lock screen clock:** your clock over Apple's when you lock the Mac, and full screen after five minutes away or from the menu, with widgets if you like. Font, weight, size, color, position and more are in Settings.
 - **Dock:** what's pinned in Apple's Dock plus what's running, in one row of see-through icons, or full color ones if you prefer. Drag an icon to move it. Rest the pointer on an app to see its windows, or right-click it to hide it, close its windows or quit it. Push the pointer to the bottom edge to bring the dock over your windows; it can also stay hidden until then. Downloads and Trash are at the end.
-- **Files:** Ridgeline's own file windows take the place of Finder's. Icons or a list, search, Space for a quick look, the usual shortcuts, and undo. Settings > Dock gives you Finder back.
+- **Files:** Ridgeline's own file windows take the place of Finder's. Recents is at the top of the sidebar, then your favorites, then iCloud Drive, Dropbox and any other cloud folders on your Mac. Icons, a list you can sort with folders that open in place, or columns with a preview. Finder's own color tags: right-click a file, or drop it on a color in the sidebar. Tabs (Command T, or the +), search, Space for a quick look, the usual shortcuts, and undo. Settings > Dock gives you Finder back.
 - **Folders:** the ones on your desktop become lamps, lit while something from the last day is inside.
 - **Windows:** Rectangle's shortcuts for halves, corners, thirds and more, or drag a window to an edge. They're listed in Settings > Windows. While Rectangle is open, Ridgeline leaves windows to it. Command-Tab shows pictures of your windows.
 - **Parked windows:** hold a window at the right edge a moment and it waits there as a sliver until you click it. All of them come back when Ridgeline quits.
@@ -44,8 +45,8 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Clear out Downloads:** one file at a time: keep it, put it on the tent, or put it in the Trash. Every step can be undone, and nothing is deleted.
 - **Claude Code in the notch:** Allow or Don't Allow its questions from the notch, and hear when it's done. Turn it on in Settings > Notch.
 - **Report a bug:** the ladybug in the notch saves a picture of your screen, what you say went wrong and what Ridgeline was doing in one file in Downloads.
-- **Panels:** search everything, a clipboard shelf, notifications, nine app widgets, a control panel behind the switches icon with sound for each app, and Mac health. See the shortcuts below.
-- **Menu bar:** plain time at the far right that opens your notifications and calendar, all the way into the corner, and a dot that tucks icons away. Drag your icons into any order in Settings > Menu Bar.
+- **Panels:** search everything, a clipboard shelf and Mac health. Notifications and the control panel grow out of the top right corner: click the time for one, the switches icon for the other. The control panel has the song, brightness, volume for each app, switches and batteries, and is see-through or dark. See the shortcuts below.
+- **Menu bar:** plain time at the far right that opens your notifications and calendar, all the way into the corner, and a dot that tucks icons away. Drag your icons into any order, or hide any app's, in Settings > Menu Bar.
 - **Focus:** while Podium's timer runs, the sites and apps you choose close as soon as they open. App lock asks for Touch ID or your password before an app shows.
 - **Light and power:** a glow for the charger and a low battery, and a warmer screen after sunset.
 - **Small things:** mute the microphone in any call, lock the keys while you clean them, install apps straight from downloaded DMGs, hold Command-Q to quit, and copy links without their trackers.
@@ -65,7 +66,7 @@ Hold Control and Option, then press:
 | A | Voice |
 | S (hold) | Voice memo, into the notch's notes |
 | V, then 1 to 5 | Clipboard shelf |
-| W | App widgets |
+| W | Edit the widgets on your desktop |
 | P | Control panel |
 | H | Mac health |
 | B | Notifications |
@@ -81,7 +82,7 @@ Hold Control and Option, then press:
 
 - Sending from your iPhone needs both devices on the same Wi-Fi, and some school and hotel networks keep devices apart. What you send goes straight to your Mac, but it isn't encrypted on the way, so use it on Wi-Fi you trust. It stays off until you press Connect, and never listens on Wi-Fi without a password. An iPhone can't drag past its own screen, so the drag starts on that page, not in Photos.
 - On Apple's lock screen, Ridgeline covers the clock and picture. The password box and the icons at the top right stay Apple's. The full-screen clock you open from the menu doesn't lock the Mac.
-- Ridgeline's file windows don't do tags, Put Back or network servers. A Finder window can flash before it is swapped.
+- Ridgeline's file windows don't do Put Back or network servers. Dropbox and other clouds need their own app on the Mac, and macOS asks once before Ridgeline can look in each. Color tags are the seven colors; a tag without one stays on its file but isn't shown. Recents, tags and searching inside folders come from Spotlight, so they only know what it does. A Finder window can flash before it is swapped.
 - Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So do **Close Windows** in the dock's menu and moving windows.
 - macOS shows its widgets again when you click the wallpaper to move your windows aside. **Leave windows alone when I click the wallpaper**, in Settings, turns that click off.
 - Changing the photo loses the clock behind the peak, the ridge and the skies, because those are made for this mountain.
@@ -119,11 +120,12 @@ Ridgeline looks for a new version when it opens and every half hour, downloads i
 
 ## Privacy
 
-Podium's and Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. A bug report stays in Downloads until you send it; look at its picture first, because it shows your screen. Claude's questions and your answers pass through a folder on this Mac only. These go online:
+Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. Podium's are too, except its to-do list when you check one off or add one in the notch. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. A bug report stays in Downloads until you send it; look at its picture first, because it shows your screen. Claude's questions and your answers pass through a folder on this Mac only. These go online:
 
 - your Mac's location to about a kilometer, or a city's, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
 - the check for new versions, to GitHub
 - a song's name and artist, to [LRCLIB](https://lrclib.net), if lyrics are on
+- the websites you put on your desktop
 - a question for the assistant, to Wikipedia, or to OpenRouter if you add your own key
 - the natural voice and voice matching, downloaded once from GitHub if you turn them on
 

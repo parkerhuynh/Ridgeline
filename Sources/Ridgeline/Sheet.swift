@@ -4,7 +4,12 @@ import SwiftUI
 @MainActor final class Sheet {
     enum Shade { case whole, corner, foot, tall }
     private(set) var showing = ""
-    private var panel: SheetPanel?, mist = Mist()
+    private var panel: SheetPanel?, shade = Shade.whole
+    /// How far off it starts, toward the edge it lives at.
+    private func away(_ shade: Shade) -> CGPoint {
+        guard Prefs.on("slidePanels"), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return .zero }
+        return switch shade { case .corner: CGPoint(x: 90, y: 0); case .foot, .tall: CGPoint(x: 0, y: -70); case .whole: .zero }
+    }
 
     private final class SheetPanel: KeyPanel {
         var leave: () -> Void = {}, pressed: (NSEvent) -> Bool = { _ in false }
@@ -31,16 +36,22 @@ import SwiftUI
         next.hidesOnDeactivate = false
         next.leave = { [weak self] in self?.close() }
         next.pressed = keys
-        let fresh = Mist()
-        mist = fresh
-        next.contentView = ClickThroughHost(rootView: Backdrop(shade: shade, top: screen.frame.maxY - screen.visibleFrame.maxY, leave: { [weak self] in self?.close() }, mist: fresh, content: view())
+        let holder = ClickThroughHost(rootView: Backdrop(shade: shade, top: screen.frame.maxY - screen.visibleFrame.maxY, leave: { [weak self] in self?.close() }, content: view())
             .font(.system(size: 13)).foregroundStyle(bright).buttonStyle(.plain).environment(\.colorScheme, .dark).tint(warm))
-        next.setFrame(screen.frame, display: true)
-        next.alphaValue = 0
+        next.contentView = holder
+        next.setFrame(screen.frame.offsetBy(dx: away(shade).x, dy: away(shade).y), display: true)
+        // Everything is drawn once, too faint to see, before anything moves. Otherwise the time it takes to draw eats the whole movement.
+        next.alphaValue = 0.01
         next.makeKeyAndOrderFront(nil)
-        next.animator().alphaValue = 1
-        if Mist.on { DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.55)) { fresh.part = 1 } } } else { fresh.part = 1 }
+        holder.layoutSubtreeIfNeeded()
+        next.displayIfNeeded()
+        CATransaction.flush()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            guard self?.panel === next else { return }
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.45; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1); next.animator().setFrame(screen.frame, display: false); next.animator().alphaValue = 1 }
+        }
         panel = next
+        self.shade = shade
         showing = name
     }
 
@@ -49,14 +60,13 @@ import SwiftUI
         panel = nil
         showing = ""
         last.ignoresMouseEvents = true
-        if Mist.on { mist.leaving = true; withAnimation(.easeIn(duration: 0.4)) { mist.part = 0 } }
-        NSAnimationContext.runAnimationGroup({ $0.duration = Mist.on ? 0.42 : 0.16; last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
+        let end = last.frame.offsetBy(dx: away(shade).x, dy: away(shade).y)
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; $0.timingFunction = CAMediaTimingFunction(name: .easeIn); last.animator().setFrame(end, display: false); last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
     }
 }
 
 private struct Backdrop<V: View>: View {
     let shade: Sheet.Shade, top: CGFloat, leave: () -> Void
-    @ObservedObject var mist: Mist
     let content: V
     var body: some View {
         ZStack(alignment: shade == .corner ? .topTrailing : shade == .foot || shade == .tall ? .bottom : .center) {
@@ -68,7 +78,7 @@ private struct Backdrop<V: View>: View {
                 }
             }
             .contentShape(Rectangle()).onTapGesture(perform: leave).accessibilityLabel("Close").accessibilityAddTraits(.isButton)
-            content.modifier(OutOfMist(part: mist.part, leaving: mist.leaving)).padding(.top, shade == .foot || shade == .tall ? 0 : top)
+            content.padding(.top, shade == .foot || shade == .tall ? 0 : top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityAction(.escape, leave)
@@ -76,31 +86,31 @@ private struct Backdrop<V: View>: View {
     private func dark(_ part: Double) -> Color { Color(nsColor: NSColor(hex: "#04080f")).opacity(part) }
 }
 
-/// How far a panel has come out of the mist. It leaves by drifting off with it.
-@MainActor private final class Mist: ObservableObject {
-    @Published var part = 0.0
-    @Published var leaving = false
-    static var on: Bool { Prefs.on("mistMenus") && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-}
-private struct OutOfMist: ViewModifier, Animatable {
-    var part: Double
-    let leaving: Bool
-    var animatableData: Double { get { part } set { part = newValue } }
-    func body(content: Content) -> some View {
-        let thick = part * (1 - part) * 4, far = 1 - part
-        content.opacity(part * part).blur(radius: far * 22).offset(x: leaving ? far * 70 : 0, y: leaving ? -far * 26 : far * 18)
-            .background { bank("cloud1", 0.55 * thick, far * (leaving ? 190 : -120), 1.5 + far * 0.4) }
-            .overlay { bank("cloud2", 0.4 * thick, far * (leaving ? 260 : 150), 1.3 + far * 0.5) }
-    }
-    @ViewBuilder private func bank(_ name: String, _ opacity: Double, _ x: Double, _ size: Double) -> some View {
-        if opacity > 0.004, let cloud = Pictures.cloud(name) { Image(decorative: cloud, scale: 1).resizable().scaleEffect(size).offset(x: x).opacity(opacity).allowsHitTesting(false) }
-    }
-}
-
 /// Everything behind, out of focus.
 struct Frost: NSViewRepresentable {
+    /// How much of macOS's own dark tint stays. Less lets more of what's behind through.
+    var tint: Float = 1
+
+    private final class Thin: NSVisualEffectView {
+        var tint: Float = 1
+        override func updateLayer() { super.updateLayer(); thin() }
+        override func layout() { super.layout(); thin() }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); DispatchQueue.main.async { [weak self] in self?.thin() } }
+        /// The blur is one layer and the tints lie over it, so the tints can fade without the blur going sharp.
+        private func thin() {
+            guard tint < 1 else { return }
+            func each(_ layer: CALayer) {
+                for one in layer.sublayers ?? [] {
+                    if !String(describing: type(of: one)).contains("Backdrop"), one.sublayers?.isEmpty != false { one.opacity = tint }
+                    each(one)
+                }
+            }
+            if let layer { each(layer) }
+        }
+    }
     func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
+        let view = Thin()
+        view.tint = tint
         view.material = .fullScreenUI
         view.blendingMode = .behindWindow
         view.state = .active
