@@ -15,7 +15,7 @@ public func newestRelease(_ xml: Data) -> Release? {
                 now!["url"] = attributes["url"]
                 for key in ["sparkle:version", "sparkle:shortVersionString"] { if let one = attributes[key] { now![key] = one } }
             }
-            if name == "sparkle:deltas" { now?["url"] = now?["url"] ?? "" } // the small patches inside aren't the download
+            if name == "sparkle:deltas", now?["url"] == nil { now?["url"] = "" } // the small patches inside aren't the download
         }
         func parser(_: XMLParser, foundCharacters more: String) { words += more }
         func parser(_: XMLParser, didEndElement name: String, namespaceURI _: String?, qualifiedName _: String?) {
