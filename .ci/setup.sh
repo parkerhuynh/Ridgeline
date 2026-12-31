@@ -25,6 +25,7 @@ still; sudo defaults write com.apple.universalaccess reduceMotion -bool false; d
 # the same for Reduce Transparency, which turns every blur into a flat gray
 echo "Reduce Transparency: $(defaults read com.apple.universalaccess reduceTransparency 2>&1 | tail -1)" >> "$log"; defaults write com.apple.universalaccess reduceTransparency -bool false 2>> "$log"
 shot() { screencapture -x "$out/run-$1.png"; }
+export MallocLargeCache=0 # what LSEnvironment in Info.plist gives it when macOS opens it
 start() { "$app" --test "$@" >> "$log" 2>&1 & pid=$!; sleep 9; }
 stop() { kill -0 $pid && echo "$1: still running" >> "$log" || echo "$1: STOPPED" >> "$log"; ps -o %cpu=,rss= -p $pid >> "$log"; kill $pid 2>/dev/null; wait $pid 2>/dev/null; sleep 1; }
 cat > /tmp/click.swift <<'C'

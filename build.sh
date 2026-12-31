@@ -29,6 +29,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$version</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<!-- macOS otherwise keeps hundreds of megabytes the pictures were opened in, in case they are needed again -->
+<key>LSEnvironment</key><dict><key>MallocLargeCache</key><string>0</string></dict>
 <key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share from your browser, changes what opens at login and converts files with Pages, Numbers and Keynote, when you ask. It also swaps Finder windows for its own while that is on.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
