@@ -28,6 +28,7 @@ import SwiftUI
     private var slots: [String: Slot] = [:], shown = false, focusing = false, monitor: Any?, pinned: (id: String, corner: CGPoint)?
     private var past: [[Tile]] = [], pastKey = "", pastAt = Date.distantPast
     private var studio: KeyPanel?, sheets: [(panel: NSPanel, lines: Lines, screen: NSScreen)] = []
+    static let rim: CGFloat = 6 // how far outside a widget its outline is drawn
     static let bleed: CGFloat = 16 // room around a widget for its shadow and handles
     private static let over = NSWindow.Level(rawValue: 2)
 
@@ -81,7 +82,7 @@ import SwiftUI
     private func make(_ tile: Tile) -> Slot {
         let live = Live(tile), panel = desktopPanel(TileView(live: live, home: self), fits: false)
         live.editing = editing
-        if editing { panel.level = Self.over }
+        if editing { panel.level = .floating }
         let slot = Slot(live, panel)
         live.resized = { [weak self, weak slot] in if let slot { self?.settle(slot) } }
         slots[tile.id] = slot
@@ -193,12 +194,12 @@ import SwiftUI
             panel.orderFrontRegardless()
             sheets.append((panel, lines, screen))
         }
-        for slot in slots.values { slot.panel.level = Self.over; slot.live.editing = true }
+        for slot in slots.values { slot.panel.level = .floating; slot.live.editing = true }
         sync()
         for slot in slots.values { slot.panel.orderFrontRegardless() }
         let made = KeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         made.isReleasedWhenClosed = false
-        made.level = .floating
+        made.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         made.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         made.backgroundColor = .clear
         made.isOpaque = false
@@ -283,7 +284,7 @@ import SwiftUI
         let start = NSEvent.mouseLocation, box = inner(slot), old = slot.live.tile
         var held = Grip.move, moved = false
         if editing {
-            held = grip(start, box)
+            held = grip(start, box.insetBy(dx: -Self.rim, dy: -Self.rim))
             if held == .remove { remove(id); return nil }
             picked = id
             slot.panel.orderFrontRegardless()

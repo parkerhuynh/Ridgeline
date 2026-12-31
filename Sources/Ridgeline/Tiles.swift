@@ -111,7 +111,7 @@ struct TileView: View {
             .padding(plain ? 0 : tile.at(20))
             .background { back }
             .opacity(tile.number("fade"))
-            .overlay { if live.editing { handles } }
+            .overlay { if live.editing { handles.padding(-HomeScreen.rim) } }
             .contentShape(Rectangle())
             .fixedSize(horizontal: false, vertical: true)
             .background(GeometryReader { area in

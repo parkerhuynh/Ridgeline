@@ -13,7 +13,7 @@ osascript -e 'tell application "System Events" to set visible of (every process 
 defaults write $id sky Night; defaults write $id snow Never; defaults write $id rain Never; defaults delete $id tiles 2>/dev/null
 defaults write $id closet -bool false # hidden before the update, so it stays away
 start; shot widgets-first; has "[x['kind'] for x in t]==['Podium','Music']" "carried over"
-at drag 100 $((h - 230)) 500 300; sleep 2; shot widgets-moved; has "t[0]['kind']=='Podium' and abs(t[0]['y']-28)>40" "after dragging Podium"; stop "first widgets"
+/tmp/click drag 100 $((h - 230)) 400 300; sleep 2; shot widgets-moved; has "t[0]['kind']=='Podium' and abs(t[0]['y']-28)>40" "after dragging Podium"; stop "first widgets"
 defaults delete $id closet
 # every kind at once, in different looks
 python3 - $w $h > /tmp/tiles.json <<'P'
@@ -21,33 +21,35 @@ import json,sys
 w,h=int(sys.argv[1]),int(sys.argv[2])
 import datetime; day=str(datetime.date.today()+datetime.timedelta(days=24))
 def t(k,x,y,wide=240,s=1,**m): return dict(id=k,kind=k,screen="",h=-1,v=1,x=x,y=y,width=wide,scale=s,more=m)
-print(json.dumps([t("Time",40,30),t("Date",40,180,font="Serif",shape="Number first"),t("Month",40,300,back="Dark"),t("Countdown",40,620,title="Summer break",date=day,font="Rounded",weight="Bold",ink="#ffb454"),
- t("Weather",330,30),t("Next up",330,220,back="Glass"),t("Battery",330,470,shape="Ring"),t("This Mac",330,620,back="Color",font="Mono"),
- t("Podium",640,30,week="on"),t("Closet",640,400,320,align="Left"),t("Checklist",640,620,title="Before Friday",text="x Print cards\nPack the laptop\nBook a ride",back="Dark"),
- t("Your words",980,30,320,text="Slow down. Breathe.",font="Serif"),t("Buttons",980,200,320,files="/System/Applications/Calculator.app\n/System/Applications/Notes.app\n/System/Applications/Calendar.app\n/tmp",names="on"),
- t("Messages",980,330,320),t("Claude",980,470,300,back="Glass"),t("Voice",980,640,320),
- t("Notes",1330,30),t("Calls",1330,150),t("An app's news",1330,270),t("Scores",1330,390),t("Photo",1330,480,200,photo="peak.jpg",shape="Circle"),t("Music",1330,700,320)]))
+one=[t("Time",30,40),t("Date",30,170,font="Serif",shape="Number first"),t("Month",30,290,back="Dark"),
+ t("Weather",360,40),t("Next up",360,230,back="Glass"),t("Battery",360,400,shape="Ring"),t("Countdown",360,560,title="Summer break",date=day,font="Rounded",weight="Bold",ink="#ffb454"),
+ t("Checklist",680,40,title="Before Friday",text="x Print cards\nPack the laptop\nBook a ride",back="Dark"),t("Podium",680,290,week="on"),t("This Mac",680,540,back="Color",font="Mono")]
+two=[t("Your words",30,40,280,text="Slow down. Breathe.",font="Serif"),t("Buttons",30,190,280,files="/System/Applications/Calculator.app\n/System/Applications/Notes.app\n/System/Applications/Calendar.app\n/tmp",names="on"),
+ t("Messages",30,320,280),t("Closet",30,460,280,align="Left"),t("Claude",360,40,back="Glass"),t("Voice",360,260),t("Notes",360,380),t("Calls",360,500),
+ t("An app's news",680,40),t("Scores",680,150),t("Photo",680,250,180,photo="peak.jpg",shape="Circle"),t("Music",680,470,280)]
+open("/tmp/one.json","w").write(json.dumps(one)); print(json.dumps(two))
 P
 mkdir -p "$support/Ridgeline/Widgets"; cp Resources/mountain.jpg "$support/Ridgeline/Widgets/peak.jpg"; cp /tmp/limits.json "$support/Ridgeline/claude.json" 2>/dev/null
-defaults write $id tiles "$(cat /tmp/tiles.json)"; start; shot widgets-all; sleep 25; stop "every widget"
+defaults write $id tiles -string "$(cat /tmp/one.json)"; start; shot widgets-all; sleep 15; stop "half of the widgets"
+defaults write $id tiles -string "$(cat /tmp/tiles.json)"; start; shot widgets-rest; sleep 15; stop "the other half"
 # the editor: add one, pick it, resize it, change it, undo
-defaults write $id tiles '[{"id":"a","kind":"Your words","screen":"","h":-1,"v":1,"x":200,"y":200,"width":300,"scale":1,"more":{"text":"Hello","back":"Dark"}}]'
+defaults write $id tiles -string '[{"id":"a","kind":"Your words","screen":"","h":-1,"v":1,"x":200,"y":200,"width":300,"scale":1,"more":{"text":"Hello","back":"Dark"}}]'
 start --show "Edit widgets"; sleep 2; shot widgets-gallery
-at left 340 280; sleep 2; shot widgets-picked; has "len(t)==1 and t[0]['x']==200" "after a click"
-at drag 340 280 700 500; sleep 2; has "t[0]['x']>300" "after moving in the editor"
+at left 340 245; sleep 2; shot widgets-picked; has "len(t)==1 and t[0]['x']==200" "after a click"
+/tmp/click drag 340 245 480 420; sleep 2; has "t[0]['x']>300" "after moving in the editor"
 keys 'key code 123' 1; keys 'keystroke "d" using command down' 2; shot widgets-copied; has "len(t)==2" "after copying"
 keys 'key code 51' 2; has "len(t)==1" "after removing"; keys 'keystroke "z" using command down' 2; has "len(t)==2" "after undoing"
 keys 'key code 53'; keys 'key code 53' 2; shot widgets-done; stop editor
-defaults write $id tiles '[{"id":"a","kind":"Your words","screen":"","h":-1,"v":1,"x":200,"y":200,"width":300,"scale":1,"more":{"text":"Hello","back":"Dark"}}]'
+defaults write $id tiles -string '[{"id":"a","kind":"Your words","screen":"","h":-1,"v":1,"x":200,"y":200,"width":300,"scale":1,"more":{"text":"Hello","back":"Dark"}}]'
 # the dot at its bottom right corner: the box is 340 wide with its padding
 start --show "Edit widgets"; sleep 2
 high=$(/tmp/click bottom 200); echo "words box bottom at $high" >> "$log"
-at drag 540 "${high:-300}" 740 $((${high:-300} + 60)); sleep 2; shot widgets-larger; has "t[0]['scale']>1.3 and abs(t[0]['x']-200)<4 and abs(t[0]['y']-200)<4" "after making it larger"; stop resizing
+/tmp/click drag 546 $((${high:-300} + 6)) 700 $((${high:-300} + 60)); sleep 2; shot widgets-larger; has "t[0]['scale']>1.3 and abs(t[0]['x']-200)<4 and abs(t[0]['y']-200)<4" "after making it larger"; stop resizing
 # websites: a whole page, one part of a page, and one that's closed again after its picture
-site() { echo "{\"id\":\"$1\",\"kind\":\"Website\",\"screen\":\"\",\"h\":-1,\"v\":1,\"x\":$2,\"y\":60,\"width\":420,\"scale\":1,\"more\":{\"address\":\"$3\",\"part\":\"$4\",\"every\":\"$5\"}}"; }
-defaults write $id tiles "[$(site a 40 en.wikipedia.org/wiki/Matterhorn "" Always),$(site b 500 en.wikipedia.org/wiki/Matterhorn "table.infobox" Always),$(site c 960 en.wikipedia.org/wiki/Matterhorn "table.infobox" "Every hour")]"
+site() { echo "{\"id\":\"$1\",\"kind\":\"Website\",\"screen\":\"\",\"h\":-1,\"v\":1,\"x\":$2,\"y\":60,\"width\":310,\"scale\":1,\"more\":{\"address\":\"$3\",\"part\":\"$4\",\"every\":\"$5\"}}"; }
+defaults write $id tiles -string "[$(site a 20 en.wikipedia.org/wiki/Matterhorn "" Always),$(site b 350 en.wikipedia.org/wiki/Matterhorn "table.infobox" Always),$(site c 680 en.wikipedia.org/wiki/Matterhorn "table.infobox" "Every hour")]"
 start; sleep 14; shot widgets-sites; ps -Axo rss=,comm= | grep -i WebContent | sort -n | tail -5 >> "$log"; stop websites
-defaults write $id tiles "[$(site c 960 en.wikipedia.org/wiki/Matterhorn "table.infobox" "Every hour")]"; start; sleep 20; shot widgets-site-picture; echo "pages still open: $(ps -Axo comm= | grep -c WebContent)" >> "$log"; stop "website picture"
-start --show settings --page Widgets; shot widgets-settings; stop "widget settings"; defaults delete $id tiles
+defaults write $id tiles -string "[$(site c 680 en.wikipedia.org/wiki/Matterhorn "table.infobox" "Every hour")]"; start; sleep 20; shot widgets-site-picture; echo "pages still open: $(ps -Axo comm= | grep -c WebContent)" >> "$log"; stop "website picture"
+start --show settings --page Widgets; sleep 2; shot widgets-settings; stop "widget settings"; defaults delete $id tiles
 ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i ridgeline | while read f; do head -c 9000 "$HOME/Library/Logs/DiagnosticReports/$f" >> "$out/crash.txt"; done
 for f in "$out"/run-widgets-*.png; do sips -Z 1500 "$f" >/dev/null; done; true
