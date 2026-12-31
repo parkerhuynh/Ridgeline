@@ -64,7 +64,7 @@ public func pulled(_ points: Double) -> Int { min(max(Int(((points - 14) / 4.4 /
 
 /// How a menu writes a shortcut. macOS leaves out Command when bit 8 is set, and only names the others.
 public func shortcut(_ key: String, modifiers: Int) -> String {
-    (modifiers & 4 != 0 ? "⌃" : "") + (modifiers & 2 != 0 ? "⌥" : "") + (modifiers & 1 != 0 ? "⇧" : "") + (modifiers & 8 == 0 ? "⌘" : "") + key
+    (modifiers & 16 != 0 ? "fn " : "") + (modifiers & 4 != 0 ? "⌃" : "") + (modifiers & 2 != 0 ? "⌥" : "") + (modifiers & 1 != 0 ? "⇧" : "") + (modifiers & 8 == 0 ? "⌘" : "") + key
 }
 
 /// What Claude wants to do, in one line, from what Claude Code hands its hook.
