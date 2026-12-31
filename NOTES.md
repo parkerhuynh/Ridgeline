@@ -23,4 +23,13 @@
 - Settings has fewer pages, a search box, and pictures that show what a switch does.
 - Hide any app's icon in the menu bar: Settings > Menu Bar.
 
+**Fixes**
+- The clock, stars and panels stay clear of the camera notch, and the notch pulls in when an app's menus need the room.
+- "Show in Finder" in any app opens Ridgeline's window, without Finder's flashing first.
+- Put Back for the Trash, and network drives: Connect to Server (Command K).
+- If Ridgeline is ever force-quit, Apple's Dock comes back by itself.
+- Change any shortcut in Settings. It warns you when another app already uses one.
+- Everything rests behind games and full-screen videos.
+- It uses less memory, and the desktop shows sooner after you log in.
+
 Ridgeline updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.
