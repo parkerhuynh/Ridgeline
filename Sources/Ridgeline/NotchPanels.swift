@@ -153,9 +153,9 @@ struct PhonePanel: View {
     let tint: Color
     @State private var page: URL?
     var body: some View {
-        HStack(spacing: 30) {
+        HStack(spacing: 20) {
             VStack(spacing: 0) {
-                row("safari", "This page", page?.absoluteString ?? "Open one in Safari, Chrome, Arc, Brave or Edge", page.map { [$0] })
+                row("safari", "This page", page?.absoluteString ?? "Open a page first", page.map { [$0] })
                 row("list.clipboard", "What you copied", copied.words, copied.items)
                 row("pencil", "This note", Notes.current.isEmpty ? "Your scratchpad is empty" : Notes.current.replacingOccurrences(of: "\n", with: " "), Notes.current.isEmpty ? nil : saved("Note.txt", Data(Notes.current.utf8)).map { [$0] })
                 row("tent", "Files in the notch", notch.files.isEmpty ? "Drop some on the notch first" : notch.files.map(\.lastPathComponent).joined(separator: ", "), notch.files.isEmpty ? nil : notch.files)
