@@ -49,7 +49,7 @@ import SwiftUI
     @Published var page = SettingsPage.sky
     var settings: () -> AnyView = { AnyView(EmptyView()) }
     let model: Model, media: Media, voice: Voice, mic = Mic(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor()
-    private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
+    private var panel: KeyPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 
     init(model: Model, media: Media, voice: Voice) {
         self.voice = voice
@@ -223,6 +223,8 @@ import SwiftUI
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
     private var levelEnds: DispatchWorkItem?
+    /// Ridgeline's own menu, for a right click on the closed notch.
+    var menu: NSMenu? { didSet { panel.rightClicked = { [weak self] in self?.open == nil ? self?.menu : nil } } }
 
     /// One line to type, under the camera. Return sends it and Escape leaves.
     func ask(_ hint: String, _ button: String, _ send: @escaping (String) async -> Void) {
@@ -421,6 +423,12 @@ private final class NotchRoom: NSView {
 /// Takes the keyboard only for typing, and never brings Ridgeline in front of your app.
 class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+    /// A menu for a right click, or a click with Control held.
+    var rightClicked: () -> NSMenu? = { nil }
+    override func sendEvent(_ event: NSEvent) {
+        guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control), let menu = rightClicked(), let contentView else { return super.sendEvent(event) }
+        NSMenu.popUpContextMenu(menu, with: event, for: contentView)
+    }
     /// macOS keeps ordinary windows below the menu bar. This one belongs in it.
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 }

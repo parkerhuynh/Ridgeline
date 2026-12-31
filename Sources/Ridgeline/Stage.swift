@@ -44,7 +44,7 @@ struct RidgeLine: Equatable {
     var climber = false, lamp = false // a person in place of the dot, with a headlamp when it's dark
     var trail = true // the line along the edge and the footprints
     var solid = false // a full line in place of footprints
-    var wind = 0.0
+    var wind = 0.0, cold = false // both change what the climber does
     var flag: String? // what the flag on the summit says, once there is one
 }
 
@@ -223,7 +223,6 @@ final class Stage {
     /// A place on the 1440 by 900 picture, in the window's own points.
     func place(_ frame: CGRect) -> CGRect { world.convert(frame, to: root) }
     var climber: CGRect? { camp.climber }
-    func act(_ clip: Camp.Clip) { camp.act(clip) }
 
     func fill(_ size: CGSize, scale: CGFloat, fromTop: Bool = false) {
         let zoom = max(size.width / Self.size.width, size.height / Self.size.height)
@@ -255,7 +254,7 @@ final class Stage {
         world.insertSublayer(scene, below: ridge)
         ridge.isHidden = next.wall != .mountain
         camp.layer.isHidden = ridge.isHidden
-        if let line { camp.show(line, sky: next.focus ? .night : next.sky, wet: next.rain > 0 || next.snow > 0) }
+        if let line { camp.show(line, sky: next.focus ? .night : next.sky, rain: next.rain > 0, snow: next.snow > 0) }
         if paused { freeze(scene) }
         guard fade, !paused else { return old.removeFromSuperlayer() }
         let appear = CABasicAnimation(keyPath: "opacity")
@@ -601,7 +600,7 @@ final class Stage {
     private func snow(_ amount: Double) {
         let wind = shown?.wind ?? 0
         let depths = [(500.0, 1.9, 34.0, 0.5), (180, 3.4, 52, 0.7), (44, 5.5, 80, 0.85)].map { (many: Double, size: Double, speed: Double, alpha: Double) -> Flurry.Depth in
-            let drift = 5 + wind * (90 + speed * 2) // the wind takes it sideways
+            let drift = 5 - wind * (100 + speed * 2) // the wind takes it sideways, the way rain slants
             return Flurry.Depth(count: Int(many * amount), size: Float(size * 1.5), speed: Float(speed), alpha: Float(alpha), drift: Float(drift), sway: 14)
         }
         if let flakes = Flurry([Pictures.flake], depths) { scene.addSublayer(flakes) }
@@ -671,7 +670,7 @@ final class Stage {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         ridge.sublayers?.forEach { $0.removeFromSuperlayer() }
-        camp.show(next, sky: shown?.focus == true ? .night : shown?.sky ?? .night, wet: (shown?.rain ?? 0) > 0 || (shown?.snow ?? 0) > 0)
+        camp.show(next, sky: shown?.focus == true ? .night : shown?.sky ?? .night, rain: (shown?.rain ?? 0) > 0, snow: (shown?.snow ?? 0) > 0)
         guard let next else { return }
         func edge(to end: Double, _ color: CGColor, _ width: CGFloat) -> CAShapeLayer {
             let path = CGMutablePath()
@@ -722,7 +721,7 @@ final class Stage {
         if let flag = next.flag {
             let top = ridgeY(summit) - 34
             draw([(0, 34), (0, 0)], at: CGPoint(x: summit, y: top), stroke: .white, width: 1.6)
-            fly(at: CGPoint(x: summit + 1, y: top), next.wind)
+            fly(at: CGPoint(x: summit - 1, y: top), next.wind)
             if !next.marks.contains(where: { abs($0.at * reach - summit) < 150 }) { label(flag, "Goal reached", x: summit, above: top - 4) }
         }
         guard next.climber else {
@@ -740,9 +739,9 @@ final class Stage {
             for i in 0...10 {
                 let s = Double(i) / 10
                 top.append(CGPoint(x: x, y: y))
-                low.append(CGPoint(x: x + sin(droop) * -3 * (1 - s), y: y + 13 * (1 - s * 0.55)))
+                low.append(CGPoint(x: x + sin(droop) * 3 * (1 - s), y: y + 13 * (1 - s * 0.55)))
                 let turn = droop + (0.12 + 0.5 * min(wind * 1.6, 1)) * s * sin(2 * .pi * (time - s * 0.9))
-                x += cos(turn) * 2.3
+                x -= cos(turn) * 2.3 // to the left, like everything else in the wind
                 y += sin(turn) * 2.3
             }
             let path = CGMutablePath()
@@ -821,7 +820,7 @@ final class Stage {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if on {
-            let next = CloseUp(sky: shown.focus ? .night : shown.sky, wet: shown.rain > 0 || shown.snow > 0, lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, flag: line?.flag != nil, still: !moving)
+            let next = CloseUp(sky: shown.focus ? .night : shown.sky, air: .init(rain: shown.rain > 0, snow: shown.snow > 0, wind: line?.wind ?? 0, cold: line?.cold ?? false), lit: line?.lamp ?? true, home: (line?.done ?? 0) >= 1, flag: line?.flag != nil, still: !moving)
             near = next
             next.layer.add(fade, forKey: "fade")
             world.superlayer?.insertSublayer(next.layer, above: world)

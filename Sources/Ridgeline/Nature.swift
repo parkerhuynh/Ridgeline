@@ -7,6 +7,8 @@ import SwiftUI
 enum Outside {
     /// 0 is still air, 1 is a gale.
     static var wind = 0.0
+    /// Cold enough to shiver.
+    static var cold = false
     /// The color of the sun as it goes down, while it does.
     static var evening: NSColor?
     /// What's left of the battery, for the fire. 1 on a Mac without one.
@@ -176,7 +178,7 @@ final class Smoke: Live {
     vertex One puff(uint corner [[vertex_id]], uint i [[instance_id]], constant Air &a [[buffer(0)]]) {
         float t = fract(a.time / 7.5 + i / 26.0), luck = fract(sin(i * 12.99) * 43758.5);
         // The wind catches the smoke more the higher it gets.
-        float up = 1.2 + t * (10.5 - 6.0 * a.wind), side = (0.5 + 7.5 * a.wind) * pow(t, 1.4) + sin(a.time * 0.5 + t * 5 + luck * 2) * 0.55 * t;
+        float up = 1.2 + t * (10.5 - 6.0 * a.wind), side = -(0.5 + 7.5 * a.wind) * pow(t, 1.4) + sin(a.time * 0.5 + t * 5 + luck * 2) * 0.55 * t;
         One o;
         o.uv = float2(corner & 1, corner >> 1) * 2 - 1;
         float2 p = float2(side + (luck - 0.5) * 0.5, up) + o.uv * (0.45 + 1.9 * t);

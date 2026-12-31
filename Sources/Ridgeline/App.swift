@@ -122,6 +122,7 @@ import VantageCore
         wild.tolerance = 600 // so it's a surprise
         NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in MainActor.assumeIsolated { self?.gaze() } }
         tick()
+        showNews()
         askForPermissions()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
@@ -256,6 +257,7 @@ import VantageCore
     /// Brings what's drawn on the mountain up to date with the wind, the sun and the battery.
     private func lookOutside() {
         Outside.wind = CommandLine.arguments.firstIndex(of: "--wind").flatMap { Double(CommandLine.arguments[$0 + 1]) } ?? (Prefs.on("wind") ? gust(model.weather?.wind ?? 0) : 0)
+        Outside.cold = CommandLine.arguments.contains("--cold") || (model.peek?.now ?? 60) < 28
         Outside.evening = light.map(Outside.color)
         for wall in walls { wall.stage.turn(Date(), light: light) }
         guard CommandLine.arguments.last != "flare" else { return }
@@ -309,7 +311,7 @@ import VantageCore
         if Prefs.on("flag"), let p = model.podium, p.goal > 0, p.hours >= p.goal { goal = "\(p.goal.formatted()) hours" }
         let pace = Prefs.on("climber") ? Pace(rawValue: Prefs.text("climbPace")) ?? .day : .day
         return RidgeLine(done: climbed(Date(), pace: pace, from: from, to: to), marks: pace == .day ? model.events : [], color: Prefs.text("ridgeColor"), // events belong to today's hours
-                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, trail: trail, wind: (Outside.wind * 10).rounded() / 10, flag: goal)
+                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, trail: trail, wind: (Outside.wind * 10).rounded() / 10, cold: Outside.cold, flag: goal)
     }
 
     /// Fog for the first 15 minutes after the Mac is first used in the morning.
@@ -324,6 +326,15 @@ import VantageCore
     }
     private let opened = Date()
 
+    /// Once, the first time a new version runs. A Mac that never had Ridgeline gets the tour instead.
+    private func showNews() {
+        let last = Prefs.store.string(forKey: "lastVersion")
+        guard last != Updater.current else { return }
+        Prefs.store.set(Updater.current, forKey: "lastVersion")
+        guard last != nil || Prefs.on("toured") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in if self?.sheet.showing == "" { self?.run(.news) } }
+    }
+
     /// Takes you to each settings page that still needs you, then says if Vantage doesn't know you yet.
     private func askForPermissions() {
         guard !testing else { return }
@@ -337,7 +348,8 @@ import VantageCore
             guard let self, self.voice.assistantOn, self.voice.assistant.isUnsure else { return }
             self.notch.say("Vantage doesn't know your voice yet", "Teach it") { [weak self] in self?.showSettings(.voice) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { walk.beginIfNeeded() }
+        @MainActor func begin() { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in if self?.sheet.showing == "news" { begin() } else { walk.beginIfNeeded() } } }
+        begin()
         guard !Prefs.on("toured") else { return }
         Prefs.store.set(true, forKey: "toured")
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.notch.say("See what's new in a short tour", "Show Me") { self?.run(.tour) } }
@@ -389,6 +401,7 @@ import VantageCore
         case .sticky: Prefs.store.set(true, forKey: "stickies"); stickies.match(); stickies.toggle()
         case .sweep: sweep.begin(); sheet.toggle("sweep", .whole, keys: { [weak self] in self?.sweep.key($0) ?? false }) { SweepView(sweep: sweep) }
         case .report: report()
+        case .news: sheet.toggle("news", .whole) { NewsView(close: close) }
         case .tour: tourPlace.start(); sheet.toggle("tour", .whole, keys: { [weak self] in self?.tourKey($0) ?? false }) { TourView(run: { [weak self] act in close(); self?.run(act) }, close: close, place: tourPlace) }
         case .shot: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app"))
         }
@@ -421,6 +434,7 @@ import VantageCore
 
     /// Makes everything on screen match the settings and the moment. Safe to call often: unchanged parts do nothing.
     private func apply() {
+        showStatusItem()
         if city != Prefs.text("city") { city = Prefs.text("city"); slowRead = .distantPast }
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
@@ -612,7 +626,17 @@ import VantageCore
         let menu = NSMenu()
         menu.delegate = self
         status.menu = menu
+        notch.menu = menu
     }
+
+    /// The mountain can be hidden, but only while the notch is there to hold its menu.
+    private func showStatusItem() {
+        let on = Prefs.on("menuIcon") || !Prefs.on("notch")
+        if status.isVisible != on { status.isVisible = on }
+    }
+
+    /// Opening Ridgeline again while it's running goes to its settings, whatever is hidden.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { showSettings(nil); return false }
 
     /// Never seen, but Command-C, V, X, A and Z only work in text boxes when a menu holds them.
     private func addEditMenu() {
@@ -641,7 +665,7 @@ import VantageCore
         add("Search Everything  ⌃⌥Space", #selector(openLauncher))
         menu.addItem(.separator())
         for (act, key) in [(Act.board, "W"), (.controls, "P"), (.health, "H"), (.notices, "B"), (.clips, "V")] { add("\(act.rawValue)  ⌃⌥\(key)", #selector(pickAct), value: act.rawValue) }
-        for act in [Act.tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
+        for act in [Act.news, .tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))
