@@ -33,7 +33,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Notch:** music, timer, mirror, scratchpad, Claude limits, tasks, file converter and links to your apps. Click it or press Control-Option-N. It is the black of the camera notch, grows out of it and closes when the pointer leaves. Every setting is behind its gear, and Settings > Notch picks what else is in it and where. The volume and brightness keys show a level inside it. It also says when headphones connect, something is about to start or a download is coming in.
 - **Lock screen clock:** your clock over Apple's when you lock the Mac, and full screen after five minutes away or from the menu, with widgets if you like. Font, weight, size, color, position and more are in Settings.
 - **Dock:** what's pinned in Apple's Dock plus what's running, in one row of see-through icons, or full color ones if you prefer. Drag an icon to move it. Rest the pointer on an app to see its windows, or right-click it to hide it, close its windows or quit it. Push the pointer to the bottom edge to bring the dock over your windows; it can also stay hidden until then. Downloads and Trash are at the end.
-- **Files:** Ridgeline's own file windows take the place of Finder's. Recents is at the top of the sidebar, then your favorites, then iCloud Drive, Dropbox and any other cloud folders on your Mac. Icons, a list you can sort with folders that open in place, or columns with a preview. Finder's own color tags: right-click a file, or drop it on a color in the sidebar. Tabs (Command T, or the +), search, Space for a quick look, the usual shortcuts, and undo. Settings > Dock gives you Finder back.
+- **Files:** Ridgeline's own file windows take the place of Finder's. Recents is at the top of the sidebar, then your favorites, then iCloud Drive, Dropbox and any other cloud folders on your Mac. Icons, a list you can sort with folders that open in place, or columns with a preview. Finder's own color tags: right-click a file, or drop it on a color in the sidebar. Tabs (Command T, or the +), search, Space for a quick look, the usual shortcuts, and undo. Right-click something in the Trash to put it back where it was. Network drives nearby, or any server's address, are under Connect to Server (Command K). Settings > Dock gives you Finder back.
 - **Folders:** the ones on your desktop become lamps, lit while something from the last day is inside.
 - **Windows:** Rectangle's shortcuts for halves, corners, thirds and more, or drag a window to an edge. They're listed in Settings > Windows. While Rectangle is open, Ridgeline leaves windows to it. Command-Tab shows pictures of your windows.
 - **Parked windows:** hold a window at the right edge a moment and it waits there as a sliver until you click it. All of them come back when Ridgeline quits.
@@ -46,6 +46,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Panels:** search everything, a clipboard shelf, notifications, nine app widgets, a control panel behind the switches icon with sound for each app, and Mac health. See the shortcuts below.
 - **Menu bar:** plain time at the far right that opens your notifications and calendar, all the way into the corner, and a dot that tucks icons away. Drag your icons into any order in Settings > Menu Bar.
 - **Focus:** while Podium's timer runs, the sites and apps you choose close as soon as they open. App lock asks for Touch ID or your password before an app shows.
+- **Games and videos:** while a game or a full-screen video is open, Ridgeline stops drawing, moving and looking around, until you're back.
 - **Light and power:** a glow for the charger and a low battery, and a warmer screen after sunset.
 - **Small things:** mute the microphone in any call, lock the keys while you clean them, install apps straight from downloaded DMGs, hold Command-Q to quit, and copy links without their trackers.
 - **Apple's widgets:** hidden while Ridgeline runs, and back when it quits. There's a switch in Settings.
@@ -53,9 +54,11 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 
 Everything has a switch in Settings.
 
+It keeps out of the way: the clock, stars and panels stay clear of the camera notch, and the notch pulls in when an app's menus need the room. Only the pictures on screen are in memory. If Ridgeline ever stops by surprise, Apple's Dock and folders opening in Finder come back by themselves.
+
 ## Shortcuts
 
-Hold Control and Option, then press:
+These are the ones it comes with. Change any of them in Settings, next to what it opens. If another app already uses one, Ridgeline says so there and once in the notch. Hold Control and Option, then press:
 
 | Key | Opens |
 | --- | --- |
@@ -79,11 +82,11 @@ Hold Control and Option, then press:
 ## Limits
 
 - On Apple's lock screen, Ridgeline covers the clock and picture. The password box and the icons at the top right stay Apple's. The full-screen clock you open from the menu doesn't lock the Mac.
-- Ridgeline's file windows don't do Put Back or network servers. Dropbox and other clouds need their own app on the Mac, and macOS asks once before Ridgeline can look in each. Color tags are the seven colors; a tag without one stays on its file but isn't shown. Recents, tags and searching inside folders come from Spotlight, so they only know what it does. A Finder window can flash before it is swapped.
+- Dropbox and other clouds need their own app on the Mac, and macOS asks once before Ridgeline can look in each. Color tags are the seven colors; a tag without one stays on its file but isn't shown. Recents, tags and searching inside folders come from Spotlight, so they only know what it does. Finder's own windows are swapped only when you open one from inside Finder, and that one can still show for a moment. Put Back knows only what Finder or Ridgeline wrote down when it went in the Trash.
 - Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So do **Close Windows** in the dock's menu and moving windows.
 - macOS shows its widgets again when you click the wallpaper to move your windows aside. **Leave windows alone when I click the wallpaper**, in Settings, turns that click off.
 - Changing the photo loses the clock behind the peak, the ridge and the skies, because those are made for this mountain.
-- **Hide Apple's Dock** is off at first. Turning it off or quitting puts Apple's Dock back. If Ridgeline is ever force-quit while it's hidden, open Ridgeline and turn the setting off.
+- **Hide Apple's Dock** is off at first. Turning it off or quitting puts Apple's Dock back. It also comes back by itself if Ridgeline is force-quit.
 
 - The file converter covers pictures, sound, video, PDFs and text documents. A Word file becomes a PDF with a close, not exact, layout, and a PDF becomes a Word file with its words but not its layout. PowerPoint, Keynote, Pages, Numbers and Excel files need Apple's free apps.
 - Clock, notifications, notes and messages: Apple's clock can only shrink, not go away. Reading notifications, Notes and Messages needs Full Disk Access.
