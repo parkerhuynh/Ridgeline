@@ -79,7 +79,11 @@ final class Camp {
     /// Of the rock's picture, in meters from the feet of whoever sits on it.
     static let rock = CGRect(x: -0.9, y: -0.3, width: 1, height: 0.8)
 
-    init() {
+    private let live: Bool
+    var sharpness = 2.0
+
+    init(live: Bool = true) {
+        self.live = live
         func soft(_ light: CAGradientLayer, _ color: String, _ alpha: CGFloat) {
             light.type = .radial
             light.colors = [cgColor(color, alpha), cgColor(color, alpha * 0.3), cgColor(color, 0)]
@@ -112,10 +116,11 @@ final class Camp {
             stride(from: near - 24, through: near + 24, by: 4).min { abs(y($0) - y($0 - 8)) < abs(y($1) - y($1 - 8)) }!
         }
         stones.sublayers?.forEach { $0.removeFromSuperlayer() }
+        let rock = sky.flatMap { Pictures.sprite("rock", $0) }
         for at in rocks {
             let stone = CALayer(), area = Self.rock
             stone.frame = CGRect(x: at + area.minX * Self.meter, y: y(at) - area.maxY * Self.meter, width: area.width * Self.meter, height: area.height * Self.meter)
-            stone.contents = sky.flatMap { Pictures.sprite("rock", $0) }
+            stone.contents = rock
             stones.addSublayer(stone)
         }
         line = nil
@@ -126,7 +131,18 @@ final class Camp {
 
     private var onRock: Bool { rocks.contains { abs($0 - (x ?? -99)) < 0.5 } }
 
-    private func dress() { sky.map { body.contents = Pictures.climber("climber" + air.wear, $0, outfit) } }
+    private func art(_ name: String, _ sky: Sky, scale: Double = 1, _ make: (() -> CGImage?)? = nil) -> Any? {
+        let make = make ?? { Pictures.sprite(name, sky, scale: scale) }
+        return live ? Pictures.art("\(name) \(sky) \(scale)", make) : make()
+    }
+    /// Every picture of the climber is 144 across in the file, and about a third of that on a laptop's screen.
+    private func dress() {
+        guard let sky, !away else { return }
+        let shown = body.bounds.width * sharpness * 1.25, scale = min((shown / 2).rounded(.up) * 2 / 144, 1), name = "climber" + air.wear, outfit = outfit
+        body.contents = art("\(name) \(outfit)", sky, scale: scale) { Pictures.climber(name, sky, outfit, scale: scale) }
+    }
+    /// Lets go of the climber's pictures while nobody can see them.
+    var away = false { didSet { if away != oldValue { away ? body.contents = nil : dress() } } }
 
     func show(_ next: RidgeLine?, sky newSky: Sky, rain: Bool, snow: Bool, over seconds: Double = 0) {
         guard let next, next.climber else { layer.isHidden = true; line = nil; x = nil; return }
@@ -134,10 +150,11 @@ final class Camp {
         wanted = Air(rain: rain, snow: snow, wind: next.wind, cold: next.cold)
         if sky != newSky {
             sky = newSky
+            let pictures = Dictionary(uniqueKeysWithValues: ["tent_dark", "pit", "tent_lit", "rock"].map { ($0, Pictures.sprite($0, newSky)) }) // small, so they can stay as they are and blend
             for (part, name) in [(tent, "tent_dark"), (fire.pit, "pit"), (glow, "tent_lit")] + (stones.sublayers ?? []).map({ ($0, "rock") }) {
                 let blend = CABasicAnimation(keyPath: "contents")
                 blend.fromValue = part.contents
-                part.contents = Pictures.sprite(name, newSky)
+                part.contents = pictures[name] ?? nil
                 blend.toValue = part.contents
                 blend.duration = seconds
                 if seconds > 0, blend.fromValue != nil { part.add(blend, forKey: "light") } else { part.removeAnimation(forKey: "light") }
@@ -374,12 +391,12 @@ final class CloseUp {
     let layer = CALayer()
 
     init(sky: Sky, air: Camp.Air, lit: Bool, home: Bool, flag: Bool, still: Bool, wind: Double = 0, storm: Bool = false) {
-        (self.sky, self.air, self.lit, self.flag, self.wind) = (sky, air, lit, flag, wind)
+        (self.sky, self.air, self.lit, self.flag, self.still, self.wind) = (sky, air, lit, flag, still, wind)
         sheltered = storm && !home && !still && Prefs.on("shelter")
         layer.masksToBounds = true
         layer.isGeometryFlipped = true
         layer.backgroundColor = .black
-        func add(_ contents: CGImage?, _ frame: CGRect) -> CALayer {
+        func add(_ contents: Any?, _ frame: CGRect) -> CALayer {
             let part = CALayer()
             part.frame = frame
             part.contents = contents
@@ -390,10 +407,10 @@ final class CloseUp {
         let back = add(Stage.still(Scenery(sky: sky), size: CGSize(width: 180, height: 112)), CGRect(x: -760, y: -330, width: 2592, height: 1620))
         back.opacity = 0.85
         let ground = CGRect(x: 0, y: 300, width: 1440, height: 600)
-        let green = year.ground, dark = Pictures.sprite(green ?? "close_dark", sky, keep: false, dim: green == nil ? 1 : 0.62)
+        let green = year.ground, dark = Pictures.sprite(green ?? "close_dark", sky, dim: green == nil ? 1 : 0.62)
         _ = add(dark, ground)
         // The same view by firelight, with the lamp in the tent after dark. It flickers with the flames.
-        let bright = Pictures.sprite(green ?? (lit ? "close_lit" : "close_fire"), sky, keep: false, dim: green == nil ? 1 : 0.72), glow = add(bright, ground)
+        let bright = Pictures.sprite(green ?? (lit ? "close_lit" : "close_fire"), sky, dim: green == nil ? 1 : 0.72), glow = add(bright, ground)
         glow.opacity = lit ? 0.92 : 0.6
         if !still { Campfire.flicker(glow, from: lit ? 0.8 : 0.42, to: lit ? 1 : 0.7) }
         layer.addSublayer(marks)
@@ -421,7 +438,7 @@ final class CloseUp {
         layer.addSublayer(fire.layer)
 
         for (key, name, frame, sway) in [("campHammock", "up-hammock", CGRect(x: -8, y: 462, width: 430, height: 0), 0.009), ("campTelescope", "up-telescope", CGRect(x: 1192, y: 556, width: 236, height: 0), 0), ("campRadio", "up-radio", CGRect(x: 846, y: 716, width: 84, height: 0), 0)] where Prefs.on(key) {
-            guard let picture = Pictures.sprite(name, sky, keep: false) else { continue }
+            guard let picture = Pictures.sprite(name, sky) else { continue }
             let part = add(picture, CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.width * CGFloat(picture.height) / CGFloat(picture.width)))
             guard sway > 0, !still else { continue }
             let swing = CAKeyframeAnimation(keyPath: "transform.rotation.z"), far = sway * (1 + wind * 4)
@@ -434,7 +451,7 @@ final class CloseUp {
             dog = Dog(sky, at: 596, ground: { let t = min(max(($0 - 840) / 80, 0), 1); return Self.ground($0) + 54 - 80 * t * t * (3 - 2 * t) }) // up to the door at the end
             dog.map { $0.beast.layer.zPosition = 2; layer.addSublayer($0.beast.layer) }
         }
-        door = Pictures.sprite("door", sky, keep: false).map { add($0, Self.doorway) }
+        door = Pictures.sprite("door", sky).map { add($0, Self.doorway) }
         door?.isHidden = true
         guard !home || !still else { return }
 
@@ -474,7 +491,7 @@ final class CloseUp {
     private static func ground(_ x: Double) -> Double { 724 + x * 0.052 + 5 * sin(x * 0.011) }
     private static func behind(_ x: Double) -> Double { func ease(_ a: Double, _ b: Double) -> Double { let t = min(max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }; return 40 * ease(500, 640) * (1 - 0.3 * ease(850, 925)) }
 
-    private let sky: Sky, air: Camp.Air, lit: Bool, flag: Bool, wind: Double, year = Year.now, outfit = Wear.now
+    private let sky: Sky, air: Camp.Air, lit: Bool, flag: Bool, still: Bool, wind: Double, year = Year.now, outfit = Wear.now
     private let marks = CALayer()
     private var fire: Campfire?, dog: Dog?, guest: Beast?, door: CALayer?, inside: CALayer?, sheltered: Bool, away = false
     func feed(flare: Bool) { fire?.feed(flare: flare) }
@@ -640,7 +657,7 @@ final class CloseUp {
                 shapes.frame = CGRect(x: 850, y: 440, width: 320, height: 288)
                 shapes.masksToBounds = true
                 shapes.opacity = 0
-                for (picture, part, frame, flipped) in [(Pictures.sprite("close-rest", self.sky, keep: false), Camp.Clip.rest.shot(0), CGRect(x: -10, y: -34, width: 230, height: 265), false),
+                for (picture, part, frame, flipped) in [(Pictures.sprite("close-rest", self.sky), Camp.Clip.rest.shot(0), CGRect(x: -10, y: -34, width: 230, height: 265), false),
                                                         (Dog.sheet(self.sky), CGRect(x: 10 / 12.0, y: 4 / 6.0, width: 1 / 12.0, height: 1 / 6.0), CGRect(x: 118, y: 124, width: 180, height: 135), true)] where !flipped || self.dog != nil {
                     // The picture's outline, filled with shadow.
                     let shape = CALayer(), outline = CALayer()
@@ -724,7 +741,7 @@ final class CloseUp {
     }
     func visit(_ name: String) {
         guard guest == nil else { return }
-        let sheet = Pictures.sprite(name, sky, keep: false), look: Beast.Act
+        let sheet = Pictures.sprite(name, sky), look: Beast.Act
         let beast: Beast?
         switch name {
         case "fox": (look, beast) = (.init(first: 16, count: 12, seconds: 3), Beast(sheet, across: 14, size: CGSize(width: 158, height: 119), feet: CGPoint(x: 79, y: 101), shadow: CGSize(width: 130, height: 16)) { Self.ground($0) + 64 })
@@ -816,9 +833,11 @@ final class CloseUp {
             DispatchQueue.main.async { [weak self] in self?.ahead = (clip, picture) }
         }
     }
-    private func film(_ clip: Camp.Clip) -> CGImage? {
-        defer { ahead = nil }
-        return ahead?.clip == clip ? ahead?.picture : Pictures.climber("close\(air.wear)-\(clip)", sky, outfit)
+    private func film(_ clip: Camp.Clip) -> Any? {
+        let name = "close\(air.wear)-\(clip)", ready = ahead?.clip == clip ? ahead?.picture : nil
+        ahead = nil
+        let make = { ready ?? Pictures.climber(name, self.sky, self.outfit) }
+        return still ? make() : Pictures.art("\(name) \(sky) \(outfit)", make)
     }
     private var shown: Camp.Clip?
     private func play(_ move: Camp.Move) {

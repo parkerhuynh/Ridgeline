@@ -43,7 +43,8 @@ import SwiftUI
 
     // MARK: Finder
 
-    private static var asking = false, told = false, theirs = false
+    private static var asking = false, told = false
+    private(set) static var theirs = false
 
     /// When Finder opens a window, whoever asked for it, the same folder opens here and Finder's closes.
     static func match() {
@@ -52,9 +53,14 @@ import SwiftUI
         guard !theirs else { return }
         asking = true
         Task {
-            let said = await Task.detached { String(decoding: ask("/usr/bin/osascript", ["-e", script]), as: UTF8.self) }.value
+            var said = "", found = finderWindows("")
+            for _ in 0..<4 { // a window that's still being made has no folder yet
+                said = await Task.detached { String(decoding: ask("/usr/bin/osascript", ["-e", script]), as: UTF8.self) }.value
+                found = finderWindows(said)
+                if !found.folders.isEmpty || !said.contains("done") { break }
+                try? await Task.sleep(for: .milliseconds(150))
+            }
             asking = false
-            let found = finderWindows(said)
             for folder in found.folders { open(folder, picking: found.picked.filter { $0.deletingLastPathComponent().path == folder.path }) }
             // Anything it says ends with this, so nothing at all means macOS wouldn't let Ridgeline ask.
             if !said.contains("done"), !told {
@@ -164,6 +170,7 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
     @Published var picked: Set<URL> = []
     @Published var typed = ""
     @Published private(set) var said = ""
+    private var placed = ""
     @Published private(set) var busy = ""
     @Published var renaming: URL?
     @Published private(set) var closed = false // macOS won't let Ridgeline look in here
@@ -402,15 +409,41 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
     func bin(_ files: [URL]) {
         let files = outermost(files)
         guard !files.isEmpty else { return }
-        guard !files.allSatisfy({ $0.path.hasPrefix(Files.trash.path + "/") }) else { return said = "It's already in the Trash" }
+        guard !files.allSatisfy({ $0.path.hasPrefix(Files.trash.path + "/") }) else { return putBack(files) } // as in Finder, the same keys do both
         NSWorkspace.shared.recycle(files) { [weak self] gone, problem in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    for (from, to) in gone { Self.binned[to.standardizedFileURL.path] = from }
                     self?.canUndo("Move to Trash", moved: gone.map { Pair(from: $0.key, to: $0.value) })
                     self?.said = problem?.localizedDescription ?? "\(files.count == 1 ? "1 item is" : "\(files.count) items are") in the Trash. ⌘Z brings \(files.count == 1 ? "it" : "them") back"
                     self?.look()
                 }
             }
+        }
+    }
+
+    /// Where things went to the Trash from. Finder writes that down too, but not always right away.
+    private static var binned: [String: URL] = [:]
+
+    /// Takes things out of the Trash, to the folders they came from.
+    func putBack(_ files: [URL]) {
+        let files = files.map(\.standardizedFileURL), known = Self.binned, trash = Files.trash
+        for file in files { Self.binned[file.path] = nil } // that name can be something else's next
+        run("Putting back", files.count) {
+            let written = (try? Data(contentsOf: trash.appendingPathComponent(".DS_Store"))).map(trashedFrom) ?? [:]
+            return each(files) { file in
+                guard let home = known[file.path] ?? (file.deletingLastPathComponent().path == trash.path ? written[file.lastPathComponent].map { URL(fileURLWithPath: "/" + $0) } : nil) else {
+                    throw CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "macOS didn't say where \(file.lastPathComponent) came from. Drag it where you want it"])
+                }
+                let folder = home.deletingLastPathComponent()
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let to = spare(in: folder, for: home, copy: false)
+                try FileManager.default.moveItem(at: file, to: to)
+                return to
+            }
+        } done: { [weak self] in
+            self?.canUndo("Put Back", moved: $0)
+            self?.placed = $0.count == 1 ? "Back in \(Self.name($0[0].to.deletingLastPathComponent()))" : "\($0.count) items are back where they were"
         }
     }
 
@@ -488,7 +521,8 @@ private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standa
                 let here = pairs.map(\.to.standardizedFileURL).filter { let folder = $0.deletingLastPathComponent().path; return folder == place.path || unfolded.contains { $0.path == folder } }
                 if !here.isEmpty { wanted = Set(here) }
             }
-            said = problem ?? ""
+            said = problem ?? placed
+            placed = ""
             look()
         }
     }
@@ -627,6 +661,7 @@ final class FilesWindow: NSWindow, NSWindowDelegate, QLPreviewPanelDataSource {
         case ("m", .command): miniaturize(nil)
         case ("n", .command): Files.open(browser.here, anew: true)
         case ("n", [.command, .shift]): browser.newFolder()
+        case ("k", .command): NotificationCenter.default.post(name: Self.connect, object: browser)
         case ("f", .command): NotificationCenter.default.post(name: Self.find, object: browser)
         case ("[", .command): browser.goBack()
         case ("]", .command): browser.goAhead()
@@ -658,7 +693,7 @@ final class FilesWindow: NSWindow, NSWindowDelegate, QLPreviewPanelDataSource {
         guard event.type == .keyDown, event.keyCode == 48, event.modifierFlags.contains(.control) else { return super.sendEvent(event) }
         tabs.step(event.modifierFlags.contains(.shift) ? -1 : 1)
     }
-    static let find = Notification.Name("RidgelineFilesFind")
+    static let find = Notification.Name("RidgelineFilesFind"), connect = Notification.Name("RidgelineFilesConnect")
 
     // MARK: Quick Look
 
@@ -693,6 +728,7 @@ private struct FilesView: View {
     @State private var over: URL?
     @State private var disks: [URL] = []
     @State private var clouds: [(name: String, place: URL)] = []
+    @State private var connecting = false
     @FocusState private var finding: Bool
 
     var body: some View {
@@ -723,6 +759,7 @@ private struct FilesView: View {
             if !Task.isCancelled { browser.look() }
         }
         .onReceive(NotificationCenter.default.publisher(for: FilesWindow.find)) { if $0.object as? Browser === browser { finding = true } }
+        .onReceive(NotificationCenter.default.publisher(for: FilesWindow.connect)) { if $0.object as? Browser === browser { connecting = true } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in mounted() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in mounted() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in mounted() }
@@ -745,9 +782,10 @@ private struct FilesView: View {
     private var locations: [Place] {
         (FileManager.default.fileExists(atPath: Files.icloud.path) ? [("icloud", "iCloud Drive", Files.icloud)] : [])
             + clouds.map { ($0.name.hasPrefix("Dropbox") ? "shippingbox" : "cloud", $0.name, $0.place) }
-            + disks.map { ($0.path == "/" ? "laptopcomputer" : "externaldrive", $0.path == "/" ? "This Mac" : FileManager.default.displayName(atPath: $0.path), $0) }
+            + disks.map { ($0.path == "/" ? "laptopcomputer" : away($0) ? "externaldrive.connected.to.line.below" : "externaldrive", $0.path == "/" ? "This Mac" : $0.lastPathComponent, $0) }
             + [(browser.place == Files.trash ? "trash.fill" : "trash", "Trash", Files.trash)]
     }
+    private func away(_ disk: URL) -> Bool { (try? disk.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false }
     private func isPinned(_ place: URL) -> Bool { pinned.split(separator: "\n").contains { $0 == place.path } }
 
     private var sidebar: some View {
@@ -758,6 +796,8 @@ private struct FilesView: View {
                 ForEach(favorites, id: \.at) { row($0) }
                 heading("Locations")
                 ForEach(locations, id: \.at) { row($0) }
+                Button { connecting = true } label: { label("network", "Connect to Server…") }
+                    .popover(isPresented: $connecting, arrowEdge: .trailing) { ServersView { connecting = false; browser.go($0) } }
                 heading("Tags")
                 HStack(spacing: 0) { ForEach(tagOrder, id: \.self) { dot($0) } }.padding(.leading, 5)
             }
@@ -780,12 +820,7 @@ private struct FilesView: View {
     private func row(_ one: Place) -> some View {
         let place = one.at, here = browser.place.path == place.path
         return Button { NSEvent.modifierFlags.contains(.command) ? Files.tab(place) : browser.go(place) } label: {
-            HStack(spacing: 11) {
-                Image(systemName: one.icon).font(.system(size: 14)).foregroundStyle(here ? warm : quiet).frame(width: 20)
-                Text(one.name).fontWeight(here ? .semibold : .regular).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10).frame(height: 29).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(over == place ? 0.2 : 0))).contentShape(Rectangle())
+            label(one.icon, one.name, here).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(over == place ? 0.2 : 0))).contentShape(Rectangle())
         }
         .accessibilityAddTraits(here ? .isSelected : [])
         .contextMenu {
@@ -793,13 +828,22 @@ private struct FilesView: View {
             Button("Open in New Window") { Files.open(place, anew: true) }
             if isPinned(place) { Button("Remove from Sidebar") { pinned = pinned.split(separator: "\n").filter { $0 != place.path }.joined(separator: "\n") } }
             if place == Files.trash { Button("Empty Trash…") { emptyTrash() } }
-            if disks.contains(place), place.path != "/" { Button("Eject") { eject(place) } }
+            if disks.contains(place), place.path != "/" { Button(away(place) ? "Disconnect" : "Eject") { eject(place) } }
         }
         .dropDestination(for: URL.self) { files, _ in browser.drop(files, on: place) } isTargeted: { over = $0 && place.isFileURL ? place : nil }
     }
+    private func label(_ icon: String, _ name: String, _ here: Bool = false) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon).font(.system(size: 14)).foregroundStyle(here ? warm : quiet).frame(width: 20)
+            Text(name).fontWeight(here ? .semibold : .regular).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).frame(height: 29).contentShape(Rectangle())
+    }
     private func eject(_ disk: URL) {
-        FileManager.default.unmountVolume(at: disk, options: [.allPartitionsAndEjectDisk]) { problem in
-            DispatchQueue.main.async { browser.tell(problem?.localizedDescription ?? "You can unplug it now") }
+        let far = away(disk)
+        FileManager.default.unmountVolume(at: disk, options: far ? [] : [.allPartitionsAndEjectDisk]) { problem in
+            DispatchQueue.main.async { browser.tell(problem?.localizedDescription ?? (far ? "Disconnected" : "You can unplug it now")) }
         }
     }
 

@@ -1,5 +1,5 @@
 **At camp**
-- A dog lives at camp. Pick its breed, coat and name in Settings > Ridge. Click it to pet it, or click the snow to throw a stick. It gets up when someone writes to you.
+- A dog lives at camp. Pick its breed, coat and name in Settings > Wallpaper > Ridge. Click it to pet it, or click the snow to throw a stick. It gets up when someone writes to you.
 - Camp follows the real season: snow, spring flowers, summer grass or autumn leaves. You can also pick one.
 - In winter, click the snow to throw a snowball. You might get one back.
 - The climber and the dog leave footprints, until wind or new snow covers them.

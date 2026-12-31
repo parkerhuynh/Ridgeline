@@ -220,7 +220,7 @@ private final class WideScroll: NSScrollView {
         share.title = "Share…"
         menu.addItem(share)
         menu.addItem(.separator())
-        add("Move to Trash") { browser.bin(urls) }
+        add(urls.allSatisfy { $0.path.hasPrefix(Files.trash.path + "/") } ? "Put Back" : "Move to Trash") { browser.bin(urls) }
         return menu
     }
 }

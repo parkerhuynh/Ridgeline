@@ -53,13 +53,24 @@ struct RidgeLine: Equatable {
 final class Stage {
     static let size = CGSize(width: 1440, height: 900)
     let root = CALayer()
-    private let world = CALayer(), ridge = CALayer(), camp = Camp()
+    private let world = CALayer(), ridge = CALayer(), camp: Camp
+    private let live: Bool
+    /// How much of the window's top the menu bar and the notch take.
+    var covered = 0.0
+    /// The first line on the 1440 by 900 picture that's clear of them.
+    private var open: Double {
+        guard covered > 0, let zoom = Optional(world.affineTransform().a), zoom > 0 else { return 0 }
+        return (Self.size.height - root.bounds.height / zoom) / 2 + (covered + 10) / zoom
+    }
     private var sheet = CALayer(), scene = CALayer() // the sheet fades, even while the scene on it is frozen
     private var clock: CATextLayer?, date: CATextLayer?
     private var shown: Scenery?, line: RidgeLine?
     private var sharpness: CGFloat = 2, paused = false
 
-    init() {
+    /// One that's only drawn to a file isn't live.
+    init(live: Bool = true) {
+        self.live = live
+        camp = Camp(live: live)
         root.masksToBounds = true
         root.backgroundColor = .black
         world.bounds = CGRect(origin: .zero, size: Self.size)
@@ -121,7 +132,7 @@ final class Stage {
 
     /// An eagle glides over, or a goat crosses part of the ridge the climber isn't on.
     func visit(_ animal: Animal) {
-        guard !paused, near == nil, let shown, shown.wall == .mountain, !shown.focus, let sheet = Pictures.sprite("\(animal)", shown.sky, keep: false) else { return }
+        guard !paused, near == nil, let shown, shown.wall == .mountain, !shown.focus, let sheet = Pictures.art("\(animal) \(shown.sky)", { Pictures.sprite("\(animal)", shown.sky) }) else { return }
         let eagle = animal == .eagle, seconds = eagle ? 27.0 : 26.0
         let flap = Array(0..<36), slow = Array(36..<48)
         let glide = slow + Array(repeating: 47, count: 170) + slow.reversed()
@@ -170,7 +181,7 @@ final class Stage {
             for (name, x, y, seconds) in [("cloud1", -700.0, 300.0, 150.0), ("cloud2", -620, 380, 110), ("cloud1", -820, 480, 80)] {
                 let bank = CALayer(), edge = CAGradientLayer()
                 bank.frame = CGRect(x: x, y: y, width: 2840, height: 560)
-                bank.contents = Pictures.cloud(name)
+                bank.contents = art(name) { Pictures.cloud(name) }
                 edge.frame = bank.bounds
                 edge.colors = [0, 1, 1, 0].map { CGColor(gray: 0, alpha: $0) }
                 edge.locations = [0, 0.38, 0.7, 1]
@@ -227,6 +238,7 @@ final class Stage {
     func fill(_ size: CGSize, scale: CGFloat, fromTop: Bool = false) {
         let zoom = max(size.width / Self.size.width, size.height / Self.size.height)
         sharpness = zoom * scale
+        camp.sharpness = sharpness
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         root.frame = CGRect(origin: .zero, size: size)
@@ -277,7 +289,7 @@ final class Stage {
         switch s.wall {
         case .mountain: mountain(s)
         case .photo:
-            picture(Pictures.loadOwnPhoto() ?? Pictures.mountain(s.peak))
+            picture("photo \(s.photoVersion) \(s.peak)") { Pictures.loadOwnPhoto() ?? Pictures.mountain(s.peak) }
             if s.mist { mist(CGRect(x: -300, y: 330, width: 1500, height: 220), 0.26, seconds: 90, reach: 420) }
             addClock(s.clock)
         case .ridges:
@@ -302,7 +314,7 @@ final class Stage {
     }
 
     private func mountain(_ s: Scenery) {
-        picture(Pictures.mountain(s.peak))
+        picture("mountain \(s.peak)") { Pictures.mountain(s.peak) }
         if s.focus, s.aurora {
             gradient([(0, cgColor("#02060f")), (0.42, cgColor("#061a24")), (0.7, cgColor("#0d3336"))])
             stars(s)
@@ -344,7 +356,7 @@ final class Stage {
             if day == .halloween ? s.sky != .day : true, let layer = Festive.sky(day, world.bounds) { scene.addSublayer(layer) }
         }
         if s.clock?.behind == true { addClock(s.clock) }
-        picture(Pictures.peak(s.peak, for: s.sky, focus: s.focus, aurora: s.focus && s.aurora, rain: s.rain > 0))
+        picture("peak \(s.peak) \(s.focus ? "focus \(s.aurora)" : s.rain > 0 ? "rain" : s.sky.rawValue)") { Pictures.peak(s.peak, for: s.sky, focus: s.focus, aurora: s.focus && s.aurora, rain: s.rain > 0) }
         if s.lastLight, s.sky == .dusk, !s.focus, s.rain == 0, s.snow == 0 {
             let light = LastLight(s.peak, world.bounds)
             scene.addSublayer(light.layer)
@@ -358,18 +370,20 @@ final class Stage {
         }
     }
 
+    private func art(_ key: String, _ make: () -> CGImage?) -> Any? { live ? Pictures.art(key, make) : make() }
+
     private func stars(_ s: Scenery) {
         guard s.stars else { return }
         guard let spot = s.heaven else { return _ = starfield(count: 230, in: 1440, centeredAt: CGPoint(x: 720, y: 300)) }
-        let real = NightSky(spot, clear: s.clear, sharp: sharpness)
+        let real = NightSky(spot, clear: s.clear, sharp: sharpness, open: open)
         scene.addSublayer(real.layer)
         night = real
     }
 
-    private func picture(_ image: CGImage?) {
+    private func picture(_ key: String, _ make: () -> CGImage?) {
         let layer = CALayer()
         layer.frame = world.bounds
-        layer.contents = image
+        layer.contents = art(key, make)
         layer.contentsGravity = .resizeAspectFill
         layer.masksToBounds = true
         scene.addSublayer(layer)
@@ -424,7 +438,7 @@ final class Stage {
         let veil = CALayer(), bank = CALayer(), light = CAGradientLayer()
         veil.frame = around(210)
         bank.frame = CGRect(x: -900, y: -40, width: 2300, height: 460)
-        bank.contents = Pictures.cloud("cloud2")
+        bank.contents = art("cloud2") { Pictures.cloud("cloud2") }
         light.type = .radial
         light.colors = [0.42 * lit, 0.2 * lit, 0].map { CGColor(gray: 0, alpha: $0) }
         light.locations = [0, 0.35, 1]
@@ -477,7 +491,7 @@ final class Stage {
     /// Two sheets of drops, near and far, each falling its own height over and over.
     private func rain(_ amount: Double) {
         let tall = Pictures.rainTall, lean = Pictures.rainLean
-        for (sheet, seconds) in [(Pictures.farRain, 2.3), (Pictures.nearRain, 1.7)] {
+        for (sheet, seconds) in [(art("far rain", Pictures.farRain), 2.3), (art("near rain", Pictures.nearRain), 1.7)] {
             let falling = CALayer()
             falling.opacity = Float(min(1, amount * 2))
             falling.name = "rain"
@@ -645,14 +659,14 @@ final class Stage {
 
     private func addClock(_ face: ClockFace?) {
         guard let face else { return }
-        let font = face.nsFont
+        let font = face.nsFont, high = face.height - face.size * 0.36 - (face.date ? 58 : 0), down = max(open - high, 0) // the top of what's written, and how far it has to move
         let hours = text("", font: font, color: cgColor(face.color, face.opacity),
-                         frame: CGRect(x: -300, y: face.height - face.size * 0.62, width: 2040, height: face.size * 1.3))
+                         frame: CGRect(x: -300, y: face.height - face.size * 0.62 + down, width: 2040, height: face.size * 1.3))
         scene.addSublayer(hours)
         clock = hours
         if face.date {
             let day = text("", font: .systemFont(ofSize: 22, weight: .medium), color: cgColor(face.color, face.opacity),
-                           frame: CGRect(x: 0, y: face.height - face.size * 0.36 - 58, width: 1440, height: 30))
+                           frame: CGRect(x: 0, y: high + down, width: 1440, height: 30))
             scene.addSublayer(day)
             date = day
         }
@@ -864,6 +878,9 @@ final class Stage {
 
     // MARK: Stillness
 
+    /// Nothing is drawn while the desktop can't be seen, so the climber's pictures can go. They're back in a blink.
+    func setAway(_ on: Bool) { camp.away = on }
+
     /// Freezes the scenery where it is, then carries on from there. The clock and ridge still change.
     func setPaused(_ next: Bool) {
         guard next != paused else { return }
@@ -894,7 +911,7 @@ final class Stage {
 
     /// One still picture, without the things that only exist while moving.
     static func still(_ scenery: Scenery, size: CGSize, prepare: (Stage) -> Void = { _ in }) -> CGImage? {
-        let stage = Stage()
+        let stage = Stage(live: false)
         stage.fill(size, scale: 1)
         stage.show(scenery, fade: false)
         prepare(stage)
