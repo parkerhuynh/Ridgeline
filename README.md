@@ -58,7 +58,7 @@ It keeps out of the way: the clock, stars and panels stay clear of the camera no
 
 ## Shortcuts
 
-These are the ones it comes with. Change any of them in Settings, next to what it opens. If another app already uses one, Ridgeline says so there and once in the notch. Hold Control and Option, then press:
+These are the ones it comes with. Change any of them in Settings, next to what it opens. If another app already uses one, Ridgeline says so there and once in the notch. macOS doesn't share every app's shortcuts, so it can miss one. Hold Control and Option, then press:
 
 | Key | Opens |
 | --- | --- |

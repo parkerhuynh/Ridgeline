@@ -25,8 +25,7 @@ final class WallpaperWindow: NSWindow {
         solid.frame = CGRect(x: 0, y: screen.visibleFrame.maxY - screen.frame.minY, width: screen.frame.width, height: screen.frame.maxY - screen.visibleFrame.maxY)
         solid.backgroundColor = .black
         contentView?.layer?.addSublayer(solid)
-        setFrame(screen.frame, display: true)
-        orderFront(nil)
+        setFrame(screen.frame, display: true) // it's shown once there's something on it
     }
 
     private var hidden: DispatchWorkItem?

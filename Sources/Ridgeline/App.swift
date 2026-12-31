@@ -40,9 +40,13 @@ import VantageCore
         // The desktop comes first. Everything else waits until it's on screen.
         walls = NSScreen.screens.map { WallpaperWindow(screen: $0) }
         paint()
+        walls.forEach { $0.orderFront(nil) }
         CATransaction.flush()
+        if testing { NSLog("The desktop is drawn, \(Self.age) ms after the start") }
         DispatchQueue.main.async { self.furnish() }
     }
+
+    private static var age: Int { NSRunningApplication.current.launchDate.map { Int(Date().timeIntervalSince($0) * 1000) } ?? 0 }
 
     /// The rest of Ridgeline, once the desktop can be seen.
     private func furnish() {
@@ -147,6 +151,8 @@ import VantageCore
         tick()
         showNews()
         askForPermissions()
+        Shortcuts.shared.lookAgain()
+        if testing { NSLog("The rest is ready, \(Self.age) ms after the start") }
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
             switch CommandLine.arguments[at + 1] {
@@ -655,6 +661,7 @@ import VantageCore
         placeWidgets()
         notch.layOut()
         apply()
+        walls.forEach { $0.orderFront(nil) }
         Night.refresh()
     }
 
@@ -702,9 +709,6 @@ import VantageCore
 
     /// Opening Ridgeline again while it's running goes to its settings, whatever is hidden.
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { if notch != nil { showSettings(nil) }; return false }
-
-    /// Folders that macOS sends here instead of to Finder.
-    func application(_: NSApplication, open urls: [URL]) { for (at, folder) in urls.filter(\.isFileURL).enumerated() { Files.open(folder, anew: at > 0) } }
 
     /// Never seen, but Command-C, V, X, A and Z only work in text boxes when a menu holds them.
     private func addEditMenu() {

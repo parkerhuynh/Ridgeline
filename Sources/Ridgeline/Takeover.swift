@@ -2,12 +2,13 @@ import ApplicationServices
 import RidgelineCore
 import SwiftUI
 
-/// Makes folders open here in the first place, so Finder's own window has no time to flash up.
+/// "Show in Finder" in any app comes here in the first place, and a window Finder opens itself is swapped as it appears.
+// macOS could send every folder here, but asks about it in two boxes each time that changes, which is each start and each quit.
 @MainActor enum Takeover {
-    private static let mine = Bundle.main.bundleIdentifier as CFString?, kinds = ["public.folder", "public.volume"], saved = "foldersBefore"
+    private static let saved = "viewerBefore"
     private static var on = false
 
-    /// macOS sends folders here while this is on, and to whichever app had them before once it's off or Ridgeline quits.
+    /// Until it's off or Ridgeline quits.
     static func match(_ next: Bool) {
         if next { listen() } else { deaf() }
         guard next != on else { return }
@@ -16,20 +17,16 @@ import SwiftUI
     }
 
     private static func take() {
-        guard let mine else { return }
-        if Prefs.store.dictionary(forKey: saved) == nil { // still there after a crash, and then it's the real one
-            var before = kinds.reduce(into: [String: String]()) { $0[$1] = LSCopyDefaultRoleHandlerForContentType($1 as CFString, .all)?.takeRetainedValue() as String? }
-            before["viewer"] = CFPreferencesCopyValue("NSFileViewer" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String
-            Prefs.store.set(before, forKey: saved)
+        guard let mine = Bundle.main.bundleIdentifier else { return }
+        if Prefs.store.string(forKey: saved) == nil { // still there after a crash, and then it's the real one
+            Prefs.store.set(CFPreferencesCopyValue("NSFileViewer" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String ?? "", forKey: saved)
         }
-        for kind in kinds { LSSetDefaultRoleHandlerForContentType(kind as CFString, .all, mine) }
-        viewer(mine as String)
+        viewer(mine)
         NSAppleEventManager.shared().setEventHandler(Reveals.shared, andSelector: #selector(Reveals.show(_:)), forEventClass: AEEventClass(kAEMiscStandards), andEventID: AEEventID(kAEMakeObjectsVisible))
     }
     static func giveBack() {
-        guard let before = Prefs.store.dictionary(forKey: saved) as? [String: String] else { return }
-        for kind in kinds { LSSetDefaultRoleHandlerForContentType(kind as CFString, .all, (before[kind] ?? "com.apple.finder") as CFString) }
-        viewer(before["viewer"])
+        guard let before = Prefs.store.string(forKey: saved) else { return }
+        viewer(before.isEmpty ? nil : before)
         Prefs.store.removeObject(forKey: saved)
     }
     /// The app that “Show in Finder” goes to, in every app.
@@ -68,10 +65,15 @@ import SwiftUI
 
     private static func came(_ window: AXUIElement) {
         func read(_ name: String) -> CFTypeRef? { var value: CFTypeRef?; return AXUIElementCopyAttributeValue(window, name as CFString, &value) == .success ? value : nil }
-        if CommandLine.arguments.contains("--test") { NSLog("Finder made a window: \(read(kAXSubroleAttribute) as? String ?? "") \(read(kAXIdentifierAttribute) as? String ?? "") \(read(kAXDocumentAttribute) as? String ?? "") \(read(kAXTitleAttribute) as? String ?? "")") }
+        let began = Date(), testing = CommandLine.arguments.contains("--test")
+        func tell(_ what: String) { if testing { NSLog("\(what) after \(Int(Date().timeIntervalSince(began) * 1000)) ms") } }
+        if testing { NSLog("Finder made a window: \(read(kAXSubroleAttribute) as? String ?? "") \(read(kAXIdentifierAttribute) as? String ?? "") \(read(kAXDocumentAttribute) as? String ?? "") \(read(kAXTitleAttribute) as? String ?? "")") }
         // An info window, copying and searches have no folder of their own, and stay Finder's.
         guard !Files.theirs, let folder = (read(kAXDocumentAttribute) as? String).flatMap(URL.init(string:)), folder.isFileURL, (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true, let close = read(kAXCloseButtonAttribute) else { return }
+        tell("knew the folder")
+        Files.open(folder) // over Finder's, which can take a moment to go
+        tell("opened it here")
         AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString)
-        Files.open(folder)
+        tell("closed Finder's")
     }
 }

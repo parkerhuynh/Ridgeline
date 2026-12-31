@@ -22,7 +22,7 @@ import IOKit.pwr_mgt
     /// A full-screen Space on any screen, or a game's window that covers one without having a Space of its own.
     private static func isFull(_ app: NSRunningApplication?) -> Bool {
         if let connection, let all = spaces?(connection())?.takeRetainedValue() as? [[String: Any]], all.contains(where: { ($0["Current Space"] as? [String: Any])?["type"] as? Int == 4 }) { return true }
-        guard let app, app.processIdentifier != getpid(), app.bundleIdentifier != "com.apple.finder" else { return false }
+        guard let app, app.processIdentifier != getpid(), app.bundleIdentifier != "com.apple.finder", isGame(app) || playing else { return false }
         let sizes = NSScreen.screens.map(\.frame.size), open = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return open.contains { one in
             guard one[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier, let bounds = one[kCGWindowBounds as String] as? NSDictionary, let area = CGRect(dictionaryRepresentation: bounds) else { return false }

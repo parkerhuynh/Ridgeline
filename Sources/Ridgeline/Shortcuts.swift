@@ -37,7 +37,7 @@ import SwiftUI
         note(number, id, next, took)
     }
     private func note(_ number: UInt32, _ id: String, _ keys: Keys, _ took: Bool = true) {
-        let words = !took ? "Another app has taken \(keys.shown), so it does nothing here." : Self.apples.contains { $0.same(keys) } ? "macOS uses \(keys.shown) too. Pick another here, or turn off Apple's in System Settings > Keyboard > Keyboard Shortcuts." : HotKeys.isShared(number, keys.code, keys.with) ? "Another app uses \(keys.shown) too." : nil
+        let words = !took ? "Another app has taken \(keys.shown), so it does nothing here." : id != "emoji" && Self.apples.contains { $0.same(keys) } ? "macOS uses \(keys.shown) too. Pick another here, or turn off Apple's in System Settings > Keyboard > Keyboard Shortcuts." : others.first { $0.keys.contains { $0.same(keys) } }.map { "\($0.app) uses \(keys.shown) too." } ?? (HotKeys.isShared(number, keys.code, keys.with) ? "Another app uses \(keys.shown) too." : nil)
         guard clashes[id] != words else { return }
         clashes[id] = words
         // Said once for each shortcut, ever. After that it's only in Settings.
@@ -50,7 +50,22 @@ import SwiftUI
     var say: (String, String) -> Void = { _, _ in }
 
     /// Another app may have come along since.
-    func lookAgain() { for (number, one) in held { note(number, one.id, one.keys) } }
+    func lookAgain() {
+        let apps = NSWorkspace.shared.runningApplications.compactMap { app in app.processIdentifier == getpid() || app.bundleIdentifier?.hasPrefix("com.apple.") != false ? nil : (app.bundleIdentifier!, app.localizedName ?? "Another app") }
+        let home = Files.home
+        Task {
+            others = await Task.detached {
+                apps.compactMap { id, name in
+                    let kept = NSDictionary(contentsOf: home.appendingPathComponent("Library/Preferences/\(id).plist")).map { keysKept(in: $0) } ?? []
+                    return kept.isEmpty ? nil : (name, kept)
+                }
+            }.value
+            for (number, one) in held { note(number, one.id, one.keys) }
+        }
+    }
+    /// macOS only gives away a shortcut that an app keeps all to itself. For the rest, this is what the open apps wrote down in their own settings.
+    // shortcut: knows the two usual ways to write one down, add an app's own way when someone runs into it
+    private var others: [(app: String, keys: [Keys])] = []
 
     /// nil when it's free now, or the name of what has it.
     func set(_ id: String, _ keys: Keys) -> String? {

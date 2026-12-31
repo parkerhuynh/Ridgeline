@@ -24,3 +24,17 @@ public struct Keys: Equatable {
     public var works: Bool { with & (Self.command | Self.option | Self.control) != 0 || name.count > 1 && name.hasPrefix("F") }
     public func same(_ other: Keys) -> Bool { code == other.code && with == other.with }
 }
+
+/// Shortcuts in another app's settings, written the way most Mac apps do: as Carbon numbers, or as a key with AppKit's flags.
+public func keysKept(in value: Any) -> [Keys] {
+    if let text = value as? String {
+        return text.contains("carbonKeyCode") ? (try? JSONSerialization.jsonObject(with: Data(text.utf8))).map { keysKept(in: $0) } ?? [] : []
+    }
+    if let list = value as? [Any] { return list.flatMap { keysKept(in: $0) } }
+    guard let all = value as? [String: Any] else { return [] }
+    if let code = all["carbonKeyCode"] as? Int, let with = all["carbonModifiers"] as? Int { return [Keys(code, with, "?")] }
+    if let code = all["keyCode"] as? Int, let flags = all["modifierFlags"] as? Int {
+        return [Keys(code, [(1 << 17, Keys.shift), (1 << 18, Keys.control), (1 << 19, Keys.option), (1 << 20, Keys.command)].reduce(0) { flags & $1.0 != 0 ? $0 | $1.1 : $0 }, "?")]
+    }
+    return all.values.flatMap { keysKept(in: $0) }
+}
