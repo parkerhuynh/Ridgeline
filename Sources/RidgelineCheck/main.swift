@@ -203,6 +203,8 @@ check(friday.count == 1 && friday[0].date == jan(1) && !friday[0].timed, "Friday
 check(tomorrow.count == 1 && tomorrow[0].date == at(30, 0), "tomorrow counts from when it was sent: \(tomorrow)")
 let two = due("This week", "Lab report 3 is due January 6\nReading log due January 7")
 check(two.map(\.title) == ["Lab report 3", "Reading log"] && two.map(\.date) == [jan(6), jan(7)], "two in one email: \(two)")
+let ways = [("Due Friday, January 8, 2027", jan(8), false), ("Submit by 5 PM on 1/8", jan(8, 17), true), ("due 8 January at noon", jan(8, 12), true), ("Due 2027-01-08 by midnight", jan(8, 23, 59), true), ("due at 4:30 p.m.", at(29, 16, 30), true), ("Due Jan. 8th (Friday)", jan(8), false), ("Due tonight at 11:59pm", at(29, 23, 59), true), ("Due Tuesday", at(29, 0), false)]
+for (words, date, timed) in ways { check(due(words, "").first.map { $0.date == date && $0.timed == timed } == true && due(words, "").count == 1, "reading \"\(words)\": \(due(words, ""))") }
 check(due("Closed", "The office is closed on January 6 due to snow. See you January 7.").isEmpty && due("Hi", "Lunch on January 6?").isEmpty && due("Old", "It was due December 1.").isEmpty, "not deadlines")
 check(isDue("Chem HW 4") && isDue("Final exam") && isDue("Taxes due") && !isDue("Debate practice") && !isDue("Closed due to snow"), "calendar titles")
 let thing = DueItem(id: "a", title: "Essay due", date: jan(8, 16), timed: true, from: "School", link: nil), day = DueItem(id: "b", title: "Essay", date: jan(8), timed: false, from: "Teacher", link: nil)
@@ -213,7 +215,7 @@ check(merged([thing], [day, DueItem(id: "c", title: "Lab", date: jan(2), timed: 
 let post = Data("Subject: =?UTF-8?Q?Caf=C3=A9_?=\r\n =?utf-8?b?ZXNzYXk=?=\r\nFrom: \"Ms. Lee\" <lee@x.com>\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: multipart/alternative; boundary=b2\r\n\r\n--b2\r\nContent-Type: text/html\r\n\r\n<p>no</p>\r\n--b2\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nIt is due Jan=\r\nuary 8 =E2=80=93 ok\r\n--b2--\r\n--b1--\r\n".utf8)
 let read = letter(post)
 check(read.subject == "Café essay" && read.from == "Ms. Lee" && read.words.trimmingCharacters(in: .newlines) == "It is due January 8 – ok", "an email: \(read)")
-check(letter(Data("Subject: x\r\nContent-Type: text/html\r\n\r\n<style>p{}</style><p>Due&nbsp;Friday</p><p>Bye &amp; thanks</p>".utf8)).words.contains("Due Friday \n"), "an email in HTML")
+check(letter(Data("Subject: x\r\nContent-Type: text/html\r\n\r\n<style>p{}</style><p>Due&nbsp;Friday</p><p>Bye &amp; thanks</p>".utf8)).words.contains("Due Friday\n"), "an email in HTML")
 let reply = Data("* 1 FETCH (UID 7 BODY[] {8}\r\na\r\nr2 OK FLAGS ())\r\nr2 OK done\r\n".utf8)
 let answered = mailAnswer(reply, tag: "r2")
 check(answered?.lines.count == 1 && answered?.lines[0].blocks == [Data("a\r\nr2 OK".utf8)] && answered?.end == "OK done" && mailAnswer(reply.dropLast(3), tag: "r2") == nil && mailAnswer(reply.prefix(30), tag: "r2") == nil, "a mail server's answer")
