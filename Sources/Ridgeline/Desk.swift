@@ -255,7 +255,7 @@ private struct KeyListView: View {
     final class Parked {
         let window: AppWindow, home: CGRect, icon: NSImage?, name: String, strip: NSPanel, screen: NSScreen
         var out = false, now: CGRect, moving: Timer?
-        init(_ window: AppWindow, _ home: CGRect, _ icon: NSImage?, _ name: String, _ strip: NSPanel, _ screen: NSScreen) { (self.window, self.home, self.icon, self.name, self.strip, self.screen, now) = (window, home, icon, name, strip, screen, home) }
+        init(_ window: AppWindow, _ home: CGRect, _ icon: NSImage?, _ name: String, _ strip: NSPanel, _ screen: NSScreen) { (self.window, self.home, self.icon, self.name, self.strip, self.screen, now) = (window, home, icon, name, strip, screen, window.frame ?? home) }
     }
     private var parked: [Parked] = [], watch: Timer?, monitor: Any?
     var say: (String, String?, (() -> Void)?) -> Void = { _, _, _ in }

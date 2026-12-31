@@ -493,6 +493,7 @@ import VantageCore
             plain.clock = nil
             plain.snow = 0 // falling snow has no still picture
             plain.storm = false
+            plain.wind = 0 // or every gust would draw it again
             LockPicture.match(plain)
         } else { LockPicture.restore() }
     }
