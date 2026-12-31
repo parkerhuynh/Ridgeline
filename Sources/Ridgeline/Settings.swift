@@ -715,7 +715,7 @@ private struct DockPage: View {
             Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
                 Toggle("Hide Apple's Dock", isOn: $hidden).toggleStyle(.switch).labelsHidden()
-                    .onChange(of: hidden) { _, hide in hide ? AppleDock.hide() : AppleDock.restore(forget: true) }
+                    .onChange(of: hidden) { _, hide in if hide { AppleDock.hide() } else { AppleDock.restore(forget: true) } }
             }
         }
         Card(title: "Files") { Switch("Ridgeline's file windows", "ownFiles", "Opens your folders in place of Finder's windows, whichever app asks for them. macOS asks once if Ridgeline may control Finder. Apple's Finder is still in the ••• menu.") }
