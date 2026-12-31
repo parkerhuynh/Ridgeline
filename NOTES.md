@@ -1,29 +1,29 @@
-The picks that got left behind, and the new ones.
+Everything from your list.
 
-**New in the notch**
-- **Updates** for your other apps, and one line when some are out. Most go in with one press.
-- **Translate**, on this Mac. Control Option L with something selected.
-- **Scores** for the teams you type in Settings > Notch.
-- **Wi-Fi doctor** checks the signal, router, internet and names, says what's wrong and offers the fix.
-- **Phone** sends the page you're on, what you copied, a note or files over AirDrop.
-- Drag a file up and choose: keep or convert it, or AirDrop it.
-- Answer a message without leaving what you're doing.
-- **Quick capture**, Control Option Q. "Essay outline Friday 4pm" goes on your calendar, anything else into your notes.
-- Send one line of a note to Claude, or copy it and open Podium.
-- Beside the camera: weather, a live score, processor, memory or network speed.
-- One line before it rains.
+**The notch**
+- The same black as the real one. It grows out of the camera notch and closes when the pointer leaves.
+- All of Ridgeline's settings open inside it, behind the gear.
+- Volume and brightness are sideways now.
 
-**New on the Mac**
-- Emoji and symbols on Control Command Space, in place of Apple's, with search and favorites.
-- Your folders slide in from the left edge.
-- What opens with your Mac, with a switch for each.
-- Smart sleep slows apps you haven't used for a while. Nothing is closed, so unsaved work is safe.
-- Uninstall an app with what it left behind, all to the Trash.
-- Snippets, sums and units in search, a sound output picker, saved menu bar setups, and in Settings > Tools: empty the clipboard, flip the mouse wheel, quit an app with its last window.
-- PowerPoint, Keynote, Pages, Numbers, Excel, ebooks and fonts convert too. Some need Apple's free apps.
+**The top bar**
+- Drag your menu bar icons into any order in Settings > Menu Bar.
+- A click in the far top right corner opens Ridgeline's notifications, not Apple's.
+- The switches icon opens a new controls panel, with sound for each app, speakers and batteries.
+
+**The dock**
+- Icons are one clean, sharp white, and the row no longer jumps as the pointer moves along it.
+- It stays on screen while Podium's timer runs.
+
+**Files**
+- Ridgeline has its own file windows, and they replace Finder's. Icons or a list, search, a quick look with Space, and undo. Settings > Dock turns this off.
 
 **The mountain**
-- Dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween. Each has a switch in Settings > Sky.
-- The climber's jacket, trousers and flag are now real cloth, simulated as it moves, and it plants the flag, looks up at shooting stars and shelters up close too.
+- The moon is smaller and higher, drawn from NASA's own map of it.
+- The campfire is real moving gas and embers that light the tent and the snow.
+- The climber's trail has a switch in Settings > Ridge.
 
-Ridgeline 0.4.1 updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.
+**Fixed**
+- Your clock now shows on the real lock screen.
+- When windows won't snap, Ridgeline says why. It needs Accessibility permission, and Rectangle has to be closed.
+
+Ridgeline 0.5.0 updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.

@@ -13,7 +13,7 @@ struct Win: Identifiable {
     static func open(of pid: pid_t? = nil) -> [Win] {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         var apps: [pid_t: NSRunningApplication] = [:]
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular { apps[app.processIdentifier] = app }
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular || app.processIdentifier == getpid() { apps[app.processIdentifier] = app }
         return list.compactMap { one in
             guard one[kCGWindowLayer as String] as? Int == 0, (one[kCGWindowAlpha as String] as? Double ?? 1) > 0.05, let owner = one[kCGWindowOwnerPID as String] as? pid_t, pid == nil || owner == pid, let app = apps[owner],
                   let id = one[kCGWindowNumber as String] as? CGWindowID, let area = (one[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }), area.width > 90, area.height > 90 else { return nil }
@@ -60,11 +60,16 @@ struct Win: Identifiable {
     }
 
     static func raise(_ window: Win) {
+        if let mine = own(window) { NSApp.activate(ignoringOtherApps: true); return mine.makeKeyAndOrderFront(nil) }
         if let element = element(window) { AXUIElementPerformAction(element, kAXRaiseAction as CFString) }
         front(window.app)
     }
 
+    /// Ridgeline's own file and settings windows.
+    private static func own(_ window: Win) -> NSWindow? { window.app.processIdentifier == getpid() ? NSApp.window(withWindowNumber: Int(window.id)) : nil }
+
     static func close(_ window: Win) {
+        if let mine = own(window) { return mine.performClose(nil) }
         guard let element = element(window) else { return Snapper.ask() }
         var button: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &button) == .success, let button { AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) }

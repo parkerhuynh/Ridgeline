@@ -66,7 +66,7 @@ func icon(_ tile: [UInt8]) -> [UInt8] {
 var dark = icon([48, 50, 54, 255]), blue = icon([20, 90, 230, 255]), whole = [UInt8](repeating: 255, count: 64 * 64 * 4)
 for i in 0..<64 * 64 where blue[i * 4] == 20 { blue[i * 4 + 1] = UInt8(60 + i / 64) } // a tile that gets lighter toward the bottom
 makeGlass(&dark, side: 64); makeGlass(&blue, side: 64); makeGlass(&whole, side: 64)
-for one in [dark, blue] { check(one[(32 * 64 + 32) * 4 + 3] > 100 && one[(32 * 64 + 32) * 4 + 3] < 200 && one[(32 * 64 + 23) * 4 + 3] > 200 && one[(32 * 64 + 50) * 4 + 3] == 0 && one[(50 * 64 + 32) * 4 + 3] == 0 && one[3] == 0, "only the picture is left") }
+for one in [dark, blue] { check(one[(32 * 64 + 32) * 4 + 3] > 230 && one[(32 * 64 + 32) * 4] > 220 && one[(32 * 64 + 23) * 4 + 3] > 200 && one[(32 * 64 + 50) * 4 + 3] == 0 && one[(50 * 64 + 32) * 4 + 3] == 0 && one[3] == 0, "only the picture is left") }
 check(whole[(32 * 64 + 32) * 4 + 3] > 40, "an icon that is all picture stays")
 let small = iconFit(dark, side: 64)!, big = iconFit(whole, side: 64)!
 check(abs(small.box.width * small.scale - big.box.width * big.scale) < 1.5, "icons look the same size")
@@ -159,4 +159,10 @@ check(chapters(Data(#"<package><manifest><item id="a" href="one%20a.xhtml"/><ite
 var font = Data([0, 1, 0, 0, 0, 1, 0, 16, 0, 0, 0, 0]) + Data("test".utf8) + Data([0, 0, 0, 9, 0, 0, 0, 28, 0, 0, 0, 200]) + Data(repeating: 7, count: 200)
 check(webFont(font).flatMap(plainFont) == font && (webFont(font)?.count ?? 999) < font.count && webFont(Data([1])) == nil && plainFont(Data("wOFF".utf8)) == nil, "web fonts")
 check(conversions(["pptx"], media: true).prefix(1) == ["pdf"] && conversions(["xlsx"], media: true).first == "csv" && conversions(["epub"], media: true).contains("txt"), "office files, books and fonts")
+let inFolder: Set = ["a.txt", "a 2.txt", "b copy.txt", "My.app", ".zshrc", "c"]
+check(freeName("new.txt", taken: inFolder.contains) == "new.txt" && freeName("a.txt", taken: inFolder.contains) == "a 3.txt" && freeName("b.txt", copy: true, taken: inFolder.contains) == "b copy 2.txt" && freeName("a.txt", copy: true, taken: inFolder.contains) == "a copy.txt" && freeName("My.app", folder: true, taken: inFolder.contains) == "My.app 2" && freeName(".zshrc", taken: inFolder.contains) == ".zshrc 2" && freeName("c", taken: inFolder.contains) == "c 2", "free names")
+func at(_ path: String) -> URL { URL(fileURLWithPath: path) }
+check(!fits(at("/a/b"), in: at("/a/b")) && !fits(at("/a/b"), in: at("/a/b/c")) && fits(at("/a/b"), in: at("/a/bc")) && fits(at("/a/b"), in: at("/a")), "a folder can't go inside itself")
+let windows = finderWindows("S\tfile:///tmp/a%20b/c.txt\nW\tfile:///tmp/a%20b/\r\nW\tmissing value\n")
+check(windows.folders.map(\.path) == ["/tmp/a b"] && windows.picked.map(\.path) == ["/tmp/a b/c.txt"] && finderWindows("").folders.isEmpty, "Finder's windows: \(windows)")
 print("All checks passed")

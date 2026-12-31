@@ -349,7 +349,7 @@ import SwiftUI
             NSLog("Converted \(made.map(\.lastPathComponent))\(problem.map { ", but: \($0)" } ?? "")")
             guard open == nil || problem != nil else { return }
             close()
-            if let problem { say(problem) } else { say(made.count == 1 ? "\(made[0].lastPathComponent) is ready" : "\(made.count) files are ready", "Show") { NSWorkspace.shared.activateFileViewerSelecting(made) } }
+            if let problem { say(problem) } else { say(made.count == 1 ? "\(made[0].lastPathComponent) is ready" : "\(made.count) files are ready", "Show") { Files.reveal(made) } }
         }
     }
 

@@ -102,7 +102,7 @@ struct HealthView: View {
                         ForEach(all) { one in
                             HStack(spacing: 14) {
                                 VStack(alignment: .leading, spacing: 2) { Text("\(one.name), \(size(one.size))"); Text(one.note).foregroundStyle(quiet) }.frame(width: 230, alignment: .leading)
-                                if one.name != "Trash" { Button("Show") { NSWorkspace.shared.activateFileViewerSelecting(Array(one.files.prefix(50))) }.buttonStyle(Pill(fill: .clear)) }
+                                if one.name != "Trash" { Button("Show") { Files.reveal(Array(one.files.prefix(50))) }.buttonStyle(Pill(fill: .clear)) }
                                 Button(one.name == "Trash" ? "Open" : "Move to Trash") { health.clear(one) }.buttonStyle(Pill())
                             }
                         }

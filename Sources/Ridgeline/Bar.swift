@@ -1,59 +1,205 @@
 import RidgelineCore
 import SwiftUI
 
-/// Apple's own clock at the far right is the time. A clear window over it opens Ridgeline's notifications, with the month and the rest of your day, in place of Apple's notifications.
+/// Clear windows over two of Apple's own menu bar items. The far right corner, with the time, opens Ridgeline's notifications, the month and the rest of your day. The switches next to it open Ridgeline's controls.
 @MainActor final class DayBar {
-    private var covers: [NSPanel] = []
-    private let clicked: () -> Void
-    init(clicked: @escaping () -> Void) { self.clicked = clicked }
+    private var covers: [String: NSPanel] = [:]
+    private let time: () -> Void, switches: () -> Void
+    init(time: @escaping () -> Void, switches: @escaping () -> Void) { (self.time, self.switches) = (time, switches) }
 
     private final class Cover: NSView {
-        var clicked: () -> Void = {}
+        var clicked: () -> Void = {}, name = ""
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) { clicked() }
+        override func rightMouseDown(with event: NSEvent) { clicked() }
         override func draw(_ rect: NSRect) { NSColor(white: 0, alpha: 0.01).setFill(); rect.fill() } // fully clear parts let clicks through
         override func isAccessibilityElement() -> Bool { true }
         override func accessibilityRole() -> NSAccessibility.Role? { .button }
-        override func accessibilityLabel() -> String? { "Notifications and calendar" }
+        override func accessibilityLabel() -> String? { name }
         override func accessibilityPerformPress() -> Bool { clicked(); return true }
     }
+    /// macOS keeps ordinary windows out of the menu bar.
+    private final class Pane: NSPanel { override func constrainFrameRect(_ frame: NSRect, to _: NSScreen?) -> NSRect { frame } }
 
-    /// The clock moves as its words change, so this is called every second.
+    /// The time's width changes with its words, so this is called every second.
     func match() {
-        let clocks = Prefs.on("plainTime") ? Self.clocks : []
-        while covers.count < clocks.count {
-            let made = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false), view = Cover()
-            made.isReleasedWhenClosed = false
-            made.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
-            made.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-            made.backgroundColor = .clear
-            made.isOpaque = false
-            made.hasShadow = false
-            made.hidesOnDeactivate = false
-            made.canHide = false
-            view.clicked = clicked
-            made.contentView = view
-            covers.append(made)
+        var wanted: [String: (NSRect, String, () -> Void)] = [:]
+        for (at, screen) in NSScreen.screens.enumerated() {
+            let places = Self.places(on: screen)
+            if Prefs.on("plainTime"), let place = places.time { wanted["time\(at)"] = (place, "Notifications and calendar", time) }
+            if Prefs.on("ownControls"), let place = places.switches { wanted["switches\(at)"] = (place, "Controls", switches) }
         }
-        for (at, cover) in covers.enumerated() {
-            guard at < clocks.count else { cover.orderOut(nil); continue }
-            if cover.frame != clocks[at] { cover.setFrame(clocks[at], display: true) }
+        for (key, cover) in covers where wanted[key] == nil { cover.orderOut(nil) }
+        for (key, (place, name, action)) in wanted {
+            let cover = covers[key] ?? {
+                let made = Pane(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false), view = Cover()
+                made.isReleasedWhenClosed = false
+                made.level = .popUpMenu // above the bar's own items on every version of macOS
+                made.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+                made.backgroundColor = .clear
+                made.isOpaque = false
+                made.hasShadow = false
+                made.hidesOnDeactivate = false
+                made.canHide = false
+                (view.name, view.clicked) = (name, action)
+                made.contentView = view
+                covers[key] = made
+                return made
+            }()
+            if cover.frame != place { cover.setFrame(place, display: true) }
             if !cover.isVisible { cover.orderFrontRegardless() }
         }
     }
 
-    /// The menu bar item furthest right on each screen, which is always the clock.
-    private static var clocks: [NSRect] {
-        guard let top = NSScreen.screens.first?.frame.maxY, let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
+    /// Where the time and the switches are. The time always reaches the very corner of the screen.
+    private static func places(on screen: NSScreen) -> (time: NSRect?, switches: NSRect?) {
+        let area = screen.frame, high = area.maxY - screen.visibleFrame.maxY
+        guard high > 5 else { return (nil, nil) } // no bar, such as over a full screen app
+        func strip(_ from: CGFloat, _ to: CGFloat) -> NSRect { NSRect(x: from, y: area.maxY - high, width: to - from, height: high) }
+        // macOS says which item is which once Ridgeline has Accessibility permission, for the screen with the menu bar.
+        if screen == NSScreen.screens.first, let time = BarIcons.apple("com.apple.menuextra.clock"), time.maxX > area.maxX - 60 {
+            return (strip(time.minX - 6, area.maxX), BarIcons.apple("com.apple.menuextra.controlcenter").flatMap { $0.width > 0 && $0.minX > area.midX ? strip($0.minX - 6, min($0.maxX + 6, time.minX - 6)) : nil })
+        }
+        // Without it, the item furthest right is the time and the one before it the switches.
+        let top = NSScreen.screens.first?.frame.maxY ?? 0, all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         let items = all.compactMap { one -> NSRect? in
-            guard one[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)), let bounds = one[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            guard one[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)), one[kCGWindowOwnerPID as String] as? pid_t != getpid(), let bounds = one[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: bounds) else { return nil }
             return NSRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
+        }.filter { abs($0.maxY - area.maxY) < 8 && $0.maxX <= area.maxX + 1 && $0.minX >= area.minX && $0.width < 320 }.sorted { $0.maxX > $1.maxX }
+        guard let time = items.first, time.maxX > area.maxX - 40 else { return (strip(area.maxX - 134, area.maxX), nil) } // about as wide as the time usually is
+        let next = items.dropFirst().first { $0.maxX <= time.minX + 2 && $0.maxX > time.minX - 20 && $0.width < 70 }
+        return (strip(time.minX, area.maxX), next.map { strip($0.minX, time.minX) })
+    }
+}
+
+/// Every icon in the menu bar, and moving them the way you would: holding Command and dragging.
+@MainActor final class BarIcons: ObservableObject {
+    struct Icon: Identifiable, Equatable { let id: String, name: String, bundle: String, frame: CGRect } // measured down from the top left
+    @Published private(set) var icons: [Icon] = []
+    @Published private(set) var said = ""
+    @Published private(set) var moving = false
+    /// Keeps the notch open and out of the way while icons move.
+    static var hold: (Bool) -> Void = { _ in }
+
+    nonisolated private static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var found: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &found) == .success ? found : nil
+    }
+    nonisolated private static func frame(_ element: AXUIElement) -> CGRect {
+        var origin = CGPoint.zero, size = CGSize.zero
+        if let at = value(element, kAXPositionAttribute), CFGetTypeID(at) == AXValueGetTypeID() { AXValueGetValue(at as! AXValue, .cgPoint, &origin) }
+        if let area = value(element, kAXSizeAttribute), CFGetTypeID(area) == AXValueGetTypeID() { AXValueGetValue(area as! AXValue, .cgSize, &size) }
+        return CGRect(origin: origin, size: size)
+    }
+    nonisolated private static func items(_ pid: pid_t) -> [AXUIElement] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        guard let bar = value(app, "AXExtrasMenuBar"), CFGetTypeID(bar) == AXUIElementGetTypeID() else { return [] }
+        return value(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    }
+
+    private static var known: [String: AXUIElement] = [:]
+    /// Where one of Apple's own items is.
+    static func apple(_ id: String) -> CGRect? {
+        guard Snapper.allowed else { return nil }
+        if let item = known[id], value(item, kAXIdentifierAttribute) as? String == id { return frame(item) }
+        guard let center = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").first else { return nil }
+        for item in items(center.processIdentifier) { if let name = value(item, kAXIdentifierAttribute) as? String { known[name] = item } }
+        return known[id].map(frame)
+    }
+
+    func look() async {
+        guard Snapper.allowed, let screen = NSScreen.screens.first else { return icons = [] }
+        let apps = NSWorkspace.shared.runningApplications.map { ($0.processIdentifier, $0.localizedName ?? "", $0.bundleIdentifier ?? "") }, from = screen.auxiliaryTopRightArea?.minX ?? 0, wide = screen.frame.width
+        icons = await Task.detached { () -> [Icon] in
+            apps.flatMap { pid, name, bundle in
+                Self.items(pid).enumerated().compactMap { at, item -> Icon? in
+                    let id = Self.value(item, kAXIdentifierAttribute) as? String ?? "", place = Self.frame(item)
+                    // Apple keeps the time and the switches where they are. One with no width isn't showing.
+                    guard !["com.apple.menuextra.clock", "com.apple.menuextra.controlcenter"].contains(id), (6..<400).contains(place.width), place.minY < 40, place.minX >= from, place.maxX <= wide else { return nil }
+                    let label = Self.value(item, kAXDescriptionAttribute) as? String ?? ""
+                    return Icon(id: "\(bundle) \(id.isEmpty ? "\(at)" : id)", name: bundle.hasPrefix("com.apple.") && !label.isEmpty ? label : name, bundle: bundle, frame: place)
+                }
+            }.sorted { $0.frame.minX < $1.frame.minX }
+        }.value
+    }
+
+    func move(_ from: Int, to: Int) {
+        guard from != to, icons.indices.contains(from), icons.indices.contains(to), !moving else { return }
+        let one = icons[from], start = CGPoint(x: one.frame.midX, y: one.frame.midY), end = CGPoint(x: to > from ? icons[to].frame.maxX - 2 : icons[to].frame.minX + 2, y: start.y), back = CGEvent(source: nil)?.location
+        moving = true
+        said = ""
+        Self.hold(true)
+        Task {
+            await Task.detached {
+                func send(_ kind: CGEventType, _ at: CGPoint, _ keys: CGEventFlags) {
+                    let event = CGEvent(mouseEventSource: CGEventSource(stateID: .combinedSessionState), mouseType: kind, mouseCursorPosition: at, mouseButton: .left)
+                    event?.flags = keys
+                    event?.post(tap: .cghidEventTap)
+                    usleep(16000)
+                }
+                send(.mouseMoved, start, [])
+                send(.leftMouseDown, start, .maskCommand)
+                usleep(90000)
+                for step in 1...18 { send(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * Double(step) / 18, y: start.y), .maskCommand) }
+                usleep(140000)
+                send(.leftMouseUp, end, .maskCommand)
+                if let back { CGWarpMouseCursorPosition(back) }
+                usleep(500000) // the others slide over
+            }.value
+            await look()
+            if icons.firstIndex(where: { $0.id == one.id }) == from { said = "macOS keeps \(one.name) where it is" }
+            Self.hold(false)
+            moving = false
         }
-        // Where macOS draws the whole bar as one, the clock's place is worked out from its words.
-        if items.isEmpty { return NSScreen.screens.filter { $0.visibleFrame.maxY < $0.frame.maxY }.map { NSRect(x: $0.frame.maxX - 134, y: $0.visibleFrame.maxY, width: 134, height: $0.frame.maxY - $0.visibleFrame.maxY) } }
-        return NSScreen.screens.compactMap { screen in
-            items.filter { abs($0.maxY - screen.frame.maxY) < 8 && $0.maxX <= screen.frame.maxX + 1 && $0.maxX > screen.frame.maxX - 40 && $0.width < 320 }.max { $0.maxX < $1.maxX }
+    }
+}
+
+/// The icons in a row, to drag around.
+struct BarRow: View {
+    @StateObject private var bar = BarIcons()
+    @State private var held: (id: String, by: CGFloat)?
+    private static let step: CGFloat = 46
+    private static let symbols = ["wifi": "wifi", "battery": "battery.75percent", "bluetooth": "dot.radiowaves.left.and.right", "sound": "speaker.wave.2.fill", "volume": "speaker.wave.2.fill", "display": "sun.max.fill", "focus": "moon.fill", "nowplaying": "play.circle", "now-playing": "play.circle", "airdrop": "airplayaudio", "screen": "rectangle.on.rectangle", "user": "person.crop.circle", "keyboard": "keyboard", "spotlight": "magnifyingglass", "siri": "waveform", "input": "character.bubble"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !bar.icons.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(bar.icons.enumerated()), id: \.element.id) { at, icon in
+                            picture(icon).frame(width: Self.step, height: 46).contentShape(Rectangle())
+                                .offset(x: shift(at)).zIndex(held?.id == icon.id ? 1 : 0).scaleEffect(held?.id == icon.id ? 1.18 : 1)
+                                .animation(held?.id == icon.id ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: held?.by)
+                                .gesture(DragGesture(minimumDistance: 3).onChanged { held = (icon.id, $0.translation.width) }.onEnded { drag in
+                                    let to = place(at, drag.translation.width)
+                                    held = nil
+                                    bar.move(at, to: to)
+                                })
+                                .help(icon.name).accessibilityLabel(icon.name)
+                                .accessibilityAction(named: "Move left") { bar.move(at, to: at - 1) }.accessibilityAction(named: "Move right") { bar.move(at, to: at + 1) }
+                        }
+                    }
+                }
+                .opacity(bar.moving ? 0.4 : 1).disabled(bar.moving)
+            }
+            Text(bar.moving ? "Moving it in the bar" : !bar.said.isEmpty ? bar.said : bar.icons.isEmpty ? (Snapper.allowed ? "No icons of your own up there yet." : "Needs Accessibility permission.") : "Drag them into the order you want. The switches and the time always stay at the right.").foregroundStyle(quiet)
         }
+        .task { while !Task.isCancelled { if held == nil, !bar.moving { await bar.look() }; try? await Task.sleep(for: .seconds(3)) } }
+    }
+    private func place(_ at: Int, _ by: CGFloat) -> Int { min(max(at + Int((by / Self.step).rounded()), 0), bar.icons.count - 1) }
+    /// The one you hold follows the pointer, and the ones it passes step aside.
+    private func shift(_ at: Int) -> CGFloat {
+        guard let held, let from = bar.icons.firstIndex(where: { $0.id == held.id }) else { return 0 }
+        if at == from { return held.by }
+        let to = place(from, held.by)
+        return from < at && at <= to ? -Self.step : to <= at && at < from ? Self.step : 0
+    }
+    @ViewBuilder private func picture(_ icon: BarIcons.Icon) -> some View {
+        let id = icon.id.lowercased()
+        if icon.bundle == Bundle.main.bundleIdentifier { Image(systemName: "mountain.2").font(.system(size: 16)) }
+        else if icon.bundle.hasPrefix("com.apple."), let symbol = Self.symbols.first(where: { id.contains($0.key) })?.value { Image(systemName: symbol).font(.system(size: 16)) }
+        else if let app = appIcon(icon.bundle) { Image(nsImage: app).resizable().frame(width: 26, height: 26) } else { Text(icon.name.prefix(2)).fontWeight(.semibold) }
     }
 }
 

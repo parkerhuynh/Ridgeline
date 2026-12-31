@@ -382,6 +382,7 @@ private struct LockPage: View {
     @AppStorage("away") private var away = true
     @AppStorage("awayMinutes") private var minutes = 5.0
     @AppStorage("lockWidgets") private var widgets = true
+    @AppStorage("lockPicture") private var picture = true
     var body: some View {
         Card {
             Switch("Show the clock when I step away", "away", "It doesn't lock the Mac. Any key, click or movement closes it.")
@@ -399,7 +400,9 @@ private struct LockPage: View {
             }
         }
         LockedApps()
-        Card { Switch("Match Apple's lock screen", "lockPicture", "Puts this sky behind it. Apple keeps its own clock there. Your old picture comes back when you turn this off or quit.") }
+        Card { Switch("Match Apple's lock screen", "lockPicture", "Puts this sky behind it. Your old picture comes back when you turn this off or quit.")
+            if picture { Switch("My clock on Apple's lock screen", "lockClock", "The clock you picked covers Apple's while the Mac is locked. The password box stays Apple's.") }
+        }
     }
 }
 
@@ -426,7 +429,7 @@ private struct FocusPage: View {
         Card {
             Switch("React to Podium's timer", "focus")
             Switch("Podium's focus colors in the sky", "focusSky")
-            Switch("Hide widgets and dock", "focusHides")
+            Switch("Hide widgets", "focusHides", "The dock stays.")
             Line(name: "Reach the end of the ridge in") { Stepper("\(Int(minutes)) minutes", value: $minutes, in: 10...240, step: 5).monospacedDigit() }
         }
         Card(title: "Blocker") {
@@ -454,6 +457,7 @@ private struct DockPage: View {
                     .onChange(of: hidden) { _, hide in hide ? AppleDock.hide() : AppleDock.restore(forget: true) }
             }
         }
+        Card(title: "Files") { Switch("Ridgeline's file windows", "ownFiles", "Opens your folders in place of Finder's windows, whichever app asks for them. macOS asks once if Ridgeline may control Finder. Apple's Finder is still in the ••• menu.") }
         Card(title: "Folders at the edge") {
             Switch("Slide in from the left edge", "side", "Rest the pointer at the middle of the left edge. Drag files out, or drop them on a folder to move them there.")
             SideFolders()
@@ -467,8 +471,10 @@ private struct BarPage: View {
     @AppStorage("tidyArranged") private var arranged = true
     @AppStorage("tidySpace") private var space = ""
     var body: some View {
-        Card(title: "The time") {
-            Switch("Plain time that opens your calendar", "plainTime", "Click the time at the far right for the month and the rest of today. Notifications are on Control Option B. The day and date are under Clock Options in System Settings > Menu Bar.")
+        Card(title: "Your icons") { BarRow().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8) }
+        Card(title: "The far right") {
+            Switch("The time opens Ridgeline's notifications", "plainTime", "With the month and the rest of today. Apple's stay a two finger swipe from the right edge. The day and date are under Clock Options in System Settings > Menu Bar.")
+            Switch("The switches open Ridgeline's controls", "ownControls", "The icon next to the time. Turn this off for Apple's Control Center.")
         }
         Card { Choice("Behind the bar", "barLook", ["Clear", "Dark", "Solid"]) }
         Card(title: "Icons") {
@@ -789,10 +795,10 @@ private struct NeedsAccess: View {
 
 private struct WindowsPage: View {
     @State private var pictures = Windows.canPicture
-    @State private var rectangle = Snapper.rectangleIsOpen
+    @State private var rival = Snapper.rival
     var body: some View {
         Card {
-            if rectangle { Line(name: "Rectangle is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { EmptyView() } }
+            if let rival { Line(name: "\(rival.localizedName ?? "Another app") is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { Button("Quit It") { rival.terminate() } } }
             NeedsAccess()
             if !pictures {
                 Line(name: "Pictures of windows", note: "For Command Tab and the dock. Allow takes you to the page.") {
@@ -803,7 +809,7 @@ private struct WindowsPage: View {
             Switch("Command Tab with window pictures", "switcher", "Hold Command and press Tab. Pictures need Screen Recording permission. Apple's comes back when you turn this off or quit.")
             Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
         }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rectangle = Snapper.rectangleIsOpen }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rival = Snapper.rival }
         Card(title: "Shortcuts") {
             ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }

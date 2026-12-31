@@ -584,7 +584,7 @@ private struct FilesPanel: View {
                             .onDrag { NSItemProvider(object: file as NSURL) }
                             .contextMenu {
                                 Button("Open") { NSWorkspace.shared.open(file) }
-                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                                Button("Show in Finder") { Files.reveal([file]) }
                                 Button("Let Go") { notch.drop(file) }
                             }
                             .accessibilityElement(children: .combine).accessibilityAddTraits(picked.contains(file) ? [.isButton, .isSelected] : .isButton)

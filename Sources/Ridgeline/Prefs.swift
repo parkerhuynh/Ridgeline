@@ -27,7 +27,7 @@ enum Prefs {
         "drowse": true, "drowseMinutes": 30.0, "drowseOffer": true, "quitEmpty": false, "dockHides": false, "wheelFlip": false, "clipClears": false, "clipMinutes": 5.0,
         "seasonLunarNewYear": true, "seasonValentinesDay": true, "seasonStPatricksDay": true, "seasonSpring": true, "seasonFourthofJuly": true, "seasonDiwali": true, "seasonHalloween": true, "seasonThanksgiving": true, "seasonChristmas": true,
         "lockWidgets": true, "lockNext": true, "lockHours": true, "lockWeather": true, "lockBattery": true, "lockNews": true,
-        "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true,
+        "lockClock": true, "ownFiles": true, "filesLook": "Icons", "filesOrder": "Name", "filesHidden": false, "filesPinned": "", "ownControls": true, "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true,
     ]
 
     static let followSun = "Follow the sun"

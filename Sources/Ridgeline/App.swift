@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 import VantageCore
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let model = Model(), media = Media(), away = Away(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
+    private let model = Model(), media = Media(), away = Away(), lockClock = LockClock(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
     private let edge = Edge(), clips = Clips(), switcher = Switcher(), sheet = Sheet(), mixer = Mixer(), health = Health(), awake = Awake(), notices = Notices(), wheel = Wheel(), blocker = Blocker(), appLock = AppLock(), safeQuit = SafeQuit(), tidy = Tidy()
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
@@ -33,6 +33,9 @@ import VantageCore
         dock = Dock()
         launcher = Launcher()
         notch = Notch(model: model, media: media, voice: voice)
+        Files.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        Files.onHold { [weak self] in self?.notch.hold($0); self?.notch.show(.files) }
+        snapper.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notch.settings = { [weak self] in AnyView(self.map { $0.settingsView($0.notch.page, inNotch: true) }) }
         addVoice()
         campsite.files = { [weak self] in self?.notch.files ?? [] }
@@ -43,7 +46,8 @@ import VantageCore
         addStatusItem()
         addEditMenu()
         levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
-        dayBar = DayBar { [weak self] in self?.run(.notices) }
+        dayBar = DayBar { [weak self] in self?.run(.notices) } switches: { [weak self] in self?.run(.controls) }
+        BarIcons.hold = { [weak self] in self?.notch.held = $0 }
         news = News(model: model)
         news.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notices.say = { [weak self] in self?.notch.say($0, $1, $2) }
@@ -84,7 +88,7 @@ import VantageCore
         workspace.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         func app(_ note: Notification) -> NSRunningApplication? { note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication }
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.blocker.came(one); self?.appLock.came(one); self?.drowse.came(one) } } }
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { if one.bundleIdentifier == "com.apple.finder" { Files.match(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Files.match() } }; self?.blocker.came(one); self?.appLock.came(one); self?.drowse.came(one) } } }
         }
         workspace.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.went(one); self?.drowse.went(one) } } }
         workspace.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.quit(one) } } }
@@ -97,6 +101,8 @@ import VantageCore
         if !HotKeys.set(1, kVK_Space, controlKey | optionKey, { [weak self] in self?.openLauncher() }) {
             NSLog("Another app uses Control-Option-Space; the launcher opens from the menu bar.")
         }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.away.close(); self?.lockClock.show(); self?.apply() } }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lockClock.hide(); self?.apply() } }
         Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         let wild = Timer.scheduledTimer(withTimeInterval: 1200, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.wildlife() } }
         wild.tolerance = 600 // so it's a surprise
@@ -107,7 +113,16 @@ import VantageCore
             switch CommandLine.arguments[at + 1] {
             case "lock": showAway()
             case "settings": openSettings()
+            case "files": Files.open(CommandLine.arguments.indices.contains(at + 2) ? URL(fileURLWithPath: CommandLine.arguments[at + 2]) : nil)
             case "launcher": openLauncher()
+            case "movebar": Task { // for the build's own check
+                let bar = BarIcons()
+                await bar.look()
+                NSLog("menu bar: \(bar.icons.map(\.name))")
+                bar.move(0, to: bar.icons.count - 1)
+                try? await Task.sleep(for: .seconds(3))
+                NSLog("menu bar after moving the first to the end: \(bar.icons.map(\.name)) \(bar.said)")
+            }
             case "clean": cleanKeys()
             case "capture": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.capture() }
             case "drop": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.drag(.air) }
@@ -155,10 +170,12 @@ import VantageCore
             model.readPodium(always: true) // the days left and this week's hours move on without a save
             Task { await model.readDay(); await model.readPeek(); rainComing() }
         }
-        if Prefs.on("away"), !away.isShown, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
+        if !lockClock.stages.isEmpty, !LockClock.locked { lockClock.hide() } // in case macOS never said it was unlocked
+        if Prefs.on("away"), !away.isShown, lockClock.stages.isEmpty, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
         notch.tick()
         drowse.tick()
         lastWindow.tick()
+        Files.match()
         notices.tick()
         news.tick()
         notch.loading(news.load)
@@ -174,7 +191,7 @@ import VantageCore
 
     /// Settings, power and window notices can arrive on any thread.
     @objc nonisolated private func somethingChanged() { Task { @MainActor in apply() } }
-    @objc private func appsChanged() { if !campsite.isNear, !(focusing && Prefs.on("focusHides")) { placeWidgets() } }
+    @objc private func appsChanged() { if !campsite.isNear { placeWidgets() } }
 
     /// Eagles keep to clear daylight. Goats don't mind.
     private func wildlife() {
@@ -263,7 +280,7 @@ import VantageCore
         switch act {
         case .mic: notch.flipMic()
         case .clips: sheet.toggle("clips", .foot, keys: { [weak self] in self?.clips.key($0, close) ?? false }) { ClipsView(clips: clips, close: close) }
-        case .controls: sheet.toggle("controls", .corner) { ScrollView(showsIndicators: false) { ControlsView(mixer: mixer, mic: notch.mic, awake: awake, close: close) }.fixedSize(horizontal: true, vertical: false) }
+        case .controls: sheet.toggle("controls", .corner) { ScrollView(showsIndicators: false) { ControlsView(mixer: mixer, mic: notch.mic, awake: awake, media: media, run: { [weak self] act in close(); self?.run(act) }) }.fixedSize(horizontal: true, vertical: false) }
         case .health: sheet.toggle("health", .whole) { HealthView(health: health, run: { [weak self] act in close(); self?.run(act) }) }
         case .board: sheet.toggle("board", .whole) { BoardView(model: model, media: media, notices: notices, notch: notch, close: close) }
         case .notices: sheet.toggle("notices", .corner) { NoticesView(notices: notices, model: model, close: close) }
@@ -297,6 +314,8 @@ import VantageCore
         case .talk: voice.assistant.wake()
         case .lock: showAway()
         case .settings: openSettings()
+        case .browse: Files.open()
+        case .shot: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app"))
         }
     }
 
@@ -305,7 +324,7 @@ import VantageCore
         if city != Prefs.text("city") { city = Prefs.text("city"); slowRead = .distantPast }
         time.setLocalizedDateFormatFromTemplate((Prefs.on("clock24") ? "HHmm" : "hmm") + (Prefs.on("clockSeconds") ? "ss" : ""))
         let hours = time.string(from: Date()).trimmingCharacters(in: .letters.union(.whitespaces)), today = day.string(from: Date())
-        AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue)) }
+        AppleDesktop.allCases.forEach { $0.set(Prefs.on($0.rawValue) && ($0 != .snapDrag || Snapper.allowed && !Snapper.rivalIsOpen)) } // Apple's own edges stay on until Ridgeline can move windows
         snapper.match()
         installer.match(folder: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
         key(2, kVK_ANSI_N, Prefs.on("notch") && Prefs.on("notchKey")) { [weak self] in self?.notch.toggle() }
@@ -347,9 +366,9 @@ import VantageCore
             wall.stage.setPaused(still || !wall.occlusionState.contains(.visible))
         }
         campsite.match(walls.first, on: desktop.wall == .mountain && line?.climber == true)
-        if away.isShown {
+        if away.isShown || !lockClock.stages.isEmpty {
             let locked = scenery(locked: true)
-            for stage in away.stages {
+            for stage in away.stages + lockClock.stages {
                 stage.show(locked)
                 stage.setClock(hours, today)
             }
@@ -360,7 +379,7 @@ import VantageCore
         show("wave", (Prefs.on("vantage") || Prefs.on("media")) && !focusing && !near)
         show("focus", focusing && !near)
         let look = ["dockExtras", "dockAway"].map(Prefs.on) + [Prefs.text("dockIcons") == "Full color"]
-        if hide || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
+        if near || !Prefs.on("dock") { dock.hide() } else if !dock.isShown || look != dockLook { placeWidgets() }
         dockLook = look
         if Prefs.on("lockPicture") {
             var plain = scenery(locked: true) // Apple draws its own clock over this one

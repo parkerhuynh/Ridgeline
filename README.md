@@ -29,13 +29,14 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Closet:** an outfit for today, or for tomorrow after 6 PM, picked by Closet's own rules. Point at it and press **Another** for a different one.
 - **Now playing:** the small wave above the dock becomes a player when something is on. Click along the wave to jump.
 - **Voice:** say "Hey Vantage" or press Control-Option-A. It answers, opens things, controls the Mac and takes notes, and Vantage doesn't have to be open. Teach it your voice in Settings > Voice and it only answers you. Quit Vantage if you use this, or both will answer.
-- **Notch:** music, timer, mirror, scratchpad, Claude limits, tasks, file converter and links to your apps. Click it or press Control-Option-N. Settings > Notch picks what's in it and where. The volume and brightness keys show an upright bar inside it. It also says when headphones connect, something is about to start or a download is coming in.
-- **Lock screen clock:** appears after five minutes away, or from the menu, with widgets if you like. Font, weight, size, color, position and more are in Settings.
+- **Notch:** music, timer, mirror, scratchpad, Claude limits, tasks, file converter and links to your apps. Click it or press Control-Option-N. It is the black of the camera notch, grows out of it and closes when the pointer leaves. Every setting is behind its gear, and Settings > Notch picks what else is in it and where. The volume and brightness keys show a level inside it. It also says when headphones connect, something is about to start or a download is coming in.
+- **Lock screen clock:** your clock over Apple's when you lock the Mac, and full screen after five minutes away or from the menu, with widgets if you like. Font, weight, size, color, position and more are in Settings.
 - **Dock:** what's pinned in Apple's Dock plus what's running, in one row of see-through icons, or full color ones if you prefer. Drag an icon to move it. Rest the pointer on an app to see its windows, or right-click it to hide it, close its windows or quit it. Push the pointer to the bottom edge to bring the dock over your windows; it can also stay hidden until then. Downloads and Trash are at the end.
+- **Files:** Ridgeline's own file windows take the place of Finder's. Icons or a list, search, Space for a quick look, the usual shortcuts, and undo. Settings > Dock gives you Finder back.
 - **Folders:** the ones on your desktop become lamps, lit while something from the last day is inside.
 - **Windows:** Rectangle's shortcuts for halves, corners, thirds and more, or drag a window to an edge. They're listed in Settings > Windows. While Rectangle is open, Ridgeline leaves windows to it. Command-Tab shows pictures of your windows.
-- **Panels:** search everything, a clipboard shelf, notifications, nine app widgets, a control panel with sound for each app, and Mac health. See the shortcuts below.
-- **Menu bar:** plain time at the far right that opens your notifications and calendar, and a dot that tucks icons away.
+- **Panels:** search everything, a clipboard shelf, notifications, nine app widgets, a control panel behind the switches icon with sound for each app, and Mac health. See the shortcuts below.
+- **Menu bar:** plain time at the far right that opens your notifications and calendar, all the way into the corner, and a dot that tucks icons away. Drag your icons into any order in Settings > Menu Bar.
 - **Focus:** while Podium's timer runs, the sites and apps you choose close as soon as they open. App lock asks for Touch ID or your password before an app shows.
 - **Light and power:** a glow for the charger and a low battery, and a warmer screen after sunset.
 - **Small things:** mute the microphone in any call, lock the keys while you clean them, install apps straight from downloaded DMGs, hold Command-Q to quit, and copy links without their trackers.
@@ -67,13 +68,14 @@ Hold Control and Option, then press:
 
 ## Limits
 
-- macOS doesn't let apps draw on its own lock screen. Ridgeline's clock is a full-screen picture that appears before it and doesn't lock the Mac. Apple's lock screen gets a matching picture but keeps its own clock.
+- On Apple's lock screen, Ridgeline covers the clock and picture. The password box and the icons at the top right stay Apple's. The full-screen clock you open from the menu doesn't lock the Mac.
+- Ridgeline's file windows don't do tags, Put Back or network servers. A Finder window can flash before it is swapped.
 - Spotify and Music show the song and can jump around in it. For browsers and other apps, macOS only says which app is making sound (macOS 14.2 or later), and pausing them needs Accessibility permission. So do **Close Windows** in the dock's menu and moving windows.
 - macOS shows its widgets again when you click the wallpaper to move your windows aside. **Leave windows alone when I click the wallpaper**, in Settings, turns that click off.
 - Changing the photo loses the clock behind the peak, the ridge and the skies, because those are made for this mountain.
 - **Hide Apple's Dock** is off at first. Turning it off or quitting puts Apple's Dock back. If Ridgeline is ever force-quit while it's hidden, open Ridgeline and turn the setting off.
 
-- The file converter covers pictures, sound, video, PDFs and text documents. A Word file becomes a PDF with a close, not exact, layout, and a PDF becomes a Word file with its words but not its layout. PowerPoint, Excel, Pages, Numbers, Keynote, ebooks and fonts aren't covered.
+- The file converter covers pictures, sound, video, PDFs and text documents. A Word file becomes a PDF with a close, not exact, layout, and a PDF becomes a Word file with its words but not its layout. PowerPoint, Keynote, Pages, Numbers and Excel files need Apple's free apps.
 - Clock, notifications, notes and messages: Apple's clock can only shrink, not go away. Reading notifications, Notes and Messages needs Full Disk Access.
 - Closing distracting sites works in Safari and in Chrome and its relatives, not in Firefox.
 
@@ -91,6 +93,7 @@ Ridgeline takes you to each settings page when you install it, and again when so
 | System Audio Recording | Sound for each app |
 | Location | Weather and sunset where you are |
 | Bluetooth, Calendar, Desktop folder | Headphone batteries, events, lamp folders |
+| Finder (Automation) | Swapping Finder's windows for Ridgeline's |
 
 From macOS 27.3, Accessibility moved: Ridgeline goes under **Privacy & Security > System & App Protection Override**, added with the + button. macOS warns you there, because it's the strongest permission there is. Without it you lose window snapping, the tool wheel, the notch's volume bar and cleaning mode, and keep the rest.
 
@@ -112,7 +115,7 @@ Podium's and Closet's files, notes, messages and notifications are only read, st
 
 ## Credits
 
-Sound and video are converted by [FFmpeg](https://ffmpeg.org), under the LGPL 2.1; `.ci/ffmpeg.sh` builds it and its license is inside the app. The natural voice is [Kokoro](https://github.com/hexgrad/kokoro) and voice matching is [WeSpeaker](https://github.com/wenet-e2e/wespeaker), both run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+Sound and video are converted by [FFmpeg](https://ffmpeg.org), under the LGPL 2.1; `.ci/ffmpeg.sh` builds it and its license is inside the app. The natural voice is [Kokoro](https://github.com/hexgrad/kokoro) and voice matching is [WeSpeaker](https://github.com/wenet-e2e/wespeaker), both run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). The moon is NASA's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), from Lunar Reconnaissance Orbiter pictures and heights, in the public domain.
 
 ## Develop
 
