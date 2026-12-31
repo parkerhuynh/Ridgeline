@@ -334,7 +334,7 @@ struct PhoneCode: View {
                 if let code = PhoneLink.picture(PhoneLink.address) {
                     Image(nsImage: code).interpolation(.none).resizable().frame(width: 136, height: 136).padding(8).background(RoundedRectangle(cornerRadius: 12).fill(.white)).accessibilityLabel("A code for your phone's camera")
                 }
-                Text("Point your iPhone's camera here").foregroundStyle(quiet)
+                Text("Point your iPhone's camera here").multilineTextAlignment(.center).foregroundStyle(quiet)
             }
         }
         .frame(width: 190)
