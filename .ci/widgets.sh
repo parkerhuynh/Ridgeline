@@ -50,6 +50,22 @@ site() { echo "{\"id\":\"$1\",\"kind\":\"Website\",\"screen\":\"\",\"h\":-1,\"v\
 defaults write $id tiles -string "[$(site a 20 en.wikipedia.org/wiki/Matterhorn "" Always),$(site b 350 en.wikipedia.org/wiki/Matterhorn "table.infobox" Always),$(site c 680 en.wikipedia.org/wiki/Matterhorn "table.infobox" "Every hour")]"
 start; sleep 14; shot widgets-sites; ps -Axo rss=,comm= | grep -i WebContent | sort -n | tail -5 >> "$log"; stop websites
 defaults write $id tiles -string "[$(site c 680 en.wikipedia.org/wiki/Matterhorn "table.infobox" "Every hour")]"; start; sleep 20; shot widgets-site-picture; echo "pages still open: $(ps -Axo comm= | grep -c WebContent)" >> "$log"; stop "website picture"
+# choosing a part of a page by pointing at it
+defaults write $id tiles -string "[$(site d 20 en.wikipedia.org/wiki/Matterhorn "" Always)]"; start --show "Edit widgets"; at left 170 140; sleep 4
+osascript -e 'tell application "System Events" to tell process "Ridgeline"
+repeat with w in windows
+repeat with e in (entire contents of w)
+try
+if role of e is "AXButton" and ((name of e as text) is "Choose…" or (description of e as text) is "Choose…") then
+click e
+return "found the button"
+end if
+end try
+end repeat
+end repeat
+end tell' >> "$log" 2>&1
+sleep 12; shot widgets-picker; keys 'keystroke return' 2; /tmp/click move -200 -300; sleep 1; shot widgets-pointing; /tmp/click left -200 -300; sleep 3
+has "t[0]['more'].get('part')" "after choosing a part"; sleep 6; shot widgets-chosen; stop "choosing a part"
 start --show settings --page Widgets; sleep 2; shot widgets-settings; stop "widget settings"; defaults delete $id tiles
 ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i ridgeline | while read f; do head -c 9000 "$HOME/Library/Logs/DiagnosticReports/$f" >> "$out/crash.txt"; done
 for f in "$out"/run-widgets-*.png; do sips -Z 1500 "$f" >/dev/null; done; true
