@@ -42,11 +42,8 @@ import VantageCore
         paint()
         walls.forEach { $0.orderFront(nil) }
         CATransaction.flush()
-        if testing { NSLog("The desktop is drawn, \(Self.age) ms after the start") }
         DispatchQueue.main.async { self.furnish() }
     }
-
-    private static var age: Int { NSRunningApplication.current.launchDate.map { Int(Date().timeIntervalSince($0) * 1000) } ?? 0 }
 
     /// The rest of Ridgeline, once the desktop can be seen.
     private func furnish() {
@@ -152,7 +149,6 @@ import VantageCore
         showNews()
         askForPermissions()
         Shortcuts.shared.lookAgain()
-        if testing { NSLog("The rest is ready, \(Self.age) ms after the start") }
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
             switch CommandLine.arguments[at + 1] {
@@ -709,6 +705,14 @@ import VantageCore
 
     /// Opening Ridgeline again while it's running goes to its settings, whatever is hidden.
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { if notch != nil { showSettings(nil) }; return false }
+
+    /// What other apps ask Finder to show comes here while Takeover is on.
+    func application(_: NSApplication, open urls: [URL]) {
+        let isFolder = { (one: URL) in let about = try? one.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]); return about?.isDirectory == true && about?.isPackage != true }
+        for folder in urls.filter(isFolder) { Files.open(folder) }
+        let files = urls.filter { $0.isFileURL && !isFolder($0) }
+        if !files.isEmpty { Files.reveal(files) }
+    }
 
     /// Never seen, but Command-C, V, X, A and Z only work in text boxes when a menu holds them.
     private func addEditMenu() {

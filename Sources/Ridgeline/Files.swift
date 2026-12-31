@@ -43,26 +43,36 @@ import SwiftUI
 
     // MARK: Finder
 
-    private static var asking = false, told = false
+    private static var asking = false, again = false, told = false
     private(set) static var theirs = false
 
     /// When Finder opens a window, whoever asked for it, the same folder opens here and Finder's closes.
-    static func match() {
-        guard Prefs.on("ownFiles"), !asking else { return }
-        guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first, !Windows.open(of: finder.processIdentifier).isEmpty else { return theirs = false }
+    static func match(hidden: Bool = false) {
+        guard Prefs.on("ownFiles") else { return }
+        guard !asking else { return again = again || hidden }
+        guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first, hidden || !Windows.open(of: finder.processIdentifier).isEmpty else { return theirs = false }
         guard !theirs else { return }
         asking = true
         Task {
-            let said = await Task.detached { String(decoding: ask("/usr/bin/osascript", ["-e", script]), as: UTF8.self) }.value
+            var said = "", found = finderWindows("")
+            for _ in 0..<(hidden ? 4 : 1) { // a window that's still being made has no folder yet
+                said = await Task.detached { String(decoding: ask("/usr/bin/osascript", ["-e", script]), as: UTF8.self) }.value
+                found = finderWindows(said)
+                if !found.folders.isEmpty || !said.contains("done") { break }
+                try? await Task.sleep(for: .milliseconds(150))
+            }
             asking = false
-            let found = finderWindows(said)
             for folder in found.folders { open(folder, picking: found.picked.filter { $0.deletingLastPathComponent().path == folder.path }) }
             // Anything it says ends with this, so nothing at all means macOS wouldn't let Ridgeline ask.
             if !said.contains("done"), !told {
                 told = true
                 say("macOS needs your OK to swap Finder's windows", "Open Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!) }
             }
-            if found.folders.isEmpty { theirs = true } // a search or an info window, which stay Finder's
+            if found.folders.isEmpty { // a search or an info window, which stay Finder's
+                theirs = true
+                finder.unhide()
+            }
+            if again { again = false; match(hidden: true) }
         }
     }
     nonisolated private static let script = """

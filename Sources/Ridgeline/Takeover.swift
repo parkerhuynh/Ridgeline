@@ -22,7 +22,6 @@ import SwiftUI
             Prefs.store.set(CFPreferencesCopyValue("NSFileViewer" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String ?? "", forKey: saved)
         }
         viewer(mine)
-        NSAppleEventManager.shared().setEventHandler(Reveals.shared, andSelector: #selector(Reveals.show(_:)), forEventClass: AEEventClass(kAEMiscStandards), andEventID: AEEventID(kAEMakeObjectsVisible))
     }
     static func giveBack() {
         guard let before = Prefs.store.string(forKey: saved) else { return }
@@ -33,15 +32,6 @@ import SwiftUI
     private static func viewer(_ id: String?) {
         CFPreferencesSetValue("NSFileViewer" as CFString, id as CFString?, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
         CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-    }
-
-    private final class Reveals: NSObject {
-        static let shared = Reveals()
-        @objc func show(_ event: NSAppleEventDescriptor) {
-            guard let list = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.coerce(toDescriptorType: DescType(typeAEList)), list.numberOfItems > 0 else { return }
-            let files = (1...list.numberOfItems).compactMap { list.atIndex($0)?.fileURLValue }
-            MainActor.assumeIsolated { Files.reveal(files) }
-        }
     }
 
     // MARK: Folders on the desktop, which Finder always opens itself
@@ -63,17 +53,12 @@ import SwiftUI
         (watch, watched) = (nil, 0)
     }
 
+    /// Finder hides at once, then says which folder it was and closes it. Its desktop stays, and hiding leaves nothing behind for next time.
     private static func came(_ window: AXUIElement) {
-        func read(_ name: String) -> CFTypeRef? { var value: CFTypeRef?; return AXUIElementCopyAttributeValue(window, name as CFString, &value) == .success ? value : nil }
-        let began = Date(), testing = CommandLine.arguments.contains("--test")
-        func tell(_ what: String) { if testing { NSLog("\(what) after \(Int(Date().timeIntervalSince(began) * 1000)) ms") } }
-        if testing { NSLog("Finder made a window: \(read(kAXSubroleAttribute) as? String ?? "") \(read(kAXIdentifierAttribute) as? String ?? "") \(read(kAXDocumentAttribute) as? String ?? "") \(read(kAXTitleAttribute) as? String ?? "")") }
-        // An info window, copying and searches have no folder of their own, and stay Finder's.
-        guard !Files.theirs, let folder = (read(kAXDocumentAttribute) as? String).flatMap(URL.init(string:)), folder.isFileURL, (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true, let close = read(kAXCloseButtonAttribute) else { return }
-        tell("knew the folder")
-        Files.open(folder) // over Finder's, which can take a moment to go
-        tell("opened it here")
-        AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString)
-        tell("closed Finder's")
+        var kind: CFTypeRef?
+        AXUIElementCopyAttributeValue(window, kAXIdentifierAttribute as CFString, &kind)
+        guard !Files.theirs, kind as? String == "FinderWindow" else { return } // copying and Get Info stay Finder's
+        NSRunningApplication(processIdentifier: watched)?.hide()
+        Files.match(hidden: true)
     }
 }
