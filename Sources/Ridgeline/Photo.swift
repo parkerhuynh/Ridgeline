@@ -200,7 +200,7 @@ private struct PhotoView: View {
                     picture(image, size).frame(width: size.width, height: size.height).position(x: area.size.width / 2, y: area.size.height / 2)
                 }
             }
-            .padding(EdgeInsets(top: 8, leading: 28, bottom: 16, trailing: 28))
+            .padding(EdgeInsets(top: 20, leading: 28, bottom: 16, trailing: 28)) // clear of the title bar, which would move the window instead of the edge
             Text(desk.busy.isEmpty ? desk.said.isEmpty ? "Drag the edges to crop. Your original stays as it is." : desk.said : desk.busy).foregroundStyle(desk.busy.isEmpty && desk.said.isEmpty ? quiet : warm).font(.system(size: 12))
             tools.disabled(desk.photo == nil || !desk.busy.isEmpty).padding(EdgeInsets(top: 12, leading: 24, bottom: 20, trailing: 24))
         }
