@@ -138,7 +138,7 @@ struct WaveWidget: View {
                 Button { voice.assistant.wake() } label: {
                     VStack(spacing: 6) {
                         Wave(motion: voice.isActive ? .playing : voice.assistantOn ? .quiet : .still, progress: nil, seed: "Vantage") { _ in }.frame(width: 260, height: 40).allowsHitTesting(false)
-                        Text(!voice.assistantOn ? "Voice is off" : voice.wakeWord ? "“Hey Vantage”" : "⌃⌥A to talk").foregroundStyle(quiet)
+                        Text(!voice.assistantOn ? "Voice is off" : voice.wakeWord ? "“Hey Vantage”" : "\(Shortcuts.keys("talk").shown) to talk").foregroundStyle(quiet)
                     }
                     .contentShape(Rectangle())
                 }

@@ -36,7 +36,8 @@ import SwiftUI
 
     // MARK: Finder
 
-    private static var asking = false, told = false, theirs = false
+    private static var asking = false, told = false
+    private(set) static var theirs = false
 
     /// When Finder opens a window, whoever asked for it, the same folder opens here and Finder's closes.
     static func match() {

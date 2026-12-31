@@ -592,7 +592,7 @@ private struct AppsPanel: View {
             row("Closet", model.outfit?.pieces.map(\.name).joined(separator: ", ") ?? "Add clothes for an outfit") {
                 if model.outfit != nil { Button("Another") { model.anotherOutfit() }.buttonStyle(Pill()) }
             }
-            row("Vantage", notch.voice.wakeWord ? "Say “Hey Vantage”, or press ⌃⌥A" : "Press ⌃⌥A and ask") { Button("Talk") { notch.voice.assistant.wake() }.buttonStyle(Pill()) }
+            row("Vantage", notch.voice.wakeWord ? "Say “Hey Vantage”, or press \(Shortcuts.keys("talk").shown)" : "Press \(Shortcuts.keys("talk").shown) and ask") { Button("Talk") { notch.voice.assistant.wake() }.buttonStyle(Pill()) }
             row("Claude", notch.limits?.session.map { "\(Int($0.used(at: Date()).rounded()))% of this session used" } ?? "Ask about anything") { EmptyView() }
         }
     }

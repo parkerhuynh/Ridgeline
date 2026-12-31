@@ -186,5 +186,8 @@ check(ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"ExitP
 let theirs: [String: Any] = ["model": "x", "hooks": ["Stop": [["hooks": [["type": "command", "command": "mine"]]]]]]
 let both = hooked(theirs, "Stop", "ours", on: true, timeout: 5), again = hooked(both, "Stop", "ours", on: true, timeout: 5)
 check(((both["hooks"] as? [String: Any])?["Stop"] as? [Any])?.count == 2 && NSDictionary(dictionary: both).isEqual(to: again) && NSDictionary(dictionary: hooked(both, "Stop", "ours", on: false, timeout: 5)).isEqual(to: theirs), "Claude Code's other hooks stay")
+let press = Keys(18, Keys.control | Keys.shift, "1,")
+check(Keys(text: press.text) == press && press.shown == "⌃⇧1," && press.words == "Control Shift 1," && Keys(text: "1,2") == nil && Keys(text: "a,1,B") == nil, "keeping a shortcut")
+check(Keys(45, "N").works && !Keys(45, Keys.shift, "N").works && Keys(96, 0, "F5").works && !Keys(3, 0, "F").works, "what can be a shortcut")
 
 print("All checks passed")

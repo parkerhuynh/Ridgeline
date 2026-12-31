@@ -498,10 +498,12 @@ enum AppleDock {
     }
 
     /// `forget` is false when the app quits, so the Dock hides again next time.
-    static func restore(forget: Bool) {
-        guard let before = UserDefaults.standard.dictionary(forKey: saved) else { return }
-        apply(before.compactMapValues { $0 as? NSNumber })
+    @discardableResult static func restore(forget: Bool) -> Bool {
+        guard let before = UserDefaults.standard.dictionary(forKey: saved) else { return false }
+        let changed = before["keys"] as? [String] != [] // an empty list means it's already back
+        if changed { apply(before.compactMapValues { $0 as? NSNumber }) }
         if forget { UserDefaults.standard.removeObject(forKey: saved) } else { UserDefaults.standard.set(["keys": [String]()], forKey: saved) }
+        return changed
     }
 
     private static func apply(_ next: [String: NSNumber]) {

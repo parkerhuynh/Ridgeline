@@ -195,10 +195,23 @@ private struct Line<Content: View>: View {
 }
 
 private struct Switch: View {
-    let name: String, note: String
+    let name: String, note: String, keys: String?
     @AppStorage private var on: Bool
-    init(_ name: String, _ key: String, _ note: String = "") { self.name = name; self.note = note; _on = AppStorage(wrappedValue: false, key) }
-    var body: some View { Line(name: name, note: note) { Toggle(name, isOn: $on).toggleStyle(.switch).labelsHidden() } }
+    init(_ name: String, _ key: String, _ note: String = "", keys: String? = nil) { self.name = name; self.note = note; self.keys = keys; _on = AppStorage(wrappedValue: false, key) }
+    var body: some View {
+        Line(name: name, note: note) {
+            if let keys, on { KeyField(id: keys) }
+            Toggle(name, isOn: $on).toggleStyle(.switch).labelsHidden()
+        }
+        if let keys, on { Clash(id: keys) }
+    }
+}
+
+/// Says when something else answers to the same shortcut.
+private struct Clash: View {
+    let id: String
+    @ObservedObject private var all = Shortcuts.shared
+    var body: some View { if let words = all.clashes[id] { Label(words, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(.orange).padding(.horizontal, 16).padding(.bottom, 8) } }
 }
 
 /// A few words side by side, or a menu when there are too many.
@@ -637,14 +650,16 @@ private struct PanelsPage: View {
             Card { Line(name: "Full Disk Access", note: "Notifications, Messages, Notes and calls are private, so macOS wants you to turn this on yourself. Ridgeline only reads them, and nothing leaves this Mac.") { Button("Open System Settings") { Library.askForIt() } } }
         }
         Card(title: "Shortcuts") {
-            Switch("App widgets", "boardKey", "Control Option W. Nine of your apps at a glance.")
-            Switch("Control panel", "controlsKey", "Control Option P. Wi-Fi, Bluetooth, sound for each app and batteries.")
-            Switch("Mac health", "healthKey", "Control Option H. What's slowing it down and what's safe to clear.")
-            Switch("Notifications", "noticesKey", "Control Option B. Everything that came in.")
-            Switch("Quick capture", "captureKey", "Control Option Q. Type a line. With a time it goes on your calendar, without one into your notes.")
-            Switch("Emoji and symbols", "emojiKey", "Control Command Space, in place of Apple's.")
-            Switch("Translate", "translateKey", "Control Option L, with something selected or typed.")
-            Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
+            Line(name: "Open search", note: "Click any shortcut to change it.") { KeyField(id: "launcher") }
+            Clash(id: "launcher")
+            Switch("App widgets", "boardKey", "Nine of your apps at a glance.", keys: "board")
+            Switch("Control panel", "controlsKey", "Wi-Fi, Bluetooth, sound for each app and batteries.", keys: "controls")
+            Switch("Mac health", "healthKey", "What's slowing it down and what's safe to clear.", keys: "health")
+            Switch("Notifications", "noticesKey", "Everything that came in.", keys: "notices")
+            Switch("Quick capture", "captureKey", "Type a line. With a time it goes on your calendar, without one into your notes.", keys: "capture")
+            Switch("Emoji and symbols", "emojiKey", "In place of Apple's.", keys: "emoji")
+            Switch("Translate", "translateKey", "With something selected or typed.", keys: "translate")
+            Switch("Clipboard", "clips", "Then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.", keys: "clips")
         }
         Card(title: "How they open") { Switch("Out of the mist", "mistMenus", "Panels form from mist and drift away with it. Reduce Motion turns this off.") }
         Card(title: "Tool wheel") {
@@ -674,7 +689,7 @@ private struct PanelsPage: View {
             Switch("Rain or snow is close", "sayRain", "Up to 45 minutes before.")
             Switch("Your apps have updates", "appUpdates", "Looks once a day. Each app's maker, the App Store or Homebrew is asked, and nobody else.")
         }
-        Card(title: "Search") { Switch("Search everything", "searchAll", "Control Option Space. Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
+        Card(title: "Search") { Switch("Search everything", "searchAll", "Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
         Card(title: "App widgets") {
             ForEach(BoardView.Card.allCases, id: \.self) { card in
                 let picked: [BoardView.Card] = chosen(cards)
@@ -719,14 +734,14 @@ private struct VoicePage: View {
     var body: some View {
         Card {
             if Voice.vantageIsOpen { Line(name: "Vantage is open too", note: "Quit it, so only one of them answers. Ridgeline waits for “Hey Vantage” once it's closed.") { EmptyView() } }
-            Switch("Ask and command", "voice", "Control Option A, then talk. The answer shows in the notch.")
+            Switch("Ask and command", "voice", "Press it, then talk. The answer shows in the notch.", keys: "talk")
             if on {
                 Switch("“Hey Vantage”", "voiceName", "Keeps the microphone on to hear its name. Nothing is kept, and it never leaves this Mac.")
                 Switch("Let me interrupt answers", "voiceInterrupt")
                 Switch("Keep listening after an answer", "voiceGoOn")
                 Line(name: "Try it") { Button(assistant.state == .listening ? "Listening" : "Talk") { assistant.wake() } }
             }
-            Switch("Hold a key to write a note", "voiceMemo", "Control Option S. Hold it, talk, let go. The words land in the notch's notes.")
+            Switch("Hold a key to write a note", "voiceMemo", "Hold it, talk, let go. The words land in the notch's notes.", keys: "memo")
         }
         if on {
             Card(title: "Its voice") {
@@ -746,7 +761,7 @@ private struct VoicePage: View {
                         }
                     }
                 }
-                Switch("Answer nobody else", "voiceOnly", voice.voicePrint == nil ? "Until you teach it, “Hey Vantage” stays off, so nobody else can call it. Control Option A still works." : "")
+                Switch("Answer nobody else", "voiceOnly", voice.voicePrint == nil ? "Until you teach it, “Hey Vantage” stays off, so nobody else can call it. \(Shortcuts.keys("talk").words) still works." : "")
             }
             Card(title: "Thinking") {
                 Switch("Apple's model on this Mac", "voiceSmart", "For anything beyond simple commands. Needs macOS 26 and Apple Intelligence.")
@@ -821,12 +836,12 @@ private struct WindowsPage: View {
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rival = Snapper.rival }
         Card(title: "Parked and dimmed") {
             Switch("Park windows at the right edge", "park", "Drag a window to the right edge and hold it there a moment. It waits as a sliver until you click it.")
-            Switch("Park with a shortcut", "parkKey", "Control Option X, for the window you're in.")
+            Switch("Park with a shortcut", "parkKey", "For the window you're in.", keys: "park")
             Switch("Dim the rest", "dim", "Darkens everything behind the window you're in. Also in the notch, next to the gear.")
             Amount("How dark", "dimAmount", 0.2...0.85)
         }
         Card(title: "Shortcuts") {
-            ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
+            ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { KeyField(id: snap.rawValue) }; Clash(id: snap.rawValue) }
         }
     }
 }
@@ -841,7 +856,7 @@ private struct NotchPage: View {
             Switch("Notch", "notch", "On a screen without a camera notch, Ridgeline draws one.")
             Choice("Opens", "notchOpens", ["When I click it", "When I point at it"])
             Line(name: "Closes", note: "When the pointer leaves it. While you type, it waits.") { EmptyView() }
-            Switch("Open with a shortcut", "notchKey", "Control Option N, from any app.")
+            Switch("Open with a shortcut", "notchKey", "From any app.", keys: "notch")
             Switch("Drag it down for a timer", "pullTimer", "Five minutes at a time, up to an hour. Let go to start.")
             Switch("Say when a long job is done", "sayDone", "An export, a download or a copy that took a while.")
         }
@@ -923,14 +938,14 @@ private struct ToolsPage: View {
         }
         Card(title: "Notes that stay with an app") {
             Switch("Notes for apps", "stickies", "A note that shows only while you're in that app.")
-            Switch("Open with a shortcut", "stickyKey", "Control Option Z.")
+            Switch("Open with a shortcut", "stickyKey", keys: "sticky")
         }
         Card(title: "Downloads") {
             Switch("Install apps from DMGs", "installImages", "Opens a downloaded DMG, copies its app to Applications and ejects it. Apps macOS doesn't trust, and installers with extra steps, open normally instead.")
             if installs { Switch("Then put the DMG in the Trash", "installBins") }
         }
         Card(title: "Microphone") {
-            Switch("Turn it off and on in any call", "micKey", "Control Option M. A red light in the notch means nobody can hear you.")
+            Switch("Turn it off and on in any call", "micKey", "A red light in the notch means nobody can hear you.", keys: "mic")
             Switch("Show when an app is listening", "micLight")
         }
         Card(title: "Keyboard and clipboard") {
