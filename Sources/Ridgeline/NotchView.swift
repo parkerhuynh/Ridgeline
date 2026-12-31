@@ -9,7 +9,6 @@ struct NotchView: View {
     @ObservedObject var mic: Mic
     @ObservedObject var voice: Voice
     @AppStorage("notchColor") private var color = "#ffe3b8"
-    @AppStorage("notchFill") private var fill = "#000000"
     @AppStorage("notchCorner") private var corner = 28.0
     @State private var over = false
 
@@ -22,14 +21,14 @@ struct NotchView: View {
             Color.clear.frame(height: notch.cutout.height).overlay { top }
             if let open = notch.open {
                 // Laid out at full size from the start, so the growing shape uncovers it.
-                panel(open).padding(EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(width: notch.width).frame(maxHeight: .infinity, alignment: .top)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.86, anchor: .top)), removal: .opacity.animation(.easeOut(duration: 0.12))))
+                panel(open).padding(open == .settings ? EdgeInsets() : EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(width: notch.across).frame(maxHeight: .infinity, alignment: .top)
+                    .transition(.asymmetric(insertion: .modifier(active: Unveil(part: 0), identity: Unveil(part: 1)), removal: .opacity.animation(.easeOut(duration: 0.12))))
             } else if let half = notch.dragging {
                 DropHalves(air: half == .air, tint: tint).transition(.opacity)
             } else if let question = notch.question {
                 AskLine(question: question, tint: tint, done: notch.answered).id(question.id).frame(maxHeight: .infinity).transition(.opacity)
             } else if let level = notch.level {
-                LevelBar(level: level, tint: tint).frame(maxHeight: .infinity).transition(.opacity.combined(with: .scale(scale: 0.7, anchor: .top)))
+                LevelBar(level: level, tint: tint).padding(.horizontal, 24).frame(maxHeight: .infinity).transition(.modifier(active: Unveil(part: 0), identity: Unveil(part: 1)))
             } else if voice.isActive {
                 HStack(spacing: 16) {
                     Beat(color: voice.isHearing ? tint : quiet).id(voice.isHearing).accessibilityLabel(voice.isHearing ? "Listening" : "Answering")
@@ -49,9 +48,9 @@ struct NotchView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .overlay(alignment: .bottomTrailing) { if notch.open != nil, let level = notch.level { LevelBar(level: level, tint: tint).padding(.bottom, 14).padding(.trailing, 10).transition(.opacity) } }
+        .overlay(alignment: .bottom) { if notch.open != nil, let level = notch.level { LevelBar(level: level, tint: tint).padding(.horizontal, 18).frame(width: 260, height: 38).background(Capsule().fill(.black)).padding(.bottom, 8).transition(.opacity) } }
         .clipShape(shape)
-        .background(shape.fill(Color(nsColor: NSColor(hex: fill))).shadow(color: .black.opacity(notch.open == nil ? 0 : 0.5), radius: 18, y: 6))
+        .background(shape.fill(.black)) // the same as the camera's own notch, with nothing around it, so the two are one shape
         .contentShape(Rectangle())
         .onTapGesture { if notch.open == nil, notch.question == nil, !voice.isActive { notch.toggle() } }
         .onDrop(of: [.fileURL], delegate: NotchDrop(notch: notch))
@@ -70,9 +69,9 @@ struct NotchView: View {
             HStack(spacing: 0) {
                 HStack(spacing: 0) { ForEach(all.prefix(half), id: \.self) { tab($0, open) }; Spacer(minLength: 0) }
                 Color.clear.frame(width: notch.cutout.width)
-                HStack(spacing: 0) { Spacer(minLength: 0); ForEach(all.dropFirst(half), id: \.self) { tab($0, open) } }
+                HStack(spacing: 0) { Spacer(minLength: 0); ForEach(all.dropFirst(half), id: \.self) { tab($0, open) }; tab(.settings, open) }
             }
-            .padding(.horizontal, 16).frame(width: notch.width).transition(.opacity)
+            .padding(.horizontal, 16).frame(width: notch.across).transition(.opacity)
         } else {
             let sides = notch.sides
             HStack {
@@ -94,8 +93,8 @@ struct NotchView: View {
             // Up to five are words. More than that become symbols, and only the open one says its name.
             let many = notch.panels.count > 5
             HStack(spacing: 6) {
-                if many { Image(systemName: item.icon).font(.system(size: 13)) }
-                if !many || item == open { Text(item.rawValue).fontWeight(.medium).lineLimit(1).fixedSize() }
+                if many || item == .settings { Image(systemName: item.icon).font(.system(size: 13)) }
+                if !many && item != .settings || item == open { Text(item.rawValue).fontWeight(.medium).lineLimit(1).fixedSize() }
             }
             .foregroundStyle(item == open ? tint : quiet).padding(.horizontal, many ? 6 : 9).frame(maxHeight: .infinity).contentShape(Rectangle())
         }
@@ -144,6 +143,7 @@ struct NotchView: View {
         case .scores: ScoresPanel(scores: notch.scores, tint: tint)
         case .wifi: WifiPanel(doctor: notch.doctor, tint: tint)
         case .phone: PhonePanel(notch: notch, tint: tint)
+        case .settings: notch.settings().id(notch.page)
         }
     }
 
@@ -158,6 +158,12 @@ struct NotchView: View {
         case .weather: WeatherCard(model: model, tint: tint)
         }
     }
+}
+
+/// Comes into focus as the notch grows around it.
+private struct Unveil: ViewModifier {
+    let part: Double
+    func body(content: Content) -> some View { content.opacity(part).blur(radius: 9 * (1 - part)).scaleEffect(0.94 + 0.06 * part, anchor: .top) }
 }
 
 /// Round at the bottom, and curving out into the screen's edge at the top like the real one.
@@ -363,13 +369,16 @@ private struct TimerCard: View {
     }
 }
 
-/// How loud or bright it is, filling up from the bottom.
+/// How loud or bright it is, filling up from left to right.
 private struct LevelBar: View {
     let level: Notch.Level, tint: Color
     var body: some View {
-        VStack(spacing: 10) {
-            Capsule().fill(.white.opacity(0.16)).frame(width: 8, height: 106).overlay(alignment: .bottom) { Capsule().fill(tint).frame(width: 8, height: level.off ? 0 : max(106 * level.part, 8)) }
-            Image(systemName: level.bright ? "sun.max.fill" : level.off ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 13)).frame(width: 26, height: 16)
+        HStack(spacing: 12) {
+            Image(systemName: level.bright ? "sun.max.fill" : level.off ? "speaker.slash.fill" : level.part < 0.34 ? "speaker.wave.1.fill" : level.part < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill").font(.system(size: 13)).frame(width: 24, alignment: .leading)
+            GeometryReader { area in
+                Capsule().fill(.white.opacity(0.16)).overlay(alignment: .leading) { Capsule().fill(tint).frame(width: level.off ? 0 : max(area.size.width * level.part, 6)) }
+            }
+            .frame(height: 6)
         }
         .accessibilityHidden(true)
     }
@@ -575,7 +584,7 @@ private struct FilesPanel: View {
                             .onDrag { NSItemProvider(object: file as NSURL) }
                             .contextMenu {
                                 Button("Open") { NSWorkspace.shared.open(file) }
-                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                                Button("Show in Finder") { Files.reveal([file]) }
                                 Button("Let Go") { notch.drop(file) }
                             }
                             .accessibilityElement(children: .combine).accessibilityAddTraits(picked.contains(file) ? [.isButton, .isSelected] : .isButton)

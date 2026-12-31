@@ -54,6 +54,7 @@ struct SettingsView: View {
     let updater: Updater, voice: Voice
     let look: (SettingsPage) -> (Scenery, RidgeLine?)
     let restart: () -> Void, choosePhoto: () -> Void, showLock: () -> Void
+    var inNotch = false, picked: (SettingsPage) -> Void = { _ in }
     @State private var changes = 0
 
     var body: some View {
@@ -63,7 +64,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if page.hasPicture {
                         let (scenery, ridge) = look(page)
-                        Preview(scenery: scenery, ridge: ridge, changes: changes).frame(height: 268)
+                        Preview(scenery: scenery, ridge: ridge, changes: changes).frame(height: inNotch ? 216 : 268)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.1)))
                     }
@@ -90,13 +91,14 @@ struct SettingsView: View {
                     case .updates: UpdatesPage(updater: updater, restart: restart)
                     }
                 }
-                .padding(EdgeInsets(top: 28, leading: 28, bottom: 32, trailing: 28))
+                .padding(EdgeInsets(top: inNotch ? 12 : 28, leading: 28, bottom: 32, trailing: 28))
             }
             .id(page) // each page starts at its top
         }
         .font(.system(size: 13))
-        .frame(minWidth: Self.size.width, maxWidth: .infinity, minHeight: Self.size.height, maxHeight: .infinity)
-        .background(Color(nsColor: NSColor(hex: "#10151d")))
+        .buttonStyle(.automatic)
+        .frame(minWidth: Self.size.width, maxWidth: .infinity, minHeight: inNotch ? 300 : Self.size.height, maxHeight: .infinity)
+        .background(inNotch ? .black : Color(nsColor: NSColor(hex: "#10151d")))
         .ignoresSafeArea()
         .tint(Color(nsColor: NSColor(hex: "#4c9bff")))
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in changes += 1 }
@@ -105,7 +107,7 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsPage.allCases, id: \.self) { item in
-                Button { page = item } label: {
+                Button { page = item; picked(item) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: item.icon).font(.system(size: 14)).frame(width: 20)
                         Text(item.rawValue)
@@ -113,7 +115,7 @@ struct SettingsView: View {
                     }
                     .foregroundStyle(page == item ? .white : .white.opacity(0.72))
                     .padding(.horizontal, 10)
-                    .frame(height: 34)
+                    .frame(height: inNotch ? 32 : 34)
                     .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(page == item ? 0.12 : 0)))
                     .contentShape(Rectangle())
                 }
@@ -122,9 +124,9 @@ struct SettingsView: View {
             }
             Spacer()
         }
-        .padding(EdgeInsets(top: 52, leading: 12, bottom: 16, trailing: 12))
+        .padding(EdgeInsets(top: inNotch ? 10 : 52, leading: 12, bottom: inNotch ? 8 : 16, trailing: 12))
         .frame(width: 196)
-        .background(Color(nsColor: NSColor(hex: "#0b0f15")))
+        .background(inNotch ? .black : Color(nsColor: NSColor(hex: "#0b0f15")))
     }
 }
 
@@ -328,6 +330,7 @@ private struct SkyPage: View {
 }
 
 private struct RidgePage: View {
+    @AppStorage("climber") private var climber = true
     @AppStorage("ridgeStart") private var start = 7
     @AppStorage("ridgeEnd") private var end = 23
     var body: some View {
@@ -335,6 +338,7 @@ private struct RidgePage: View {
             Switch("Show the day on the ridge", "ridge")
             Switch("Show events", "ridgeEvents", "From the Mac's Calendar app and Podium's timed tasks.")
             Switch("A climber instead of a dot", "climber", "With a headlamp after dark, and a tent where the day ends. Click the climber for a closer look.")
+            if climber { Switch("The climber's trail", "trail", "The line along the edge and the footprints behind.") }
             Choice("Reaches the tent in", "climbPace", Pace.allCases.map(\.rawValue))
             Switch("Drop files on the tent", "tentFiles", "It holds on to them. Click the tent to get them back, or find them in the notch.")
             Switch("Flag on the summit", "flag", "Goes up when you reach Podium's weekly debate hours.")
@@ -378,6 +382,7 @@ private struct LockPage: View {
     @AppStorage("away") private var away = true
     @AppStorage("awayMinutes") private var minutes = 5.0
     @AppStorage("lockWidgets") private var widgets = true
+    @AppStorage("lockPicture") private var picture = true
     var body: some View {
         Card {
             Switch("Show the clock when I step away", "away", "It doesn't lock the Mac. Any key, click or movement closes it.")
@@ -395,7 +400,9 @@ private struct LockPage: View {
             }
         }
         LockedApps()
-        Card { Switch("Match Apple's lock screen", "lockPicture", "Puts this sky behind it. Apple keeps its own clock there. Your old picture comes back when you turn this off or quit.") }
+        Card { Switch("Match Apple's lock screen", "lockPicture", "Puts this sky behind it. Your old picture comes back when you turn this off or quit.")
+            if picture { Switch("My clock on Apple's lock screen", "lockClock", "The clock you picked covers Apple's while the Mac is locked. The password box stays Apple's.") }
+        }
     }
 }
 
@@ -422,7 +429,7 @@ private struct FocusPage: View {
         Card {
             Switch("React to Podium's timer", "focus")
             Switch("Podium's focus colors in the sky", "focusSky")
-            Switch("Hide widgets and dock", "focusHides")
+            Switch("Hide widgets", "focusHides", "The dock stays.")
             Line(name: "Reach the end of the ridge in") { Stepper("\(Int(minutes)) minutes", value: $minutes, in: 10...240, step: 5).monospacedDigit() }
         }
         Card(title: "Blocker") {
@@ -450,6 +457,7 @@ private struct DockPage: View {
                     .onChange(of: hidden) { _, hide in hide ? AppleDock.hide() : AppleDock.restore(forget: true) }
             }
         }
+        Card(title: "Files") { Switch("Ridgeline's file windows", "ownFiles", "Opens your folders in place of Finder's windows, whichever app asks for them. macOS asks once if Ridgeline may control Finder. Apple's Finder is still in the ••• menu.") }
         Card(title: "Folders at the edge") {
             Switch("Slide in from the left edge", "side", "Rest the pointer at the middle of the left edge. Drag files out, or drop them on a folder to move them there.")
             SideFolders()
@@ -463,8 +471,10 @@ private struct BarPage: View {
     @AppStorage("tidyArranged") private var arranged = true
     @AppStorage("tidySpace") private var space = ""
     var body: some View {
-        Card(title: "The time") {
-            Switch("Plain time that opens your calendar", "plainTime", "Click the time at the far right for the month and the rest of today. Notifications are on Control Option B. The day and date are under Clock Options in System Settings > Menu Bar.")
+        Card(title: "Your icons") { BarRow().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8) }
+        Card(title: "The far right") {
+            Switch("The time opens Ridgeline's notifications", "plainTime", "With the month and the rest of today. Apple's stay a two finger swipe from the right edge. The day and date are under Clock Options in System Settings > Menu Bar.")
+            Switch("The switches open Ridgeline's controls", "ownControls", "The icon next to the time. Turn this off for Apple's Control Center.")
         }
         Card { Choice("Behind the bar", "barLook", ["Clear", "Dark", "Solid"]) }
         Card(title: "Icons") {
@@ -785,10 +795,10 @@ private struct NeedsAccess: View {
 
 private struct WindowsPage: View {
     @State private var pictures = Windows.canPicture
-    @State private var rectangle = Snapper.rectangleIsOpen
+    @State private var rival = Snapper.rival
     var body: some View {
         Card {
-            if rectangle { Line(name: "Rectangle is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { EmptyView() } }
+            if let rival { Line(name: "\(rival.localizedName ?? "Another app") is open", note: "It's moving your windows for now. Quit it and Ridgeline takes over.") { Button("Quit It") { rival.terminate() } } }
             NeedsAccess()
             if !pictures {
                 Line(name: "Pictures of windows", note: "For Command Tab and the dock. Allow takes you to the page.") {
@@ -799,7 +809,7 @@ private struct WindowsPage: View {
             Switch("Command Tab with window pictures", "switcher", "Hold Command and press Tab. Pictures need Screen Recording permission. Apple's comes back when you turn this off or quit.")
             Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
         }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rectangle = Snapper.rectangleIsOpen }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rival = Snapper.rival }
         Card(title: "Shortcuts") {
             ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }
@@ -814,12 +824,13 @@ private struct NotchPage: View {
         Card {
             Switch("Notch", "notch", "On a screen without a camera notch, Ridgeline draws one.")
             Choice("Opens", "notchOpens", ["When I click it", "When I point at it"])
+            Line(name: "Closes", note: "When the pointer leaves it. While you type, it waits.") { EmptyView() }
             Switch("Open with a shortcut", "notchKey", "Control Option N, from any app.")
         }
         if on {
             Card(title: "Panels, in order") {
                 let picked: [Notch.Panel] = chosen(panels)
-                ForEach(picked + Notch.Panel.allCases.filter { !picked.contains($0) }, id: \.self) { panel in
+                ForEach(picked + Notch.Panel.picks.filter { !picked.contains($0) }, id: \.self) { panel in
                     let at = picked.firstIndex(of: panel)
                     Line(name: panel.rawValue, note: about(panel)) {
                         Button { move(picked, at!, -1) } label: { Image(systemName: "chevron.up") }.disabled(at == nil || at == 0).accessibilityLabel("Move \(panel.rawValue) earlier")
@@ -843,7 +854,6 @@ private struct NotchPage: View {
             }
             Card(title: "Look") {
                 Shade("Accent", "notchColor", ["#ffe3b8", "#9cc8ff", "#a9e8cf", "#f3b7b4"])
-                Shade("Background", "notchFill", ["#000000", "#10151d", "#1c2838"])
                 Amount("Width when open", "notchWidth", 560...900)
                 Amount("Roundness", "notchCorner", 8...40)
             }
@@ -876,6 +886,7 @@ private struct NotchPage: View {
         case .scores: "Your teams' games"
         case .wifi: "Finds what's wrong with your connection"
         case .phone: "Sends this page, your clipboard, a note or files to your phone"
+        case .settings: "" // always there
         }
     }
 }

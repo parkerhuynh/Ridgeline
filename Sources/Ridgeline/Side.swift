@@ -116,7 +116,7 @@ private struct SideView: View {
                         .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
                         .onTapGesture { NSWorkspace.shared.open(file); side.close() }
                         .onDrag { NSItemProvider(object: file as NSURL) }
-                        .contextMenu { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }; Button("Move to Trash") { NSWorkspace.shared.recycle([file]) { _, _ in DispatchQueue.main.async { side.look(side.folder) } } } }
+                        .contextMenu { Button("Show in Finder") { Files.reveal([file]) }; Button("Move to Trash") { NSWorkspace.shared.recycle([file]) { _, _ in DispatchQueue.main.async { side.look(side.folder) } } } }
                         .accessibilityAddTraits(.isButton)
                     }
                     if side.files.isEmpty { Text("Nothing here").foregroundStyle(quiet).padding(12) }

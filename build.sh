@@ -26,7 +26,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$version</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share from your browser, changes what opens at login and converts files with Pages, Numbers and Keynote. Only when you ask.</string>
+<key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share from your browser, changes what opens at login and converts files with Pages, Numbers and Keynote, when you ask. It also swaps Finder windows for its own while that is on.</string>
 <key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
 <key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S, while it answers so you can interrupt, or for Hey Vantage if you turn that on. Your voice stays on this Mac.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Ridgeline turns what you say into text on this Mac. It is never sent to Apple.</string>

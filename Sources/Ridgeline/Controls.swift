@@ -1,12 +1,13 @@
 import RidgelineCore
 import SwiftUI
 
-/// Everything Control Center does, and a volume for each app.
+/// In place of Control Center: what's playing, switches, thick sliders, a volume for each app and batteries.
 struct ControlsView: View {
     @ObservedObject var mixer: Mixer
     @ObservedObject var mic: Mic
     @ObservedObject var awake: Awake
-    let close: () -> Void
+    @ObservedObject var media: Media
+    let run: (Act) -> Void
     @AppStorage("nightNow") private var warmNow = false
     @AppStorage("night") private var night = true
     @State private var wifi = Switches.wifi
@@ -19,58 +20,120 @@ struct ControlsView: View {
     @State private var speakers = Sound.speakers
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 18) {
-                if let on = wifi { Toggler(icon: on ? "wifi" : "wifi.slash", name: "Wi-Fi", note: on ? "On" : "Off", on: on) { Switches.setWifi(!on); wifi = !on } }
-                if let on = bluetooth { Toggler(icon: "dot.radiowaves.left.and.right", name: "Bluetooth", note: on ? "On" : "Off", on: on) { Switches.setBluetooth(!on); bluetooth = !on } }
-                Toggler(icon: "cup.and.saucer", name: "Keep awake", note: awake.on ? "Until you turn it off" : "Off", on: awake.on) { awake.flip() }
-                Toggler(icon: mic.muted ? "mic.slash" : "mic", name: "Microphone", note: mic.muted ? "Off in every app" : "On", on: !mic.muted) { mic.set(!mic.muted) }
-                Toggler(icon: "circle.lefthalf.filled", name: "Dark mode", note: dark ? "On" : "Off", on: dark) { Switches.setDark(!dark); dark.toggle() }
-                Toggler(icon: "moon.haze", name: "Night warmth", note: warmNow ? "On now" : night ? "After sunset" : "Off", on: warmNow) { if warmNow { warmNow = false } else { night = true; warmNow = true } }
-                Toggler(icon: "menubar.dock.rectangle", name: "Desktop files", note: files ? "Showing" : "Hidden", on: files) { Switches.setDesktopFiles(!files); files.toggle() }
+        VStack(alignment: .leading, spacing: 30) {
+            if let track = media.track { playing(track) }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 20) {
+                if let on = wifi { round(on ? "wifi" : "wifi.slash", "Wi-Fi", on) { Switches.setWifi(!on); wifi = !on } }
+                if let on = bluetooth { round("dot.radiowaves.left.and.right", "Bluetooth", on) { Switches.setBluetooth(!on); bluetooth = !on } }
+                round(mic.muted ? "mic.slash.fill" : "mic.fill", mic.muted ? "Mic off" : "Mic on", !mic.muted) { mic.set(!mic.muted) }
+                round("circle.lefthalf.filled", "Dark", dark) { Switches.setDark(!dark); dark.toggle() }
+                round("moon.fill", "Warmth", warmNow) { if warmNow { warmNow = false } else { night = true; warmNow = true } }
+                round("cup.and.saucer.fill", "Awake", awake.on) { awake.flip() }
+                round("menubar.dock.rectangle", "Desktop", files) { Switches.setDesktopFiles(!files); files.toggle() }
+                round("keyboard", "Clean keys", false) { run(.clean) }
             }
-            VStack(spacing: 14) {
-                if let now = brightness { slider("sun.max", "Brightness", now) { brightness = $0; Brightness.set($0) } }
-                slider("speaker.wave.2", "Volume", volume) { volume = $0; SystemVolume.set(Float($0)) }
-                HStack(spacing: 14) {
-                    Image(systemName: "hifispeaker").frame(width: 22)
-                    Text("Sound comes out of")
-                    Spacer()
-                    Menu(speakers.first { $0.on }?.name ?? "Pick one") { ForEach(speakers, id: \.id) { one in Button { Sound.use(one.id); speakers = Sound.speakers } label: { if one.on { Label(one.name, systemImage: "checkmark") } else { Text(one.name) } } } }
-                        .menuStyle(.button).buttonStyle(Pill()).menuIndicator(.hidden).fixedSize()
+            VStack(spacing: 12) {
+                if let now = brightness { Slab(name: "Brightness", value: now) { Image(systemName: now < 0.34 ? "sun.min.fill" : "sun.max.fill") } set: { brightness = $0; Brightness.set($0) } }
+                Slab(name: "Volume", value: volume) { Image(systemName: volume == 0 ? "speaker.slash.fill" : volume < 0.34 ? "speaker.wave.1.fill" : volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill") } set: { volume = $0; SystemVolume.set(Float($0)) }
+                Menu { ForEach(speakers, id: \.id) { one in Button { Sound.use(one.id); speakers = Sound.speakers } label: { if one.on { Label(one.name, systemImage: "checkmark") } else { Text(one.name) } } } } label: {
+                    HStack(spacing: 8) { Image(systemName: "hifispeaker"); Text(speakers.first { $0.on }?.name ?? "Pick a speaker").lineLimit(1); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)) }.foregroundStyle(quiet).padding(.horizontal, 6).frame(height: 28).contentShape(Rectangle())
                 }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Sound comes out of")
             }
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Sound per app").font(.system(size: 17, weight: .semibold))
-                if mixer.apps.isEmpty { Text("Apps show up here while they make sound.").foregroundStyle(quiet) }
-                ForEach(mixer.apps) { app in
-                    HStack(spacing: 12) {
-                        if let url = app.url { Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 26, height: 26) }
-                        Text(app.name).lineLimit(1).frame(width: 110, alignment: .leading)
-                        Slider(value: Binding { mixer.level(app.id) } set: { mixer.set(app.id, $0) }, in: 0...1.5) { Text(app.name) }.labelsHidden().controlSize(.small)
-                        Text("\(Int((mixer.level(app.id) * 100).rounded()))%").foregroundStyle(quiet).monospacedDigit().frame(width: 42, alignment: .trailing)
+            if !mixer.apps.isEmpty || mixer.problem != nil {
+                VStack(spacing: 10) {
+                    ForEach(mixer.apps) { app in
+                        Slab(name: app.name, value: mixer.level(app.id) / 1.5, shown: "\(app.name)  \(Int((mixer.level(app.id) * 100).rounded()))%", high: 38) {
+                            if let url = app.url { Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 22, height: 22) } else { Image(systemName: "app.fill") }
+                        } set: { mixer.set(app.id, $0 * 1.5) }
                     }
+                    if let problem = mixer.problem { Text(problem).foregroundStyle(warm).fixedSize(horizontal: false, vertical: true) }
                 }
-                if let problem = mixer.problem { Text(problem).foregroundStyle(warm).fixedSize(horizontal: false, vertical: true) }
             }
-            if gadgets.contains(where: { $0.level != nil }) || Battery.now != nil {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Batteries").font(.system(size: 17, weight: .semibold))
-                    if let now = Battery.now { battery("This Mac", Double(now.percent) / 100, "\(now.percent)%") }
-                    ForEach(gadgets.filter { $0.level != nil }) { battery($0.name, $0.level!, $0.shown) }
+            let charged = gadgets.filter { $0.level != nil }
+            if Battery.now != nil || !charged.isEmpty {
+                VStack(spacing: 10) {
+                    if let now = Battery.now { battery("laptopcomputer", "This Mac", Double(now.percent) / 100, "\(now.percent)%") }
+                    ForEach(charged) { battery("dot.radiowaves.left.and.right", $0.name, $0.level!, $0.shown) }
                 }
+            }
+            HStack(spacing: 0) {
+                foot("gearshape", "Settings") { run(.settings) }
+                foot("lock", "Lock screen") { run(.lock) }
+                foot("camera.viewfinder", "Take a picture of the screen") { run(.shot) }
+                foot("person.crop.square", "Mirror") { run(.mirror) }
+                foot("timer", "Timer") { run(.timer) }
+                foot("heart", "Mac health") { run(.health) }
             }
         }
-        .frame(width: 400).padding(EdgeInsets(top: 34, leading: 20, bottom: 20, trailing: 34))
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in mixer.look(); wifi = Switches.wifi; bluetooth = Switches.bluetooth; speakers = Sound.speakers }
-        .task { mixer.look(); gadgets = await Task.detached { Gadget.all() }.value }
+        .frame(width: 340).padding(EdgeInsets(top: 26, leading: 40, bottom: 24, trailing: 34))
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            mixer.look()
+            (wifi, bluetooth, speakers) = (Switches.wifi, Switches.bluetooth, Sound.speakers)
+            if NSEvent.pressedMouseButtons == 0 { (volume, brightness) = (Double(SystemVolume.get() ?? 0), Brightness.now) } // the keys change them too
+        }
+        .task { mixer.look(); media.dress(); gadgets = await Task.detached { Gadget.all() }.value }
     }
 
-    private func slider(_ icon: String, _ name: String, _ value: Double, _ set: @escaping (Double) -> Void) -> some View {
-        HStack(spacing: 14) { Image(systemName: icon).frame(width: 22); Slider(value: Binding { value } set: { set($0) }, in: 0...1) { Text(name) }.labelsHidden() }
+    private func playing(_ track: Media.Track) -> some View {
+        HStack(spacing: 14) {
+            Group { if let art = media.art, track.player == "Spotify" { Image(nsImage: art).resizable().scaledToFill() } else if let app = track.app { Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable() } else { Image(systemName: "music.note").font(.system(size: 20)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.1)) } }
+                .frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 2) { Text(track.title).font(.system(size: 15, weight: .semibold)); if !track.artist.isEmpty { Text(track.artist).foregroundStyle(quiet) } }.lineLimit(1)
+            Spacer(minLength: 0)
+            foot("backward.end.fill", "Previous", wide: 30) { media.press(.previous) }
+            foot(track.playing ? "pause.fill" : "play.fill", track.playing ? "Pause" : "Play", wide: 30) { media.press(.playPause) }
+            foot("forward.end.fill", "Next", wide: 30) { media.press(.next) }
+        }
     }
-    private func battery(_ name: String, _ part: Double, _ shown: String) -> some View {
-        VStack(spacing: 7) { HStack { Text(name).lineLimit(1); Spacer(); Text(shown).foregroundStyle(quiet).monospacedDigit() }; Fill(part: part, tint: part < 0.2 ? Color(nsColor: NSColor(hex: "#ff9a62")) : warm) }
+    private func round(_ icon: String, _ name: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 19)).foregroundStyle(on ? ink : bright).frame(width: 56, height: 56).background(Circle().fill(on ? warm : .white.opacity(0.12)))
+                Text(name).font(.system(size: 12)).foregroundStyle(on ? bright : quiet).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
+        }
+        .accessibilityLabel(name).accessibilityValue(on ? "On" : "Off")
+    }
+    private func foot(_ icon: String, _ name: String, wide: CGFloat? = nil, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: icon).font(.system(size: 16)).frame(width: wide, height: 40).frame(maxWidth: wide == nil ? .infinity : nil).contentShape(Rectangle()) }.accessibilityLabel(name).help(name)
+    }
+    private func battery(_ icon: String, _ name: String, _ part: Double, _ shown: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(quiet).frame(width: 20)
+            Text(name).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(shown).monospacedDigit().foregroundStyle(part < 0.2 ? Color(nsColor: NSColor(hex: "#ff9a62")) : quiet)
+        }
+    }
+}
+
+/// A thick bar that fills from the left as you drag anywhere along it.
+struct Slab<Icon: View>: View {
+    let name: String, value: Double
+    var shown = "", high: CGFloat = 46
+    @ViewBuilder let icon: () -> Icon
+    let set: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { area in
+            let full = area.size.width * min(max(value, 0), 1)
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.12))
+                Rectangle().fill(warm).frame(width: full)
+                label(bright)
+                label(ink).mask(alignment: .leading) { Rectangle().frame(width: full) } // the words turn dark where the bar has reached them
+            }
+            .clipShape(Capsule()).contentShape(Capsule())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { set(min(max($0.location.x / area.size.width, 0), 1)) })
+        }
+        .frame(height: high)
+        .accessibilityElement().accessibilityLabel(name).accessibilityValue("\(Int((value * 100).rounded()))%")
+        .accessibilityAdjustableAction { set(min(max(value + ($0 == .increment ? 0.06 : -0.06), 0), 1)) }
+    }
+    private func label(_ color: Color) -> some View {
+        HStack(spacing: 10) { icon().frame(width: 24); Text(shown).lineLimit(1) }.font(.system(size: shown.isEmpty ? 16 : 13)).foregroundStyle(color).padding(.leading, 14).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

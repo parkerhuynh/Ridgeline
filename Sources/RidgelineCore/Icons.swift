@@ -1,77 +1,61 @@
 import CoreGraphics
 import Foundation
 
-/// Makes an app's icon see-through: the colored tile goes away and the picture on it turns into light glass. An icon without a tile keeps its shape.
+/// Makes an app's icon see-through: the colored tile goes away and the picture on it turns into light glass. An icon without a tile keeps its shape, and `tile: false` says it has none, such as a folder.
 /// `pixels` are red, green, blue, alpha, multiplied by alpha, `side` to a row.
-public func makeGlass(_ pixels: inout [UInt8], side: Int) {
+public func makeGlass(_ pixels: inout [UInt8], side: Int, tile hasTile: Bool = true) {
+    typealias Color = SIMD3<Double>
     let middle = Double(side - 1) / 2, count = side * side
     /// 0 in the middle, 1 at the picture's edge, with rounded corners like Apple's tile, which ends at 0.8.
-    func out(_ i: Int) -> Double { pow(pow(abs(Double(i % side) - middle), 4) + pow(abs(Double(i / side) - middle), 4), 0.25) / middle }
-    func color(_ i: Int) -> [Double] { (0..<3).map { Double(pixels[i * 4 + $0]) } }
+    let out = (0..<count).map { i -> Double in
+        let x = Double(i % side) - middle, y = Double(i / side) - middle
+        return (x * x * x * x + y * y * y * y).squareRoot().squareRoot() / middle
+    }
+    func color(_ i: Int) -> Color { Color(Double(pixels[i * 4]), Double(pixels[i * 4 + 1]), Double(pixels[i * 4 + 2])) }
     func smooth(_ x: Double) -> Double { let t = min(max(x, 0), 1); return t * t * (3 - 2 * t) }
-    func paint(_ i: Int, _ light: Double, _ alpha: Double) {
-        for c in 0..<3 { pixels[i * 4 + c] = UInt8(min(max(light * alpha, 0), 255 * alpha)) }
-        pixels[i * 4 + 3] = UInt8(255 * alpha)
+    func light(_ c: Color) -> Double { 0.3 * c.x + 0.59 * c.y + 0.11 * c.z }
+    /// One clean white everywhere. Only how see-through it is changes, so nothing ever looks gray or smudged.
+    func paint(_ i: Int, _ alpha: Double) {
+        let alpha = min(max(alpha, 0), 1)
+        (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) = (UInt8(246 * alpha), UInt8(248 * alpha), UInt8(252 * alpha), UInt8(255 * alpha))
     }
-
-    /// Glass you can see through, with a bright line where a shape ends.
-    func glaze(_ shape: [Double], _ depth: [Double]) {
-        let r = max(side / 29, 1), size = Double((2 * r + 1) * (2 * r + 1))
-        var sums = [Double](repeating: 0, count: (side + 1) * (side + 1))
-        for y in 0..<side { for x in 0..<side {
-            let above = y * (side + 1) + x, here = above + side + 1
-            sums[here + 1] = shape[y * side + x] + sums[above + 1] + sums[here] - sums[above]
-        } }
-        for y in 0..<side { for x in 0..<side {
-            let i = y * side + x, a = max(x - r, 0), b = min(x + r + 1, side), top = max(y - r, 0), end = min(y + r + 1, side)
-            let first = top * (side + 1), last = end * (side + 1)
-            let near = (sums[last + b] - sums[first + b] - sums[last + a] + sums[first + a]) / size
-            let line = shape[i] > 0.25 ? min(max((shape[i] - near) * 2.2, 0), 1) : 0, light = 168 + 87 * depth[i]
-            paint(i, light + (255 - light) * line, min(shape[i] * (0.35 + 0.25 * depth[i]) + line * 0.5, 1))
-        } }
-    }
+    func edge(_ i: Int, _ at: Double) -> Double { min(max((at - out[i]) / 0.012, 0), 1) * Double(pixels[i * 4 + 3]) / 255 }
 
     // Just inside the tile's edge there is almost never any picture, so that's where its color is read. It can fade from one side to the other.
-    let rim = (0..<count).filter { 0.66...0.75 ~= out($0) }, solid = rim.filter { pixels[$0 * 4 + 3] > 200 }
-    var tile = [[Double]](repeating: [0, 0, 0], count: 3), plain = solid
-    func under(_ i: Int) -> [Double] {
-        let x = Double(i % side) / middle - 1, y = Double(i / side) / middle - 1
-        return tile.map { $0[0] + $0[1] * x + $0[2] * y }
-    }
-    func far(_ i: Int) -> Double { zip(color(i), under(i)).map { abs($0 - $1) }.max()! }
-    if solid.count * 10 > rim.count * 7 {
-        for c in 0..<3 { tile[c][0] = solid.map { Double(pixels[$0 * 4 + c]) }.sorted()[solid.count / 2] }
+    let rim = (0..<count).filter { out[$0] >= 0.66 && out[$0] <= 0.75 }, solid = rim.filter { pixels[$0 * 4 + 3] > 200 }
+    var tile = [Color](repeating: .zero, count: 3), plain = solid // in the middle, then how much it changes across and down
+    func under(_ i: Int) -> Color { tile[0] + tile[1] * (Double(i % side) / middle - 1) + tile[2] * (Double(i / side) / middle - 1) }
+    func away(_ i: Int) -> Double { let d = color(i) - under(i); return max(abs(d.x), abs(d.y), abs(d.z)) }
+    if hasTile, solid.count * 10 > rim.count * 7 {
+        for c in 0..<3 { tile[0][c] = solid.map { Double(pixels[$0 * 4 + c]) }.sorted()[solid.count / 2] }
         for close in [90.0, 50, 32, 26] {
-            plain = solid.filter { far($0) < close }
+            plain = solid.filter { away($0) < close }
             guard plain.count > 20 else { break }
-            tile = (0..<3).map { c in fit(plain.map { (Double($0 % side) / middle - 1, Double($0 / side) / middle - 1, Double(pixels[$0 * 4 + c])) }) }
+            let slopes = (0..<3).map { c in fit(plain.map { (Double($0 % side) / middle - 1, Double($0 / side) / middle - 1, Double(pixels[$0 * 4 + c])) }) }
+            tile = (0..<3).map { Color(slopes[0][$0], slopes[1][$0], slopes[2][$0]) }
         }
     } else { plain = [] }
-    let inside = (0..<count).filter { out($0) < 0.77 }, reach = inside.map(far).sorted(), strong = max(reach[reach.count * 97 / 100], 30)
+    let far = (0..<count).map(away), inside = (0..<count).filter { out[$0] < 0.77 }, reach = inside.map { far[$0] }.sorted(), strong = max(reach[reach.count * 97 / 100], 30)
     if plain.count * 2 > rim.count, reach.filter({ $0 > strong * 0.4 }).count * 60 > inside.count {
         // A picture that runs off the tile's edge, like a page or a face, needs a hint of the tile to make sense.
-        let page = solid.filter { far($0) > strong * 0.4 }.count * 12 > solid.count ? 0.3 : 0
-        var shape = [Double](repeating: 0, count: count), depth = shape
+        let page = solid.filter { far[$0] > strong * 0.4 }.count * 12 > solid.count ? 0.26 : 0
+        // Parts inside the picture stay apart by how far their light is from the tile's.
+        func apart(_ i: Int) -> Double { abs(light(color(i)) - light(under(i))) }
+        let within = inside.filter { far[$0] > strong * 0.3 }.map(apart).sorted(), most = max(within.isEmpty ? 0 : within[within.count * 95 / 100], 40)
         for i in 0..<count {
-            let d = far(i), edge = min(max((0.785 - out(i)) / 0.025, 0), 1) * pow(Double(pixels[i * 4 + 3]) / 255, 4)
-            shape[i] = edge == 0 ? 0 : (page + (1 - page) * smooth((d - 9) / (strong * 0.42))) * edge
-            depth[i] = min(d / strong, 1)
+            let edge = edge(i, 0.772)
+            guard edge > 0 else { paint(i, 0); continue }
+            let d = far[i] / strong, tone = 0.4 + 0.6 * (0.45 * smooth((d - 0.25) / 0.6) + 0.55 * pow(min(apart(i) / most, 1), 0.8))
+            paint(i, max(smooth((d - 0.1) / 0.22) * tone, page) * edge)
         }
-        glaze(shape, depth)
         return
     }
     // No tile to take away: the whole icon becomes glass, clearer where it's dark.
-    func light(_ i: Int) -> Double { let c = color(i), a = max(Double(pixels[i * 4 + 3]) / 255, 0.01); return min((0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / a, 255) }
-    let seen = (0..<count).filter { pixels[$0 * 4 + 3] > 128 }.map(light).sorted()
+    func shine(_ i: Int) -> Double { min(light(color(i)) / max(Double(pixels[i * 4 + 3]) / 255, 0.01), 255) }
+    let seen = (0..<count).filter { pixels[$0 * 4 + 3] > 128 }.map(shine).sorted()
     guard !seen.isEmpty else { return }
-    let low = seen[seen.count / 50], high = max(seen[seen.count * 49 / 50], low + 40)
-    var shape = [Double](repeating: 0, count: count), depth = shape
-    for i in 0..<count where pixels[i * 4 + 3] > 0 {
-        let t = min(max((light(i) - low) / (high - low), 0), 1)
-        shape[i] = (0.5 + 0.5 * t) * Double(pixels[i * 4 + 3]) / 255
-        depth[i] = t
-    }
-    glaze(shape, depth)
+    let low = seen[seen.count / 50], high = max(seen[seen.count * 49 / 50], low + 40), tiled = hasTile && solid.count * 10 > rim.count * 7
+    for i in 0..<count where pixels[i * 4 + 3] > 0 { paint(i, (0.22 + 0.78 * smooth((shine(i) - low) / (high - low))) * (tiled ? edge(i, 0.79) : Double(pixels[i * 4 + 3]) / 255)) }
 }
 
 /// The flat slope closest to these values: its height in the middle, then how much it rises across and down.

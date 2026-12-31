@@ -74,7 +74,7 @@ struct AppWindow: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(CFHash(element)) }
 
     static var front: AppWindow? {
-        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return nil }
+        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() || NSApp.keyWindow?.level == .normal else { return nil }
         let element = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(element, 0.5)
         return child(element, kAXFocusedWindowAttribute) ?? child(element, kAXMainWindowAttribute)
@@ -145,17 +145,30 @@ struct AppWindow: Hashable {
     private struct Past { var original: CGRect, placed: CGRect, last: Snap, step: Int }
     private var past: [AppWindow: Past] = [:]
     private var keysOn = false, monitor: Any?
+    private var atEdge = false // dragging without the permission, to say so at an edge
     private var held: (window: AppWindow, start: CGRect, moving: Bool)?, looked = false, target: (snap: Snap, screen: NSScreen)?
     private lazy var ghost = makeGhost()
 
     static var allowed: Bool { AXIsProcessTrusted() }
     static func ask() { Task { @MainActor in Permissions.ask(.accessibility) } }
     /// Two apps answering the same shortcut would fight over the window.
-    static var rectangleIsOpen: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: "com.knollsoft.Rectangle").isEmpty }
+    static var rival: NSRunningApplication? { NSWorkspace.shared.runningApplications.first { ["com.knollsoft.Rectangle", "com.knollsoft.Hookshot", "com.crowdcafe.windowmagnet"].contains($0.bundleIdentifier) } }
+    static var rivalIsOpen: Bool { rival != nil }
+
+    // MARK: What's in the way
+
+    var say: (String, String?, (() -> Void)?) -> Void = { _, _, _ in }
+    private var told: Set<String> = []
+    /// Once per reason, so it never nags.
+    private func tell(_ words: String, _ button: String, _ action: @escaping () -> Void) { if told.insert(words).inserted { say(words, button, action) } }
 
     /// Safe to call often.
     func match() {
-        let free = !Self.rectangleIsOpen, keys = free && Prefs.on("snapKeys"), drag = free && Prefs.on("snapDrag")
+        let rival = Self.rival, free = rival == nil, keys = free && Prefs.on("snapKeys"), drag = free && Prefs.on("snapDrag")
+        if let rival, Prefs.on("snapKeys") || Prefs.on("snapDrag") {
+            let name = rival.localizedName ?? "Another app"
+            tell("\(name) is open, so it's moving your windows", "Quit It") { rival.terminate() }
+        }
         if keys != keysOn {
             keysOn = keys
             for (index, snap) in Snap.allCases.enumerated() {
@@ -178,8 +191,8 @@ struct AppWindow: Hashable {
     // MARK: Shortcuts
 
     func press(_ snap: Snap) {
-        guard Self.allowed else { return Self.ask() }
-        guard let window = AppWindow.front, !window.isFullScreen, let now = window.frame, let screen = screen(of: now) else { return NSSound.beep() }
+        guard Permissions.accessibility.state == .on else { return Self.ask() }
+        guard let window = AppWindow.front, !window.isFullScreen, let now = window.frame, let screen = screen(of: now) else { return say("There's no window in front to move", nil, nil) }
         let known = past[window], untouched = known.map { same($0.placed, now) } ?? false
         switch snap {
         case .restore:
@@ -209,11 +222,16 @@ struct AppWindow: Hashable {
     private func pointer(_ kind: NSEvent.EventType) {
         let point = flipped(NSEvent.mouseLocation)
         switch kind {
-        case .leftMouseDown: letGo()
+        case .leftMouseDown: letGo(); atEdge = false
         case .leftMouseDragged:
+            if atEdge, let screen = NSScreen.screens.first(where: { flipped($0.frame).insetBy(dx: -1, dy: -1).contains(point) }), snapArea(at: point, on: flipped(screen.frame), before: nil) != nil {
+                atEdge = false
+                tell("Ridgeline can't move windows yet", "Turn On") { Self.ask() }
+            }
             if !looked {
                 looked = true
-                guard Self.allowed, let window = AppWindow.under(point), !window.isFullScreen, let frame = window.frame else { return }
+                guard Self.allowed else { atEdge = true; return }
+                guard let window = AppWindow.under(point), !window.isFullScreen, let frame = window.frame else { return }
                 held = (window, frame, false)
             }
             guard let held else { return }

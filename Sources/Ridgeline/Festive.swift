@@ -13,7 +13,7 @@ enum Festive {
             return Flurry([lantern], [.init(count: 34, size: 22, speed: 13, alpha: 0.85, drift: 2, sway: 8), .init(count: 13, size: 42, speed: 19, alpha: 1, drift: 3, sway: 12), .init(count: 4, size: 74, speed: 27, alpha: 1, drift: 4, sway: 16)], up: true, top: 700, height: 820)
         case .halloween:
             let moon = CALayer()
-            moon.frame = CGRect(x: 760, y: 90, width: 236, height: 236)
+            moon.frame = CGRect(x: 1045, y: 55, width: 150, height: 150)
             moon.contents = orangeMoon
             whole.addSublayer(moon)
             for n in 0..<9 { whole.addSublayer(bat(n)) }

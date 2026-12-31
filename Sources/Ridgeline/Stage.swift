@@ -40,6 +40,7 @@ struct RidgeLine: Equatable {
     var marks: [Mark] = []
     var color = "#fff1dc", glow = "#ffd9a8"
     var climber = false, lamp = false // a person in place of the dot, with a headlamp when it's dark
+    var trail = true // the line along the edge and the footprints
     var solid = false // a full line in place of footprints
     var flag: String? // what the flag on the summit says, once there is one
 }
@@ -344,30 +345,33 @@ final class Stage {
         animate(layer, "position.y", at.y - 60 * side, at.y + 60 * side, abs(seconds) * 1.3, reverses: true)
     }
 
+    /// Small, and well clear of the mountain, with a thin veil of cloud passing in front of it.
     private func moon(_ phase: Double) {
-        let lit = (1 - cos(phase * 2 * .pi)) / 2, r = 66.0
-        glow("#d6e0f5", 0.35 * lit, CGRect(x: 692, y: 82, width: 360, height: 360))
-        let shadow = CALayer() // the dark part, faintly visible as it is in life
-        shadow.frame = CGRect(x: 806, y: 196, width: r * 2, height: r * 2)
-        shadow.cornerRadius = r
-        shadow.backgroundColor = cgColor("#8e9bb0", 0.1)
-        scene.addSublayer(shadow)
-        let layer = CAGradientLayer()
-        layer.type = .radial
-        layer.colors = [cgColor("#fbf6ea"), cgColor("#d9d6cf"), cgColor("#bfc0c4")]
-        layer.locations = [0, 0.7, 1]
-        layer.startPoint = CGPoint(x: 0.4, y: 0.38)
-        layer.endPoint = CGPoint(x: 1, y: 1)
-        layer.frame = shadow.frame
-        // One edge is the moon's own; the other is half an ellipse. A growing moon is lit on the right, as seen from the north.
-        let side = phase < 0.5 ? 1.0 : -1.0, inner = cos(phase * 2 * .pi) * r
-        let shape = CGMutablePath()
-        shape.addLines(between: stride(from: -90.0, through: 90, by: 3).map { a in CGPoint(x: r + side * r * cos(a * .pi / 180), y: r + r * sin(a * .pi / 180)) }
-            + stride(from: 90.0, through: -90, by: -3).map { a in CGPoint(x: r + side * inner * cos(a * .pi / 180), y: r + r * sin(a * .pi / 180)) })
-        let mask = CAShapeLayer()
-        mask.path = shape
-        layer.mask = mask
+        let lit = (1 - cos(phase * 2 * .pi)) / 2, r = 33.0, at = CGPoint(x: 1120, y: 130)
+        func around(_ reach: Double) -> CGRect { CGRect(x: at.x - reach, y: at.y - reach, width: reach * 2, height: reach * 2) }
+        glow("#c3d2f0", 0.2 * lit, around(330))
+        glow("#e6ecfa", 0.34 * lit, around(110))
+        let layer = CALayer()
+        layer.frame = around(r)
+        layer.contents = Pictures.moon(phase)
+        layer.minificationFilter = .trilinear
+        layer.setAffineTransform(CGAffineTransform(rotationAngle: -0.35)) // how it leans when it's up in the south
         scene.addSublayer(layer)
+        // Cloud only shows where the moon lights it.
+        let veil = CALayer(), bank = CALayer(), light = CAGradientLayer()
+        veil.frame = around(210)
+        bank.frame = CGRect(x: -900, y: -40, width: 2300, height: 460)
+        bank.contents = Pictures.cloud("cloud2")
+        light.type = .radial
+        light.colors = [0.42 * lit, 0.2 * lit, 0].map { CGColor(gray: 0, alpha: $0) }
+        light.locations = [0, 0.35, 1]
+        (light.startPoint, light.endPoint) = (CGPoint(x: 0.5, y: 0.5), CGPoint(x: 1, y: 1))
+        light.frame = veil.bounds
+        veil.mask = light
+        veil.addSublayer(bank)
+        scene.addSublayer(veil)
+        animate(bank, "position.x", -500, 900, 260, reverses: true)
+        animate(layer, "position.y", at.y + 1.5, at.y - 1.5, 90, reverses: true)
     }
 
     private func clouds(_ banks: [(frame: CGRect, thick: CGFloat)], dark: Bool) {
@@ -648,7 +652,7 @@ final class Stage {
         }
         let reach = next.climber ? Self.tent : Self.size.width // the climber's day ends at the tent
         let here = next.climber ? camp.walked : min(max(next.done, 0), 1) * reach // the footprints end where the climber stands
-        _ = edge(to: Self.size.width, CGColor(gray: 1, alpha: next.climber ? 0.16 : 0.26), next.climber ? 1 : 1.5)
+        if next.trail { _ = edge(to: Self.size.width, CGColor(gray: 1, alpha: next.climber ? 0.16 : 0.26), next.climber ? 1 : 1.5) }
         for mark in next.marks {
             let x = mark.at * reach, y = ridgeY(x), top = y - 78
             let stem = CALayer()
@@ -658,7 +662,7 @@ final class Stage {
             dot(x, 3, .white)
             label(mark.title, mark.time, x: x, above: top)
         }
-        if here > 1 {
+        if here > 1, next.trail {
             let lit = edge(to: here, cgColor(next.color, next.climber && !next.solid ? 0.8 : 1), 2)
             if next.climber, !next.solid {
                 lit.lineDashPattern = [0.1, 7] // footprints
@@ -778,7 +782,7 @@ final class Stage {
         }
     }
 
-    private func rest(_ layer: CALayer, _ on: Bool) { layer.sublayers?.forEach { ($0 as? Flurry)?.resting = on } }
+    private func rest(_ layer: CALayer, _ on: Bool) { layer.sublayers?.forEach { ($0 as? Live)?.resting = on } }
 
     private func freeze(_ layer: CALayer) {
         defer { rest(layer, true) }

@@ -110,6 +110,83 @@ private final class AwayWindow: NSWindow {
     }
 }
 
+/// Your own clock on Apple's lock screen: the locked scene drawn over it, with holes where the password box and the icons at the top are. It never takes a click or a key.
+@MainActor final class LockClock {
+    private var windows: [(window: NSWindow, stage: Stage)] = []
+    var stages: [Stage] { windows.map(\.stage) }
+    static var locked: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
+
+    func show() {
+        guard windows.isEmpty, Prefs.on("lockClock"), Prefs.on("lockPicture") else { return } // the holes show Apple's picture, so the two have to match
+        for screen in NSScreen.screens {
+            let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false), stage = Stage()
+            window.isReleasedWhenClosed = false
+            window.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+            window.canBecomeVisibleWithoutLogin = true
+            window.ignoresMouseEvents = true
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            let view = host(stage, screen), mask = CALayer()
+            mask.frame = CGRect(origin: .zero, size: screen.frame.size)
+            mask.contents = Self.holes(screen.frame.size)
+            view.layer?.mask = mask
+            window.contentView = view
+            window.setFrame(screen.frame, display: true)
+            window.alphaValue = 0
+            window.orderFrontRegardless()
+            Self.lift(window)
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.5; window.animator().alphaValue = 1 }
+            windows.append((window, stage))
+        }
+    }
+
+    func hide() {
+        let last = windows
+        windows = []
+        for (window, _) in last { NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; window.animator().alphaValue = 0 }) { window.close() } }
+    }
+
+    /// Clear around the picture, name and password at the bottom, and the icons at the top right.
+    private static func holes(_ size: CGSize) -> CGImage? {
+        let part = 0.25, wide = Int(size.width * part), high = Int(size.height * part)
+        guard let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let fade = CGGradient(colorsSpace: nil, colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)] as CFArray, locations: [0, 0.72, 1]) else { return nil }
+        c.setFillColor(CGColor(gray: 0, alpha: 1))
+        c.fill(CGRect(x: 0, y: 0, width: wide, height: high))
+        c.setBlendMode(.destinationOut)
+        c.scaleBy(x: part, y: part)
+        for (x, y, across, up) in [(size.width / 2, 120.0, 330.0, 250.0), (size.width, size.height, 420, 48)] {
+            c.saveGState()
+            c.translateBy(x: x, y: y)
+            c.scaleBy(x: across, y: up)
+            c.drawRadialGradient(fade, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+            c.restoreGState()
+        }
+        return c.makeImage()
+    }
+
+    /// macOS keeps the lock screen in a space of its own, above every ordinary window. This one goes in a space above that.
+    private static func lift(_ window: NSWindow) {
+        typealias Main = @convention(c) () -> Int32
+        typealias Make = @convention(c) (Int32, Int32, Int32) -> Int32
+        typealias Level = @convention(c) (Int32, Int32, Int32) -> Void
+        typealias Show = @convention(c) (Int32, CFArray) -> Void
+        typealias Add = @convention(c) (Int32, Int32, CFArray, Int32) -> Void
+        let sky = "PrivateFrameworks/SkyLight.framework/SkyLight"
+        guard let main = hidden("SLSMainConnectionID", in: sky, as: Main.self), let make = hidden("SLSSpaceCreate", in: sky, as: Make.self), let level = hidden("SLSSpaceSetAbsoluteLevel", in: sky, as: Level.self),
+              let show = hidden("SLSShowSpaces", in: sky, as: Show.self), let add = hidden("SLSSpaceAddWindowsAndRemoveFromSpaces", in: sky, as: Add.self) else { return NSLog("This macOS has no space above the lock screen") }
+        if space == 0 {
+            space = make(main(), 1, 0)
+            level(main(), space, 400)
+        }
+        show(main(), [NSNumber(value: space)] as CFArray)
+        add(main(), space, [NSNumber(value: window.windowNumber)] as CFArray, 7)
+    }
+    private static var space: Int32 = 0
+}
+
 /// Keeps the picture behind Apple's own lock screen matching the wallpaper, and puts yours back afterwards.
 @MainActor enum LockPicture {
     private static let folder = Pictures.ownPhoto.deletingLastPathComponent().appendingPathComponent("lock")
