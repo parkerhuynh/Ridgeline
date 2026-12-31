@@ -47,7 +47,7 @@ struct FileList: NSViewRepresentable {
         view.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         for (order, wide, least) in [(Browser.Order.name, 300.0, 180.0), (.changed, 180, 90), (.size, 84, 60), (.kind, 150, 70)] where column == nil || order == .name {
             let column = NSTableColumn(identifier: .init(order.rawValue))
-            column.headerCell = Heading(textCell: "")
+            column.headerCell = ColumnTitle(textCell: "")
             (column.width, column.minWidth) = (wide, self.column == nil ? least : 60)
             view.addTableColumn(column)
         }
@@ -474,7 +474,7 @@ private final class FileTile: NSCollectionViewItem {
             arrive()
         }
         for column in view.tableColumns {
-            guard let order = Browser.Order(rawValue: column.identifier.rawValue), let cell = column.headerCell as? Heading else { continue }
+            guard let order = Browser.Order(rawValue: column.identifier.rawValue), let cell = column.headerCell as? ColumnTitle else { continue }
             cell.stringValue = order == .changed ? browser.place == Files.recents ? "Last Opened" : "Date Modified" : order.rawValue
             // Names go up from A. Dates and sizes go down from the newest and the biggest.
             cell.up = order == browser.order ? (order == .name || order == .kind) != browser.flipped : nil
@@ -567,7 +567,7 @@ private final class Headings: NSTableHeaderView {
 }
 
 /// A column's title, with an arrow while the files are in its order.
-private final class Heading: NSTableHeaderCell {
+private final class ColumnTitle: NSTableHeaderCell {
     var up: Bool?
     override func draw(withFrame frame: NSRect, in _: NSView) {
         let inset: CGFloat = stringValue == "Name" ? 40 : 8, words = NSAttributedString(string: stringValue, attributes: [.font: NSFont.systemFont(ofSize: 11, weight: up == nil ? .regular : .semibold), .foregroundColor: NSColor(white: 1, alpha: up == nil ? 0.55 : 0.85)])
