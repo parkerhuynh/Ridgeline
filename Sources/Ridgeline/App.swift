@@ -11,6 +11,7 @@ import VantageCore
     private let model = Model(), media = Media(), away = Away(), lockClock = LockClock(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
     private let edge = Edge(), clips = Clips(), switcher = Switcher(), sheet = Sheet(), mixer = Mixer(), health = Health(), awake = Awake(), notices = Notices(), wheel = Wheel(), blocker = Blocker(), appLock = AppLock(), safeQuit = SafeQuit(), tidy = Tidy()
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
+    private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
     private var notch: Notch!, installer: Installer!
     private var walls: [WallpaperWindow] = [], panels: [String: NSPanel] = [:]
@@ -43,6 +44,19 @@ import VantageCore
         campsite.moved = { [weak self] in self?.somethingChanged() }
         campsite.open = { [weak self] in self?.notch.show(.files) }
         installer = Installer { [weak self] in self?.notch.say($0, $1, $2) }
+        parking.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        snapper.park = { [weak self] in self?.parking.park($0, home: $1) }
+        longJobs.say = { [weak self] in self?.notch.say($0, $1, $2) }
+        dimmer.dockTop = { [weak self] in self.flatMap { me in me.dock.isShown ? (NSScreen.screens.first?.visibleFrame.minY ?? 0) + me.dock.lift + 8 : nil } ?? 0 }
+        sweep.hold = { [weak self] in self?.notch.hold($0) }
+        sweep.drop = { [weak self] in self?.notch.drop($0) }
+        notch.report = { [weak self] in self?.run(.report) }
+        notch.claude.changed = { [weak self] in self?.notch.claudeAsks() }
+        notch.claude.finished = { [weak self] words, project, app in
+            let said = words.count > 46 ? words.prefix(45) + "…" : Substring(words)
+            guard app?.isActive != true else { return } // you're looking at it
+            self?.notch.say(said.isEmpty ? "Claude finished in \(project)" : "Claude finished. \(said)", app == nil ? nil : "Open") { app?.activate() }
+        }
         addStatusItem()
         addEditMenu()
         levelKeys = LevelKeys { [weak self] in self?.notch.show($0) }
@@ -102,10 +116,11 @@ import VantageCore
             NSLog("Another app uses Control-Option-Space; the launcher opens from the menu bar.")
         }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.away.close(); self?.lockClock.show(); self?.apply() } }
-        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lockClock.hide(); self?.apply() } }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lockClock.hide(); self?.apply(); if Prefs.on("flight"), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { self?.walls.forEach { $0.stage.arrive() } } } }
         Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         let wild = Timer.scheduledTimer(withTimeInterval: 1200, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.wildlife() } }
         wild.tolerance = 600 // so it's a surprise
+        NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in MainActor.assumeIsolated { self?.gaze() } }
         tick()
         askForPermissions()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
@@ -124,6 +139,12 @@ import VantageCore
                 NSLog("menu bar after moving the first to the end: \(bar.icons.map(\.name)) \(bar.said)")
             }
             case "clean": cleanKeys()
+            case "hold": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.keyList.demo() }
+            case "pull": for step in 1...40 { DispatchQueue.main.asyncAfter(deadline: .now() + 6 + Double(step) / 20) { self.notch.pull(Double(step) * 3.2) } }; DispatchQueue.main.asyncAfter(deadline: .now() + 11) { self.notch.letGo() }
+            case "arrive": DispatchQueue.main.asyncAfter(deadline: .now() + 8.2) { self.walls.forEach { $0.stage.arrive() } }
+            case "flare": DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Outside.fuel = 0.12; self.walls.forEach { $0.stage.feed(flare: false) } }
+            case "claude": _ = ClaudeHooks.set(true); notch.claude.match()
+            case "park": DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.parking.parkFront() }
             case "capture": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.capture() }
             case "drop": DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.notch.drag(.air) }
             case "side": side.held = true; DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.side.show() }
@@ -144,6 +165,8 @@ import VantageCore
     }
 
     func applicationWillTerminate(_: Notification) {
+        parking.empty()
+        notch.claude.stop()
         updater.install()
         drowse.wakeAll()
         switcher.giveBack()
@@ -172,6 +195,7 @@ import VantageCore
         }
         if !lockClock.stages.isEmpty, !LockClock.locked { lockClock.hide() } // in case macOS never said it was unlocked
         if Prefs.on("away"), !away.isShown, lockClock.stages.isEmpty, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
+        longJobs.tick()
         notch.tick()
         drowse.tick()
         lastWindow.tick()
@@ -215,7 +239,49 @@ import VantageCore
                        rain: raining ? 0.5 : 0, storm: wet == "Always, with lightning" || (wet == "When it rains" && weather.thunder),
                        season: locked || focusing ? nil : dressed(now),
                        phase: Prefs.on("moonPhase") ? (moonPhase(now) * 60).rounded() / 60 : 0.5,
-                       clock: locked || (Prefs.on("clockDesktop") && !focusing) ? .chosen : nil, photoVersion: photoVersion)
+                       clock: locked || (Prefs.on("clockDesktop") && !focusing) ? .chosen : nil, photoVersion: photoVersion,
+                       heaven: Prefs.on("realStars") ? NightSky.Spot(lat: model.here?.lat ?? 40, lon: model.here?.lon ?? Double(TimeZone.current.secondsFromGMT()) / 240) : nil, // the time zone is a fair guess
+                       clear: 1 - ((model.weather?.cloud ?? 0) * 8.5).rounded() / 10, lastLight: Prefs.on("lastLight"), wind: Prefs.on("wind") ? (Outside.wind * 10).rounded() / 10 : 0)
+    }
+
+    /// How far the last light has climbed, while the sun goes down. A sky you picked yourself has no sunset.
+    private var light: Double? {
+        guard Prefs.on("lastLight") else { return nil }
+        if let at = CommandLine.arguments.firstIndex(of: "--light") { return Double(CommandLine.arguments[at + 1]) }
+        guard !testing, Prefs.text("sky") == Prefs.followSun, let set = model.weather?.sunset else { return nil }
+        return RidgelineCore.lastLight(Date(), sunset: set)
+    }
+
+    private var fuelled: Bool? // whether the charger was in
+    /// Brings what's drawn on the mountain up to date with the wind, the sun and the battery.
+    private func lookOutside() {
+        Outside.wind = CommandLine.arguments.firstIndex(of: "--wind").flatMap { Double(CommandLine.arguments[$0 + 1]) } ?? (Prefs.on("wind") ? gust(model.weather?.wind ?? 0) : 0)
+        Outside.evening = light.map(Outside.color)
+        for wall in walls { wall.stage.turn(Date(), light: light) }
+        guard CommandLine.arguments.last != "flare" else { return }
+        let battery = Prefs.on("fireBattery") ? Battery.now : nil, fuel = Double(battery?.percent ?? 100) / 100, plugged = battery?.plugged ?? true
+        let flare = plugged && fuelled == false
+        guard flare || fuel != Outside.fuel || fuelled == nil else { return fuelled = plugged }
+        fuelled = plugged
+        Outside.fuel = fuel
+        walls.forEach { $0.stage.feed(flare: flare) }
+    }
+
+    private var gazed = Date.distantPast
+    /// Names the constellation under the pointer, on open desktop only.
+    private func gaze() {
+        guard Prefs.on("realStars"), Date().timeIntervalSince(gazed) > 0.08 else { return }
+        gazed = Date()
+        let at = NSEvent.mouseLocation
+        for wall in walls {
+            var open = wall.frame.contains(at)
+            if open {
+                let top = NSWindow.windowNumber(at: at, belowWindowWithWindowNumber: 0)
+                let about = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(max(top, 0))) as? [[String: Any]])?.first
+                open = top <= 0 || (about?[kCGWindowLayer as String] as? Int ?? 0) < 0
+            }
+            wall.stage.look(open ? CGPoint(x: at.x - wall.frame.minX, y: at.y - wall.frame.minY) : nil)
+        }
     }
 
     private func dressed(_ now: Date) -> Season? {
@@ -243,7 +309,7 @@ import VantageCore
         if Prefs.on("flag"), let p = model.podium, p.goal > 0, p.hours >= p.goal { goal = "\(p.goal.formatted()) hours" }
         let pace = Prefs.on("climber") ? Pace(rawValue: Prefs.text("climbPace")) ?? .day : .day
         return RidgeLine(done: climbed(Date(), pace: pace, from: from, to: to), marks: pace == .day ? model.events : [], color: Prefs.text("ridgeColor"), // events belong to today's hours
-                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, trail: trail, flag: goal)
+                         climber: Prefs.on("climber"), lamp: scenery(locked: false).sky != .day, trail: trail, wind: (Outside.wind * 10).rounded() / 10, flag: goal)
     }
 
     /// Fog for the first 15 minutes after the Mac is first used in the morning.
@@ -272,6 +338,9 @@ import VantageCore
             self.notch.say("Vantage doesn't know your voice yet", "Teach it") { [weak self] in self?.showSettings(.voice) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { walk.beginIfNeeded() }
+        guard !Prefs.on("toured") else { return }
+        Prefs.store.set(true, forKey: "toured")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.notch.say("See what's new in a short tour", "Show Me") { self?.run(.tour) } }
     }
 
     /// Everything the wheel, the launcher and the shortcuts can do.
@@ -315,7 +384,38 @@ import VantageCore
         case .lock: showAway()
         case .settings: openSettings()
         case .browse: Files.open()
+        case .dim: Prefs.store.set(!Prefs.on("dim"), forKey: "dim")
+        case .park: parking.parkFront()
+        case .sticky: Prefs.store.set(true, forKey: "stickies"); stickies.match(); stickies.toggle()
+        case .sweep: sweep.begin(); sheet.toggle("sweep", .whole, keys: { [weak self] in self?.sweep.key($0) ?? false }) { SweepView(sweep: sweep) }
+        case .report: report()
+        case .tour: tourPlace.start(); sheet.toggle("tour", .whole, keys: { [weak self] in self?.tourKey($0) ?? false }) { TourView(run: { [weak self] act in close(); self?.run(act) }, close: close, place: tourPlace) }
         case .shot: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app"))
+        }
+    }
+
+    private func tourKey(_ event: NSEvent) -> Bool {
+        switch event.keyCode {
+        case 124, 36: if !tourPlace.go(1) { sheet.close() }
+        case 123: tourPlace.go(-1)
+        default: return false
+        }
+        return true
+    }
+
+    /// The picture is taken first, so it shows what you were looking at and not the question.
+    private func report() {
+        notch.close()
+        Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            let picture = await Task.detached { Report.picture() }.value
+            notch.ask("What went wrong?", "Save") { [weak self] words in
+                self?.notch.answered()
+                do {
+                    let file = try Report.save(words, picture)
+                    self?.notch.say("Report saved in Downloads. Drop it in your chat with Claude", "Show") { Files.reveal([file]) }
+                } catch { self?.notch.say("The report couldn't be saved") }
+            }
         }
     }
 
@@ -339,6 +439,13 @@ import VantageCore
         key(11, kVK_ANSI_L, Prefs.on("translateKey")) { [weak self] in self?.run(.translate) }
         key(12, kVK_ANSI_Q, Prefs.on("captureKey")) { [weak self] in self?.run(.capture) }
         key(13, kVK_Space, Prefs.on("emojiKey"), [controlKey, cmdKey]) { [weak self] in self?.run(.emoji) }
+        key(14, kVK_ANSI_X, Prefs.on("park") && Prefs.on("parkKey")) { [weak self] in self?.run(.park) }
+        key(15, kVK_ANSI_Z, Prefs.on("stickies") && Prefs.on("stickyKey")) { [weak self] in self?.run(.sticky) }
+        dimmer.match()
+        keyList.match()
+        stickies.match()
+        notch.claude.match()
+        lookOutside()
         snippets.match()
         wheelWay.match()
         side.match()
@@ -531,7 +638,7 @@ import VantageCore
         add("Search Everything  ⌃⌥Space", #selector(openLauncher))
         menu.addItem(.separator())
         for (act, key) in [(Act.board, "W"), (.controls, "P"), (.health, "H"), (.notices, "B"), (.clips, "V")] { add("\(act.rawValue)  ⌃⌥\(key)", #selector(pickAct), value: act.rawValue) }
-        for act in [Act.capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
+        for act in [Act.tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))

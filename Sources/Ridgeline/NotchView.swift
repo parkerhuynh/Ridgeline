@@ -10,12 +10,13 @@ struct NotchView: View {
     @ObservedObject var voice: Voice
     @AppStorage("notchColor") private var color = "#ffe3b8"
     @AppStorage("notchCorner") private var corner = 28.0
+    @AppStorage("dim") private var dim = false
     @State private var over = false
 
-    private var tint: Color { Color(nsColor: NSColor(hex: color)) }
+    private var tint: Color { Outside.accent(color) }
 
     var body: some View {
-        let size = notch.size, round = notch.open == nil ? min(notch.level != nil || notch.dragging != nil || notch.question != nil ? 28 : voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
+        let size = notch.size, round = notch.open == nil ? min(notch.level != nil || notch.dragging != nil || notch.question != nil || notch.pull != nil || notch.claude.asking != nil ? 28 : voice.isActive ? 24 : notch.notice == nil ? 11 : 20, corner) : corner
         let shape = NotchShape(round: round, flare: notch.open == nil ? 6 : 14)
         VStack(spacing: 0) {
             Color.clear.frame(height: notch.cutout.height).overlay { top }
@@ -23,6 +24,14 @@ struct NotchView: View {
                 // Laid out at full size from the start, so the growing shape uncovers it.
                 panel(open).padding(open == .settings ? EdgeInsets() : EdgeInsets(top: 14, leading: 28, bottom: 8, trailing: 28)).frame(width: notch.across).frame(maxHeight: .infinity, alignment: .top)
                     .transition(.asymmetric(insertion: .modifier(active: Unveil(part: 0), identity: Unveil(part: 1)), removal: .opacity.animation(.easeOut(duration: 0.12))))
+            } else if let pull = notch.pull {
+                VStack(spacing: 0) {
+                    Text("\(pulled(pull))").font(.system(size: 58, weight: .ultraLight)).monospacedDigit().contentTransition(.numericText())
+                    Text("minutes").foregroundStyle(quiet)
+                }
+                .opacity(min(max((pull - 50) / 40, 0), 1)).fixedSize().padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity.animation(.easeOut(duration: 0.12)))
+            } else if let asking = notch.claude.asking {
+                ClaudeQuestion(ask: asking.ask, tint: tint, answer: notch.claude.answer) { notch.claude.answer(nil); ClaudeHooks.app(around: asking.pid)?.activate() }.transition(.modifier(active: Unveil(part: 0), identity: Unveil(part: 1)))
             } else if let half = notch.dragging {
                 DropHalves(air: half == .air, tint: tint).transition(.opacity)
             } else if let question = notch.question {
@@ -50,9 +59,11 @@ struct NotchView: View {
         .frame(width: size.width, height: size.height, alignment: .top)
         .overlay(alignment: .bottom) { if notch.open != nil, let level = notch.level { LevelBar(level: level, tint: tint).padding(.horizontal, 18).frame(width: 260, height: 38).background(Capsule().fill(.black)).padding(.bottom, 8).transition(.opacity) } }
         .clipShape(shape)
+        .overlay { if let ends = notch.ends, notch.open == nil, notch.pull == nil { Rim(shape: NotchShape(round: round, flare: 6, whole: false), ends: ends, all: notch.whole, tint: tint) } }
         .background(shape.fill(.black)) // the same as the camera's own notch, with nothing around it, so the two are one shape
         .contentShape(Rectangle())
         .onTapGesture { if notch.open == nil, notch.question == nil, !voice.isActive { notch.toggle() } }
+        .simultaneousGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).onChanged { notch.pull($0.translation.height) }.onEnded { _ in notch.letGo() })
         .onDrop(of: [.fileURL], delegate: NotchDrop(notch: notch))
         .whileHovered { over = $0; notch.hovered($0) }
         .onExitCommand { notch.close() }
@@ -65,11 +76,11 @@ struct NotchView: View {
 
     @ViewBuilder private var top: some View {
         if let open = notch.open {
-            let all = notch.panels, half = (all.count + 1) / 2
+            let all = notch.panels, half = min((all.count + 4) / 2, all.count) // three more buttons sit at the right end
             HStack(spacing: 0) {
                 HStack(spacing: 0) { ForEach(all.prefix(half), id: \.self) { tab($0, open) }; Spacer(minLength: 0) }
                 Color.clear.frame(width: notch.cutout.width)
-                HStack(spacing: 0) { Spacer(minLength: 0); ForEach(all.dropFirst(half), id: \.self) { tab($0, open) }; tab(.settings, open) }
+                HStack(spacing: 0) { Spacer(minLength: 0); ForEach(all.dropFirst(half), id: \.self) { tab($0, open) }; extra("circle.lefthalf.filled", "Dim the rest", lit: dim) { dim.toggle() }; extra("ladybug", "Report a bug", lit: false) { notch.report() }; tab(.settings, open) }
             }
             .padding(.horizontal, 16).frame(width: notch.across).transition(.opacity)
         } else {
@@ -88,6 +99,11 @@ struct NotchView: View {
         }
     }
 
+    private func extra(_ icon: String, _ name: String, lit: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: icon).font(.system(size: 13)).foregroundStyle(lit ? tint : quiet).padding(.horizontal, 5).frame(maxHeight: .infinity).contentShape(Rectangle()) }
+            .help(name).accessibilityLabel(name).accessibilityAddTraits(lit ? .isSelected : [])
+    }
+
     private func tab(_ item: Notch.Panel, _ open: Notch.Panel) -> some View {
         Button { notch.show(item) } label: {
             // Up to five are words. More than that become symbols, and only the open one says its name.
@@ -96,7 +112,7 @@ struct NotchView: View {
                 if many || item == .settings { Image(systemName: item.icon).font(.system(size: 13)) }
                 if !many && item != .settings || item == open { Text(item.rawValue).fontWeight(.medium).lineLimit(1).fixedSize() }
             }
-            .foregroundStyle(item == open ? tint : quiet).padding(.horizontal, many ? 6 : 9).frame(maxHeight: .infinity).contentShape(Rectangle())
+            .foregroundStyle(item == open ? tint : quiet).padding(.horizontal, many ? 5 : 9).frame(maxHeight: .infinity).contentShape(Rectangle())
         }
         .help(item.rawValue).accessibilityLabel(item.rawValue)
         .accessibilityAddTraits(item == open ? .isSelected : [])
@@ -107,7 +123,7 @@ struct NotchView: View {
             HStack(spacing: 5) {
                 if let load = notch.load {
                     if key == "notchLeft" { Image(systemName: "arrow.down").foregroundStyle(tint).accessibilityLabel("Downloading \(load.name)") } else { Text(words).foregroundStyle(tint) }
-                } else { switch Notch.Side(rawValue: Prefs.text(key)) {
+                } else { switch notch.kind(key) {
                 case .song: Beat(color: tint)
                 case .session, .week: AppPicture(name: "Claude", size: 15); Text(words)
                 case .timer: Text(words).foregroundStyle(tint)
@@ -168,7 +184,7 @@ private struct Unveil: ViewModifier {
 
 /// Round at the bottom, and curving out into the screen's edge at the top like the real one.
 private struct NotchShape: Shape {
-    var round: CGFloat, flare: CGFloat
+    var round: CGFloat, flare: CGFloat, whole = true
     var animatableData: AnimatablePair<CGFloat, CGFloat> { get { .init(round, flare) } set { (round, flare) = (newValue.first, newValue.second) } }
     func path(in r: CGRect) -> Path {
         Path { p in
@@ -177,8 +193,45 @@ private struct NotchShape: Shape {
             p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.midX, y: r.maxY), radius: round)
             p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX, y: r.minY), radius: round)
             p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX + flare, y: r.minY), radius: flare)
-            p.closeSubpath()
+            if whole { p.closeSubpath() }
         }
+    }
+}
+
+/// A line of light along the notch's edge that runs out with the timer.
+private struct Rim: View {
+    let shape: NotchShape, ends: Date, all: Double, tint: Color
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { time in
+            shape.trim(from: 0, to: min(max(ends.timeIntervalSince(time.date) / max(all, 1), 0), 1)).stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .shadow(color: tint.opacity(0.8), radius: 4).animation(.linear(duration: 1), value: time.date)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Claude Code wants to do something. Nothing happens until you press a button.
+private struct ClaudeQuestion: View {
+    let ask: ClaudeAsk, tint: Color, answer: (Bool?) -> Void, open: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                AppPicture(name: "Claude", size: 22)
+                Text(ask.question).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(ask.project).foregroundStyle(quiet).lineLimit(1)
+            }
+            Text(ask.detail).font(.system(size: 14, design: .monospaced)).lineLimit(2).truncationMode(.middle).help(ask.detail).padding(.top, 10)
+            if !ask.about.isEmpty { Text(ask.about).foregroundStyle(quiet).lineLimit(1).padding(.top, 3) }
+            Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                Button("Allow") { answer(true) }.buttonStyle(Pill(fill: .white, ink: .black))
+                Button("Don't Allow") { answer(false) }.buttonStyle(Pill())
+                Spacer()
+                Button("Open Claude", action: open).foregroundStyle(quiet).frame(height: 34)
+            }
+        }
+        .padding(EdgeInsets(top: 10, leading: 26, bottom: 16, trailing: 26))
     }
 }
 

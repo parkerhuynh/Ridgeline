@@ -157,7 +157,8 @@ struct AppWindow: Hashable {
 
     // MARK: What's in the way
 
-    var say: (String, String?, (() -> Void)?) -> Void = { _, _, _ in }
+    var say: (String, String?, (() -> Void)?) -> Void = { _, _, _ in }, park: (AppWindow, CGRect) -> Void = { _, _ in }
+    private var parks = false, rests: DispatchWorkItem? // held at the right edge a moment longer, to park it there
     private var told: Set<String> = []
     /// Once per reason, so it never nags.
     private func tell(_ words: String, _ button: String, _ action: @escaping () -> Void) { if told.insert(words).inserted { say(words, button, action) } }
@@ -244,9 +245,9 @@ struct AppWindow: Hashable {
                 self.held?.moving = true
                 if let known = past.removeValue(forKey: held.window), same(known.placed, held.start) { held.window.set(known.original.size) } // pulled out of place, so it gets its size back
             }
-            if let snap, let screen { aim(snap, screen) } else { target = nil; ghost.orderOut(nil) }
+            if let snap, let screen { aim(snap, screen) } else { target = nil; unpark(); ghost.orderOut(nil) }
         case .leftMouseUp:
-            if let held, held.moving, let target, let now = held.window.frame {
+            if let held, held.moving, parks { park(held.window, held.start) } else if let held, held.moving, let target, let now = held.window.frame {
                 place(held.window, from: CGRect(origin: held.start.origin, size: now.size), target.snap, on: target.screen, keep: false)
             }
             letGo()
@@ -254,7 +255,9 @@ struct AppWindow: Hashable {
         }
     }
 
+    private func unpark() { rests?.cancel(); parks = false }
     private func letGo() {
+        unpark()
         held = nil
         looked = false
         target = nil
@@ -267,6 +270,16 @@ struct AppWindow: Hashable {
         guard let frame = snap.frame(for: .zero, in: area(screen)) else { return }
         ghost.setFrame(flipped(frame).insetBy(dx: 6, dy: 6), display: true)
         ghost.orderFrontRegardless()
+        unpark()
+        guard Prefs.on("park"), snap == .rightHalf, screen.frame.maxX >= NSScreen.screens.map(\.frame.maxX).max() ?? 0 else { return }
+        let rest = DispatchWorkItem { [weak self] in
+            guard let self, self.held?.moving == true else { return }
+            self.parks = true
+            let area = screen.visibleFrame
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.2; self.ghost.animator().setFrame(NSRect(x: area.maxX - 54, y: area.minY + 60, width: 48, height: area.height - 120), display: true) }
+        }
+        rests = rest
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: rest)
     }
 
     private func makeGhost() -> NSPanel {

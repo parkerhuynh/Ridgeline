@@ -313,6 +313,13 @@ private struct SkyPage: View {
                 Switch("Tonight's real moon", "moonPhase", "Its shape follows the actual phase. Off is always full.")
                 Switch("Drifting mist", "mist")
             }
+            Card(title: "The real world outside") {
+                Switch("The real stars", "realStars", "Tonight's sky from where you are. Point at a constellation to see its name. Without a location it's a guess from your time zone.")
+                Switch("Last light", "lastLight", "In the hour before sunset the sunlight climbs to the summit, and panels take its color.")
+                Switch("Real wind", "wind", "The snow, the flag, the flames and the smoke blow as hard as it does outside.")
+                Switch("The campfire is your battery", "fireBattery", "It burns low as the battery runs down and flares up when you plug in.")
+                Switch("Fly up the mountain when I unlock", "flight")
+            }
             Card(title: "Special days") { ForEach(Season.allCases, id: \.self) { Switch($0.rawValue, $0.key, $0.about) } }
         }
         Card(title: "Weather") {
@@ -638,6 +645,7 @@ private struct PanelsPage: View {
             Switch("Translate", "translateKey", "Control Option L, with something selected or typed.")
             Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
         }
+        Card(title: "How they open") { Switch("Out of the mist", "mistMenus", "Panels form from mist and drift away with it. Reduce Motion turns this off.") }
         Card(title: "Tool wheel") {
             Switch("Hold Control and Option", "wheel", "Point at something and let go. Needs Accessibility permission.")
             if wheel {
@@ -810,6 +818,12 @@ private struct WindowsPage: View {
             Switch("Drag to the edges", "snapDrag", "Sides for halves, corners for quarters, the top to fill the screen and the bottom for thirds.")
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in pictures = Windows.canPicture; rival = Snapper.rival }
+        Card(title: "Parked and dimmed") {
+            Switch("Park windows at the right edge", "park", "Drag a window to the right edge and hold it there a moment. It waits as a sliver until you click it.")
+            Switch("Park with a shortcut", "parkKey", "Control Option X, for the window you're in.")
+            Switch("Dim the rest", "dim", "Darkens everything behind the window you're in. Also in the notch, next to the gear.")
+            Amount("How dark", "dimAmount", 0.2...0.85)
+        }
         Card(title: "Shortcuts") {
             ForEach(Snap.allCases, id: \.self) { snap in Line(name: snap.rawValue) { Text(snap.shortcut.shown).foregroundStyle(.secondary) } }
         }
@@ -820,12 +834,15 @@ private struct NotchPage: View {
     @AppStorage("notch") private var on = true
     @AppStorage("notchPanels") private var panels = ""
     @State private var claude = ClaudeLine.isOn
+    @State private var asks = ClaudeHooks.isOn
     var body: some View {
         Card {
             Switch("Notch", "notch", "On a screen without a camera notch, Ridgeline draws one.")
             Choice("Opens", "notchOpens", ["When I click it", "When I point at it"])
             Line(name: "Closes", note: "When the pointer leaves it. While you type, it waits.") { EmptyView() }
             Switch("Open with a shortcut", "notchKey", "Control Option N, from any app.")
+            Switch("Drag it down for a timer", "pullTimer", "Five minutes at a time, up to an hour. Let go to start.")
+            Switch("Say when a long job is done", "sayDone", "An export, a download or a copy that took a while.")
         }
         if on {
             Card(title: "Panels, in order") {
@@ -859,6 +876,11 @@ private struct NotchPage: View {
             }
             Card(title: "Dragging a file") { Switch("Offer AirDrop too", "dropSend", "Drop on the left half to keep or convert it, or the right half to send it.") }
             Leagues()
+            Card(title: "Claude Code") {
+                Line(name: "Answer its questions here", note: "Adds a few lines to Claude Code's settings, and takes them out when you turn this off. Nothing is ever allowed without you. If Ridgeline is closed or you don't answer, Claude asks in its own window as usual.") {
+                    Toggle("Answer its questions here", isOn: $asks).toggleStyle(.switch).labelsHidden().onChange(of: asks) { _, on in if !ClaudeHooks.set(on) { asks = ClaudeHooks.isOn }; Prefs.store.set(on, forKey: "claudeAsks") } // the change is what starts or stops listening
+                }
+            }
             Card(title: "Claude limits") {
                 Line(name: "Read them from Claude Code", note: "Adds one line to Claude Code's settings, and takes it out when you turn this off. A status line you already have keeps working. Limits refresh after each reply in Terminal.") {
                     Toggle("Read them from Claude Code", isOn: $claude).toggleStyle(.switch).labelsHidden().onChange(of: claude) { _, on in if !ClaudeLine.set(on) { claude = ClaudeLine.isOn } }
@@ -894,6 +916,14 @@ private struct NotchPage: View {
 private struct ToolsPage: View {
     @AppStorage("installImages") private var installs = true
     var body: some View {
+        Card(title: "Hold Command") {
+            Switch("Show the app's shortcuts", "holdKeys", "For as long as you hold it. Needs Accessibility permission.")
+            Amount("Seconds before it shows", "holdSeconds", 0.4...1.5)
+        }
+        Card(title: "Notes that stay with an app") {
+            Switch("Notes for apps", "stickies", "A note that shows only while you're in that app.")
+            Switch("Open with a shortcut", "stickyKey", "Control Option Z.")
+        }
         Card(title: "Downloads") {
             Switch("Install apps from DMGs", "installImages", "Opens a downloaded DMG, copies its app to Applications and ejects it. Apps macOS doesn't trust, and installers with extra steps, open normally instead.")
             if installs { Switch("Then put the DMG in the Trash", "installBins") }

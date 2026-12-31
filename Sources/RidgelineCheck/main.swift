@@ -165,4 +165,23 @@ func at(_ path: String) -> URL { URL(fileURLWithPath: path) }
 check(!fits(at("/a/b"), in: at("/a/b")) && !fits(at("/a/b"), in: at("/a/b/c")) && fits(at("/a/b"), in: at("/a/bc")) && fits(at("/a/b"), in: at("/a")), "a folder can't go inside itself")
 let windows = finderWindows("S\tfile:///tmp/a%20b/c.txt\nW\tfile:///tmp/a%20b/\r\nW\tmissing value\n")
 check(windows.folders.map(\.path) == ["/tmp/a b"] && windows.picked.map(\.path) == ["/tmp/a b/c.txt"] && finderWindows("").folders.isEmpty, "Finder's windows: \(windows)")
+// the real sky: from Greenwich on 1 January 2000 at noon the sky's own clock reads 280.46 degrees
+let y2k = Date(timeIntervalSince1970: 946_728_000)
+check(abs(Heavens.sidereal(y2k, longitude: 0) - 280.46) < 0.01 && abs(Heavens.sidereal(y2k, longitude: 90) - 10.46) < 0.01, "star time")
+let orion = Heavens.place(ra: 83.82, de: -5.39, sidereal: 83.82, latitude: 40) // due south at its highest, 44.6 degrees up
+check(orion.map { abs($0.x - 720) < 0.1 && $0.y < 335 && $0.y > 200 } == true, "Orion stands in the south: \(String(describing: orion))")
+check(Heavens.place(ra: 83.82, de: -5.39, sidereal: 263.82, latitude: 40) == nil && Heavens.place(ra: 83.82, de: 89, sidereal: 0, latitude: -40) == nil, "stars that are down")
+check((Heavens.place(ra: 100, de: -5, sidereal: 83.82, latitude: 40)?.x ?? 0) < 720 && (Heavens.place(ra: 100, de: -5, sidereal: 83.82, latitude: -40)?.x ?? 0) > 720, "east is left when you look south, right when you look north")
+let sample = Heavens("# note\n101.29 -16.72 -1.4 0.0\n\nOrion|1.0,2.0 3.0,4.0;5.0,6.0 7.0,8.0\n")
+check(sample.stars.count == 1 && sample.stars[0].bright == -1.4 && sample.figures.first?.name == "Orion" && sample.figures[0].lines.count == 2, "the star list")
+check(lastLight(sunset, sunset: sunset) == 0.8 && lastLight(at(29, 12), sunset: sunset) == nil && blend([(0, [0, 10]), (1, [10, 20])], 0.5) == [5, 15] && blend([(0.2, [1]), (0.4, [2])], 0) == [1], "last light")
+check(gust(-1) == 0 && gust(99) == 1 && pulled(0) == 0 && pulled(14 + 25 * 4.4) == 25 && pulled(9999) == 60, "wind, and pulling out a timer")
+check(shortcut("N", modifiers: 0) == "⌘N" && shortcut("S", modifiers: 7) == "⌃⌥⇧⌘S" && shortcut("F5", modifiers: 8) == "F5", "writing shortcuts")
+let wants = ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","cwd":"/Users/x/chem-notes","tool_input":{"command":"npm test","description":"Runs the tests"}}"#.utf8))
+check(wants?.question == "Can Claude run this?" && wants?.detail == "npm test" && wants?.project == "chem-notes" && wants?.about == "Runs the tests", "what Claude asks")
+check(ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"ExitPlanMode"}"#.utf8)) == nil && ClaudeAsk(Data("{}".utf8)) == nil, "what Claude has to ask itself")
+let theirs: [String: Any] = ["model": "x", "hooks": ["Stop": [["hooks": [["type": "command", "command": "mine"]]]]]]
+let both = hooked(theirs, "Stop", "ours", on: true, timeout: 5), again = hooked(both, "Stop", "ours", on: true, timeout: 5)
+check(((both["hooks"] as? [String: Any])?["Stop"] as? [Any])?.count == 2 && NSDictionary(dictionary: both).isEqual(to: again) && NSDictionary(dictionary: hooked(both, "Stop", "ours", on: false, timeout: 5)).isEqual(to: theirs), "Claude Code's other hooks stay")
+
 print("All checks passed")
