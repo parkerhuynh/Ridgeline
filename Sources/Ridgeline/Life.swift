@@ -140,10 +140,10 @@ final class Dog {
     static let stand = Beast.Act(first: 0, count: 12, seconds: 2.2), walk = Beast.Act(first: 12, count: 16, stride: 72), run = Beast.Act(first: 28, count: 12, stride: 222),
                sit = Beast.Act(first: 40, count: 18, seconds: 3), lie = Beast.Act(first: 58, count: 12, seconds: 4.2), beg = Beast.Act(first: 70, count: 1)
 
-    /// The sheet for the breed and coat you picked, or its small one for the ridge.
-    static func sheet(_ sky: Sky, small: Bool = false) -> CGImage? {
+    /// The sheet for the breed and coat you picked.
+    static func sheet(_ sky: Sky) -> CGImage? {
         let breed = breeds.first { $0.name == Prefs.text("dogBreed") } ?? breeds[0], coat = breed.coats.first { $0.name == Prefs.text("dogCoat") } ?? breed.coats[0]
-        return Pictures.sprite("dog-\(breed.file)\(small ? "-small" : "")", sky) { _, picture in
+        return Pictures.sprite("dog-\(breed.file)", sky) { _, picture in
             guard coat.dye.count == 9 else { return picture }
             let rows = [0, 3, 6].map { CIVector(x: coat.dye[$0], y: coat.dye[$0 + 1], z: coat.dye[$0 + 2], w: 0) }
             return picture.applyingFilter("CIColorMatrix", parameters: ["inputRVector": rows[0], "inputGVector": rows[1], "inputBVector": rows[2]])
