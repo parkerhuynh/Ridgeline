@@ -62,7 +62,7 @@ struct NewsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize).frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true).padding(.top, 30)
+            .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize).frame(maxHeight: min((NSScreen.main?.frame.height ?? 900) - 330, 560)).fixedSize(horizontal: false, vertical: true).padding(.top, 30)
             HStack { Spacer(); Button("Done", action: close).buttonStyle(Pill(fill: warm, ink: ink)).keyboardShortcut(.defaultAction) }.padding(.top, 30)
         }
         .frame(width: 640)
