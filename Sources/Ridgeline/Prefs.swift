@@ -29,7 +29,7 @@ enum Prefs {
         "realStars": true, "lastLight": true, "wind": true, "fireBattery": true, "flight": true, "pullTimer": true, "holdKeys": true, "holdSeconds": 0.7, "park": true, "stickies": true, "sayDone": true, "mistMenus": true,
         "dim": false, "dimAmount": 0.55, "parkKey": true, "stickyKey": true,
         "lockWidgets": true, "lockNext": true, "lockHours": true, "lockWeather": true, "lockBattery": true, "lockNews": true,
-        "lockClock": true, "ownFiles": true, "filesLook": "Icons", "filesOrder": "Name", "filesHidden": false, "filesPinned": "", "ownControls": true, "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true, "gameMode": true,
+        "lockClock": true, "ownFiles": true, "filesLook": "Icons", "filesOrder": "Name", "filesFlipped": false, "recentsOrder": "Date", "recentsFlipped": false, "filesHidden": false, "filesPinned": "", "ownControls": true, "away": true, "awayMinutes": 5.0, "lockPicture": true, "pauseOnBattery": true, "gameMode": true,
     ]
 
     static let followSun = "Follow the sun"

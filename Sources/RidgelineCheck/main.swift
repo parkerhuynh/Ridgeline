@@ -192,4 +192,17 @@ let press = Keys(18, Keys.control | Keys.shift, "1,")
 check(Keys(text: press.text) == press && press.shown == "⌃⇧1," && press.words == "Control Shift 1," && Keys(text: "1,2") == nil && Keys(text: "a,1,B") == nil, "keeping a shortcut")
 check(Keys(45, "N").works && !Keys(45, Keys.shift, "N").works && Keys(96, 0, "F5").works && !Keys(3, 0, "F").works, "what can be a shortcut")
 
+let house = FileManager.default.temporaryDirectory.appendingPathComponent("ridgeline-\(UUID().uuidString)")
+for folder in ["MEGA", "Elsewhere/Dropbox", "Library/CloudStorage/GoogleDrive-a@b.co", "Library/CloudStorage/GoogleDrive-c@d.co", "Library/CloudStorage/Box-Box", ".dropbox"] { try FileManager.default.createDirectory(at: house.appendingPathComponent(folder), withIntermediateDirectories: true) }
+try Data(#"{"personal":{"path":"\#(house.path)/Elsewhere/Dropbox","host":1},"business":{"path":"/nowhere"}}"#.utf8).write(to: house.appendingPathComponent(".dropbox/info.json"))
+try FileManager.default.createSymbolicLink(at: house.appendingPathComponent("Dropbox"), withDestinationURL: house.appendingPathComponent("Elsewhere/Dropbox"))
+let clouds = cloudFolders(in: house)
+try? FileManager.default.removeItem(at: house)
+check(clouds.map(\.name) == ["Dropbox", "Box", "Google Drive (a@b.co)", "Google Drive (c@d.co)", "MEGA"] && clouds[0].place.path.hasSuffix("Elsewhere/Dropbox"), "cloud folders: \(clouds)")
+check(isYours("/Users/x/Library/CloudStorage/Dropbox/a.txt") && isYours("/Users/x/a.txt") && !isYours("/Users/x/Library/Mail/a.txt") && !isYours("/Users/x/.git/a"), "whose files are whose")
+check(outermost(["/a", "/a/b", "/ab", "/c/d"].map { URL(fileURLWithPath: $0) }).map(\.path) == ["/a", "/ab", "/c/d"], "a file goes with its folder")
+
+check(tagColors(["Urgent\n3", "Red", "Work\n0", "Crimson\n6", "Plain"]) == [3, 6] && tagged(["Urgent\n3", "Plain"], 6, on: true) == ["Urgent\n3", "Plain", "Red\n6"], "color tags")
+check(tagged(["Urgent\n3", "Plain"], 3, on: false) == ["Plain"] && tagged(["Urgent\n3"], 3, on: true) == ["Urgent\n3"], "taking a color off")
+
 print("All checks passed")
