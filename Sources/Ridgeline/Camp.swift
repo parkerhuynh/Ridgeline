@@ -657,7 +657,7 @@ final class CloseUp {
                 shapes.frame = CGRect(x: 850, y: 440, width: 320, height: 288)
                 shapes.masksToBounds = true
                 shapes.opacity = 0
-                for (picture, part, frame, flipped) in [(Pictures.sprite("close-rest", self.sky), Camp.Clip.rest.shot(0), CGRect(x: -10, y: -34, width: 230, height: 265), false),
+                for (picture, part, frame, flipped) in [(Pictures.sprite("close-rest", self.sky), Camp.Clip.rest.shot(0), CGRect(x: 6, y: 44, width: 186, height: 214), false),
                                                         (Dog.sheet(self.sky), CGRect(x: 10 / 12.0, y: 4 / 6.0, width: 1 / 12.0, height: 1 / 6.0), CGRect(x: 118, y: 124, width: 180, height: 135), true)] where !flipped || self.dog != nil {
                     // The picture's outline, filled with shadow.
                     let shape = CALayer(), outline = CALayer()
@@ -829,7 +829,7 @@ final class CloseUp {
         guard let clip = (queue.first ?? (sheltered ? nil : round.first))?.clip, clip != shown, ahead?.clip != clip else { return }
         let name = "close\(air.wear)-\(clip)", sky = sky, outfit = outfit
         DispatchQueue.global(qos: .userInitiated).async {
-            let picture = Pictures.climber(name, sky, outfit)
+            let picture = autoreleasepool { Pictures.climber(name, sky, outfit) }
             DispatchQueue.main.async { [weak self] in self?.ahead = (clip, picture) }
         }
     }

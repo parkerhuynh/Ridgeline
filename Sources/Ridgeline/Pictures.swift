@@ -111,6 +111,7 @@ enum Pictures {
 
     /// The tent and the climber were drawn by moonlight, so they're brightened to match the sky. `scale` makes a sheet smaller when the screen can't show all of it.
     static func sprite(_ name: String, _ sky: Sky, scale: Double = 1, dim: Double = 1, change: ((String, CIImage) -> CIImage)? = nil) -> CGImage? {
+        defer { mixer.clearCaches() } // the climber's sheets are 100 MB each once they're open
         guard let picture = load(name + ".webp") else { return nil }
         let (full, r, b) = [Sky.night: (1.5, 1.0, 1.0), .dawn: (2.0, 1.12, 0.92), .day: (2.6, 1.05, 0.96), .dusk: (1.7, 1.15, 0.9)][sky]!
         let plain = CIImage(cgImage: picture), gain = full * dim

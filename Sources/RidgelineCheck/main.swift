@@ -234,4 +234,16 @@ check(siteAddress(" nytimes.com/games ")?.absoluteString == "https://nytimes.com
 func year(_ month: Int, south: Bool = false) -> Year { Year(calendar.date(from: DateComponents(year: 2026, month: month, day: 15))!, south: south, calendar: calendar) }
 check([12, 1, 2, 3, 6, 9, 11].map { year($0) } == [.winter, .winter, .winter, .spring, .summer, .autumn, .autumn] && year(12, south: true) == .summer && year(4, south: true) == .autumn, "the season at camp")
 
+let ten: (String) -> Bool = { $0.count <= 10 }
+var caption = CaptionLines()
+caption.live = "one two three"
+check(caption.last(2, fits: ten).map(\.words) == ["one two", "three"], "captions break at spaces")
+caption.settle("one two three.", fits: ten)
+let before = caption.last(3, fits: ten)
+caption.live = "Four five"
+let after = caption.last(3, fits: ten)
+check(after.map { $0.words.trimmingCharacters(in: .whitespaces) } == ["one two", "three.", "Four five"] && before.map(\.id) == Array(after.map(\.id).prefix(2)), "full caption lines stay put: \(after)")
+caption.settle(" 今日はとても良い天気ですね", fits: ten)
+check(caption.last(9, fits: ten).map(\.words).joined() == "one twothree. 今日はとても良い天気ですね" && caption.last(9, fits: ten).allSatisfy { ten($0.words) } && CaptionLines().last(2, fits: ten).isEmpty, "captions without spaces: \(caption.last(9, fits: ten))")
+
 print("All checks passed")

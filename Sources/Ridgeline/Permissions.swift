@@ -32,10 +32,10 @@ import SwiftUI
         switch self {
         case .accessibility: "For moving windows, shortcuts, and the volume and brightness keys. It's the strongest permission there is: macOS lets an app with it see and control everything."
         case .screen: "For pictures of your windows in Command Tab and the dock."
-        case .sound: "For turning single apps up and down. Nothing is recorded."
+        case .sound: "For turning single apps up and down, and for live captions. Nothing is recorded."
         case .files: "For showing your notifications and searching Messages and Notes. It covers every file on this Mac."
         case .location: "For the weather and sunset where you are."
-        case .microphone: "For talking to Vantage."
+        case .microphone: "For talking to Vantage, and for captions of the room when you pick that."
         case .speech: "For turning what you say into words, on this Mac."
         case .camera: "For the mirror in the notch. It's only on while the mirror is open."
         case .calendar: "For today's events on the ridge."
