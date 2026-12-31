@@ -744,7 +744,7 @@ private struct DockPage: View {
             Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows. Drag icons to rearrange them.")
             Switch("Hide when the pointer is away", "dockAway", "Touch the bottom edge to bring it back.")
             Choice("Icons", "dockIcons", ["See-through", "Full color"])
-            Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
+            Switch("Trash", "dockExtras", "Drag files onto it to throw them away.")
             Switch("Click the app you're in to hide it", "dockHides")
             Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
