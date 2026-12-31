@@ -1,7 +1,7 @@
 import AppKit
 import RidgelineCore
 
-/// The climber, the rocks on the ridge and the tent. The pictures are cut from sheets: the small one holds every move, the close-up ones hold one each.
+/// The climber and the tent on the ridge. The pictures are cut from sheets: the small one holds every move, the close-up ones hold one each.
 final class Camp {
     /// What the weather does to the climber.
     enum Air {
@@ -67,10 +67,9 @@ final class Camp {
     }
 
     let layer = CALayer()
-    private let fire = Campfire(wide: 17, small: true), tent = CALayer(), glow = CALayer(), halo = CAGradientLayer(), body = CALayer(), lamp = CAGradientLayer(), stones = CALayer()
+    private let fire = Campfire(wide: 17, small: true), tent = CALayer(), glow = CALayer(), halo = CAGradientLayer(), body = CALayer(), lamp = CAGradientLayer()
     private var dog: Beast?, dogLook = "", outfit = Wear()
-    private var x: Double?, line: RidgeLine?, sky: Sky?, air = Air.calm, wanted = Air.calm, seated = false, busy: DispatchWorkItem?, drinks = Date()
-    private var rocks: [Double] = [] // where the climber's feet are when sitting on one
+    private var x: Double?, line: RidgeLine?, sky: Sky?, air = Air.calm, wanted = Air.calm, busy: DispatchWorkItem?
     private static let meter = 16.26 // points on the picture
     var still = false { didSet { if still != oldValue { idle(); fire.burn(!still) } } }
     var walked: Double { x ?? 0 }
@@ -99,37 +98,22 @@ final class Camp {
         body.bounds = CGRect(origin: .zero, size: size)
         body.anchorPoint = CGPoint(x: -Clip.area.minX / Clip.area.width, y: Clip.area.maxY / Clip.area.height) // the feet
         fire.burn(true)
-        [halo, tent, glow, fire.layer, stones, body, lamp].forEach(layer.addSublayer)
+        [halo, tent, glow, fire.layer, body, lamp].forEach(layer.addSublayer)
         layer.isHidden = true
     }
 
     func feed(flare: Bool) { fire.feed(flare: flare) }
 
-    /// Puts the tent and the rocks on the mountain's edge. The climber finds the new spot the next time they're shown.
+    /// Puts the tent on the mountain's edge. The climber finds the new spot the next time they're shown.
     func settle() {
         tent.frame = Self.tentFrame
         glow.frame = tent.frame
         halo.frame = tent.frame.insetBy(dx: -36, dy: -20)
         fire.layer.position = CGPoint(x: Stage.tent + 6, y: ridgeY(Stage.tent + 6) + 9)
-        // About every 80 points, on the flattest ground nearby.
-        rocks = stride(from: 50.0, to: Stage.tent - 60, by: 80).map { near in
-            stride(from: near - 24, through: near + 24, by: 4).min { abs(y($0) - y($0 - 8)) < abs(y($1) - y($1 - 8)) }!
-        }
-        stones.sublayers?.forEach { $0.removeFromSuperlayer() }
-        let rock = sky.flatMap { Pictures.sprite("rock", $0) }
-        for at in rocks {
-            let stone = CALayer(), area = Self.rock
-            stone.frame = CGRect(x: at + area.minX * Self.meter, y: y(at) - area.maxY * Self.meter, width: area.width * Self.meter, height: area.height * Self.meter)
-            stone.contents = rock
-            stones.addSublayer(stone)
-        }
         line = nil
         x = nil
-        seated = false
         dogLook = "" // it finds its new place too
     }
-
-    private var onRock: Bool { rocks.contains { abs($0 - (x ?? -99)) < 0.5 } }
 
     private func art(_ name: String, _ sky: Sky, scale: Double = 1, _ make: (() -> CGImage?)? = nil) -> Any? {
         let make = make ?? { Pictures.sprite(name, sky, scale: scale) }
@@ -150,8 +134,8 @@ final class Camp {
         wanted = Air(rain: rain, snow: snow, wind: next.wind, cold: next.cold)
         if sky != newSky {
             sky = newSky
-            let pictures = Dictionary(uniqueKeysWithValues: ["tent_dark", "pit", "tent_lit", "rock"].map { ($0, Pictures.sprite($0, newSky)) }) // small, so they can stay as they are and blend
-            for (part, name) in [(tent, "tent_dark"), (fire.pit, "pit"), (glow, "tent_lit")] + (stones.sublayers ?? []).map({ ($0, "rock") }) {
+            let pictures = Dictionary(uniqueKeysWithValues: ["tent_dark", "pit", "tent_lit"].map { ($0, Pictures.sprite($0, newSky)) }) // small, so they can stay as they are and blend
+            for (part, name) in [(tent, "tent_dark"), (fire.pit, "pit"), (glow, "tent_lit")] {
                 let blend = CABasicAnimation(keyPath: "contents")
                 blend.fromValue = part.contents
                 part.contents = pictures[name] ?? nil
@@ -169,18 +153,17 @@ final class Camp {
         let before = line, target = max(14, min(max(next.done, 0), 1) * Stage.tent)
         line = next
         guard let at = x, before != nil, abs(target - at) < 200, !still else { // just opened, or a new day
-            x = rocks.first { abs($0 - target) < 16 } ?? target
+            x = target
             return idle(fresh: true)
         }
         guard busy == nil else { return }
         if next.done >= 1, before!.done < 1 { return goHome() }
-        if next.flag != nil, before!.flag == nil, air.wear.isEmpty { return run(standing + [Clip.flag.move.times(2)]) }
-        // Real steps, now and then, look better than sliding along a hair at a time. A rock on the way is a place to sit.
-        let rock = rocks.first { $0 > at + 14 && $0 <= target + 4 }, whole = air.step.stride * Self.meter, spare = 0.36 * Self.meter
-        if rock != nil || target - at >= whole + spare { return walk(to: rock ?? at + spare + whole * ((target - at - spare) / whole).rounded(.down)) }
-        if target < at - 24 { x = rocks.first { abs($0 - target) < 16 } ?? target; return idle(fresh: true) }
+        if next.flag != nil, before!.flag == nil, air.wear.isEmpty { return run([Clip.flag.move.times(2)]) }
+        // Real steps, now and then, look better than sliding along a hair at a time.
+        let whole = air.step.stride * Self.meter, spare = 0.36 * Self.meter
+        if target - at >= whole + spare { return walk(to: at + spare + whole * ((target - at - spare) / whole).rounded(.down)) }
+        if target < at - 24 { x = target; return idle(fresh: true) }
         if wanted != air { return idle() }
-        if seated, Date().timeIntervalSince(drinks) > 240 { drinks = Date(); run([Clip.drink.move]) }
     }
 
     // The dog trots behind the climber, sits down when they stop, and sleeps by the fire once they're in the tent.
@@ -196,7 +179,7 @@ final class Camp {
         dog?.put(dogSpot)
         dogRests()
     }
-    private func dogRests() { dog?.facing = 1; dog?.play((line?.done ?? 0) >= 1 ? Dog.lie : seated || onRock ? Dog.sit : Dog.stand, still: still) }
+    private func dogRests() { dog?.facing = 1; dog?.play((line?.done ?? 0) >= 1 ? Dog.lie : Dog.sit, still: still) }
     private func dogFollows() {
         guard let dog, !still else { dog?.put(dogSpot); return dogRests() }
         let small = Self.meter / 160
@@ -207,15 +190,15 @@ final class Camp {
     private func y(_ x: Double) -> Double { (ridgeY(x - 4) + ridgeY(x) + ridgeY(x + 4)) / 3 }
     private func lit(_ clip: Clip, at x: Double) -> CGPoint { CGPoint(x: x + clip.lamp.x * Self.meter, y: y(x) - clip.lamp.y * Self.meter) }
 
-    /// Stands or sits like the last picture of a move, and plays it from there. Returns where that leaves the climber.
+    /// Stands like the last picture of a move, and plays it from there. Returns where that leaves the climber.
     @discardableResult private func play(_ move: Move, from: Double, looping: Bool = false) -> Double {
-        let to = from + move.travel * Self.meter, sheet = air.sheet, down = move.clip == .sit ? (move.frames.last == 0 ? (Clip.rest, Clip.stand) : (.stand, .rest)) : (move.clip, move.clip)
+        let to = from + move.travel * Self.meter, sheet = air.sheet
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         body.contentsRect = move.clip.shot(move.frames.last!, in: sheet)
         body.position = CGPoint(x: to, y: y(to))
-        lamp.position = lit(down.1, at: to)
+        lamp.position = lit(move.clip, at: to)
         for part in [body, lamp as CALayer] { part.removeAnimation(forKey: "go") }
         guard !still else { return to }
         let film = CAKeyframeAnimation(keyPath: "contentsRect")
@@ -224,12 +207,9 @@ final class Camp {
         film.duration = move.seconds
         film.repeatCount = looping ? .infinity : Float(move.times)
         body.add(film, forKey: "film")
-        guard move.travel != 0 || down.0 != down.1 else { return to }
+        guard move.travel != 0 else { return to }
         let steps = (0...max(Int(abs(to - from)), 8)).map { Double($0) / Double(max(Int(abs(to - from)), 8)) }
-        for (part, places) in [(body, steps.map { t in let x = from + (to - from) * move.part(t); return CGPoint(x: x, y: self.y(x)) }), (lamp as CALayer, steps.map { t -> CGPoint in
-            let x = from + (to - from) * move.part(t), a = lit(down.0, at: x), b = lit(down.1, at: x), s = t * t * (3 - 2 * t)
-            return CGPoint(x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s)
-        })] {
+        for (part, places) in [(body, steps.map { t in let x = from + (to - from) * move.part(t); return CGPoint(x: x, y: self.y(x)) }), (lamp as CALayer, steps.map { lit(move.clip, at: from + (to - from) * move.part($0)) })] {
             let go = CAKeyframeAnimation(keyPath: "position")
             go.values = places.map { NSValue(point: $0) }
             go.duration = move.length
@@ -242,14 +222,10 @@ final class Camp {
     private func run(_ moves: [Move], from: Double? = nil, then: (() -> Void)? = nil) {
         guard !still, let at = from ?? x, let move = moves.first else { return then == nil ? idle() : then!() }
         let to = play(move, from: at)
-        if move.clip == .sit { seated = move.frames.last != 0 }
         after(move.length) { [weak self] in self?.run(Array(moves.dropFirst()), from: to, then: then) }
     }
 
-    /// Up from the rock, if that's where the climber is.
-    private var standing: [Move] { seated ? [Clip.sit.move.backward] : [] }
-
-    /// Sits down on a rock, or stands and lets the weather decide how. `fresh` is for someone who has just turned up here.
+    /// Stands about, and lets the weather decide how. `fresh` is for someone who has just turned up here.
     private func idle(fresh: Bool = false) {
         busy?.cancel()
         busy = nil
@@ -257,8 +233,7 @@ final class Camp {
         for part in [body, lamp as CALayer] { part.removeAllAnimations() }
         body.isHidden = (line?.done ?? 0) >= 1 // asleep in the tent
         lamp.isHidden = body.isHidden || line?.lamp != true
-        let sits = wanted == .calm && onRock, quick = fresh || still || body.isHidden
-        if !quick, seated, !sits { return run(standing) }
+        let quick = fresh || still || body.isHidden
         if wanted != air {
             let same = wanted.wear == air.wear
             air = wanted
@@ -267,10 +242,8 @@ final class Camp {
                 if !quick { body.add(CATransition(), forKey: "wear") }
             }
         }
-        if quick { seated = sits }
         if quick { dog?.put(dogSpot); dogRests() }
-        if sits, !seated { return run([Clip.sit.move]) }
-        play((seated ? Clip.rest : air.wait).move, from: x, looping: true)
+        play(air.wait.move, from: x, looping: true)
     }
 
     private func after(_ seconds: Double, _ then: @escaping () -> Void) {
@@ -287,7 +260,7 @@ final class Camp {
         guard let from = x else { return }
         x = target
         dog?.after(0.6) { [weak self] in self?.dogFollows() }
-        run(standing + Move.walk(air, (target - from) / Self.meter), from: from) { [weak self] in then == nil ? self?.idle() : then!() }
+        run(Move.walk(air, (target - from) / Self.meter), from: from) { [weak self] in then == nil ? self?.idle() : then!() }
     }
 
     /// The last steps of the day: up to the tent, down on hands and knees, and in.
