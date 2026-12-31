@@ -294,3 +294,4 @@ check(phoneName("IMG%201.jpg") == "IMG 1.jpg" && phoneName("..%2F..%2F.zshrc") =
 check(phoneLink(" https://example.com/a \n") != nil && phoneLink("file:///etc/passwd") == nil && phoneLink("see https://example.com") == nil && phoneLink("https://") == nil, "only web links are links")
 
 print("All checks passed")
+for t in ["essay is due January 8 at 11:59 PM", "essay due friday 4pm", "lab report due tomorrow at noon", "due 3:30 pm call mom", "essay due by Jan 8 11:59pm", "history essay due 1/8 at 5 pm", "essay due next friday at 4pm", "turn in essay by January 8 at 11:59 PM", "meet Sam friday 4-5pm", "call mom at 3:30 pm", "rent is due", "due date is January 8"] { let c = captured(t); print("SAY", t, "->", c.title, "|", c.date.map { $0.description(with: .current) } ?? "no date") }
