@@ -22,7 +22,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Your tasks:** a shooting star follows each one you finish in Podium.
 - **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and the mountain dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween.
 - **More in the notch:** updates for your other apps, translation, scores, a Wi-Fi doctor, sending things to your phone, answering messages, and one line before it rains. Drag a file up to keep, convert or AirDrop it.
-- **From your iPhone:** drag photos, files and links onto the Mac with a finger. In the notch's Phone panel press **Connect** and scan the code with your iPhone's camera. The page that opens shows a small Mac: drag what you picked onto it, and it moves on the real screen until you let go. No app and no account.
+- **From your iPhone:** drag photos, files and links onto the Mac with a finger. Press **Show the Code** in Settings > Notch, or **Connect** in the notch's Phone panel, and scan it with your iPhone's camera. The page that opens shows a small Mac: drag what you picked onto it, and it moves on the real screen until you let go. No app and no account.
 - **Emoji and symbols:** Control Command Space, in place of Apple's.
 - **Folders at the edge:** rest the pointer at the middle of the left edge.
 - **Apps:** what opens with your Mac, smart sleep for ones you aren't using, and an uninstaller that finds what's left behind.
