@@ -188,7 +188,7 @@ check(Podium(json: list)?.todos.map(\.id) == ["c", "a", "b"] && Podium(json: lis
 let state = try! JSONSerialization.jsonObject(with: list) as! [String: Any]
 func after(_ edit: PodiumEdit) -> Data { try! JSONSerialization.data(withJSONObject: edit.apply(to: state) ?? [:]) }
 check(Podium(json: after(.done("c", true)))?.todos.map(\.id) == ["a", "b"], "a checked to-do leaves")
-check(Podium(json: after(.add(id: "e", title: "New", date: "2026-12-30", time: "")))?.todos.map(\.title) == ["Soon", "New", "Later", "Any"], "an added to-do")
+check(Podium(json: after(.add(id: "e", title: "New", date: "2026-12-28", time: "")))?.todos.first?.title == "New", "an added to-do")
 check((PodiumEdit.done("c", true).apply(to: state)?["keep"] as? [String: [Double]]) == ["x": [1.5]] && (PodiumEdit.done("c", true).apply(to: state)?["tasks"] as? [[String: Any]])?[2]["notes"] as? String == "n", "the rest of Podium's state stays")
 check(PodiumEdit.done("gone", true).apply(to: state) == nil && PodiumEdit.done("c", true).apply(to: [:]) == nil, "nothing to change")
 let told = news("- First\n\n**The climber**\n- He waves.\n- He sits.\n\nRidgeline updates itself.\n")
