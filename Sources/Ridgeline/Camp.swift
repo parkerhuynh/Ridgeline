@@ -823,21 +823,20 @@ final class CloseUp {
         later(one.length) { [weak self] in if self?.move == mine { self?.next() } }
         later(one.length - 1.5) { [weak self] in if self?.move == mine { self?.prepare() } }
     }
-    private var ahead: (clip: Camp.Clip, picture: CGImage?)?
+    private var ahead: (clip: Camp.Clip, art: IOSurface?)?
     /// Opening and dyeing one of these big pictures takes a moment, so the next one is made in the background.
     private func prepare() {
         guard let clip = (queue.first ?? (sheltered ? nil : round.first))?.clip, clip != shown, ahead?.clip != clip else { return }
         let name = "close\(air.wear)-\(clip)", sky = sky, outfit = outfit
         DispatchQueue.global(qos: .userInitiated).async {
-            let picture = autoreleasepool { Pictures.climber(name, sky, outfit) }
-            DispatchQueue.main.async { [weak self] in self?.ahead = (clip, picture) }
+            let art = Pictures.sheet(name, sky, outfit)
+            DispatchQueue.main.async { [weak self] in self?.ahead = (clip, art); Pictures.tidySoon() }
         }
     }
     private func film(_ clip: Camp.Clip) -> Any? {
-        let name = "close\(air.wear)-\(clip)", ready = ahead?.clip == clip ? ahead?.picture : nil
+        let name = "close\(air.wear)-\(clip)", ready = ahead?.clip == clip ? ahead?.art : nil
         ahead = nil
-        let make = { ready ?? Pictures.climber(name, self.sky, self.outfit) }
-        return still ? make() : Pictures.art("\(name) \(sky) \(outfit)", make)
+        return still ? Pictures.climber(name, sky, outfit) : Pictures.sheet("\(name) \(sky) \(outfit)") { ready ?? Pictures.sheet(name, sky, outfit) }
     }
     private var shown: Camp.Clip?
     private func play(_ move: Camp.Move) {
