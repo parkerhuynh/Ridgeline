@@ -202,7 +202,7 @@ private final class DockRow: NSView {
         let sharp = window?.backingScaleFactor ?? 2, clear = Prefs.text("dockIcons") != "Full color", lamps = Prefs.on("lamps")
         for (id, icon) in icons where !dock.items.contains(where: { $0.id == id }) { icon.layer.removeFromSuperlayer(); icons[id] = nil }
         name.contentsScale = sharp
-        var missing: [(id: String, key: String, icon: NSImage)] = []
+        var missing: [(id: String, key: String, icon: NSImage?, path: String)] = []
         for item in dock.items {
             let icon = icons[item.id] ?? {
                 let made = Icon()
@@ -224,7 +224,7 @@ private final class DockRow: NSView {
             let changed = (try? item.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             let key = "\(item.id) \(clear) \(item.isFinder ? "\(Prefs.on("ownFiles"))" : item.kind == .app ? "\(changed)" : "\(lamps)")"
             if let done = Self.pictures[key] { icon.picture.contents = done } else if Self.making.insert(key).inserted {
-                missing.append((item.id, key, item.kind == .downloads && lamps ? Folders.picture(lit: true) : item.kind == .trash ? NSImage(named: NSImage.trashEmptyName) ?? NSImage() : item.isFinder && Prefs.on("ownFiles") ? Folders.picture(lit: false) : NSWorkspace.shared.icon(forFile: item.url.path)))
+                missing.append((item.id, key, item.kind == .downloads && lamps ? Folders.picture(lit: true) : item.kind == .trash ? NSImage(named: NSImage.trashEmptyName) ?? NSImage() : item.isFinder && Prefs.on("ownFiles") ? Folders.picture(lit: false) : nil, item.url.path))
             }
         }
         lay()
@@ -233,8 +233,12 @@ private final class DockRow: NSView {
         guard !missing.isEmpty else { return }
         let began = Date()
         Task {
+            // macOS can take seconds to hand over the first icon, so nothing waits for it here.
+            let missing = await withCheckedContinuation { done in
+                DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: missing.map { ($0.id, $0.key, icon: $0.icon ?? NSWorkspace.shared.icon(forFile: $0.path)) }) }
+            }
             await withTaskGroup(of: (String, String, CGImage?).self) { group in
-                for one in missing { group.addTask { (one.id, one.key, dockPicture(one.icon, clear: clear)) } }
+                for one in missing { group.addTask { (one.0, one.1, dockPicture(one.icon, clear: clear)) } }
                 for await (id, key, picture) in group { Self.pictures[key] = picture; Self.making.remove(key); icons[id]?.picture.contents = picture }
             }
             NSLog("Made \(missing.count) dock pictures in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
