@@ -20,13 +20,15 @@ enum Pictures {
     }
 
     /// Brightens or dims the cutout, then lays a colored light over the snow. Each version is made once.
-    static func peak(_ mountain: Peak, for sky: Sky, focus: Bool, rain: Bool = false) -> CGImage? {
-        let key = (focus ? "focus" : rain ? "rain" : sky.rawValue) + mountain.file
+    static func peak(_ mountain: Peak, for sky: Sky, focus: Bool, aurora: Bool = false, rain: Bool = false) -> CGImage? {
+        let key = (aurora ? "aurora" : focus ? "focus" : rain ? "rain" : sky.rawValue) + mountain.file
         if let done = lit[key] { return done }
         guard let peak = photo("peak\(mountain.file).webp") else { return nil }
         typealias Stop = (at: CGFloat, color: CGColor)
         let (gain, from, to, stops): (CGFloat, CGPoint, CGPoint, [Stop]) = switch (focus, sky) {
         case (false, _) where rain: (0.78, .zero, CGPoint(x: 0, y: 1), [(0, cgColor("#5b6775", 0.35)), (1, cgColor("#5b6775", 0.35))])
+        case (true, _) where aurora: (0.6, CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1),
+                                      [(0.2, cgColor("#6dffc4", 0.75)), (0.45, cgColor("#3fa8a0", 0.5)), (0.8, cgColor("#0b1528", 0.4))])
         case (true, _): (0.74, CGPoint(x: 0, y: 0.4), CGPoint(x: 1, y: 0.6),
                          [(0.3, cgColor("#5a82ff", 0.5)), (0.62, cgColor("#aa78ff", 0.75)), (1, cgColor("#14b8a6", 0.4))])
         case (_, .dawn): (1.4, CGPoint(x: 0, y: 0.35), CGPoint(x: 1, y: 0.65),

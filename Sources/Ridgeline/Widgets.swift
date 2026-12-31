@@ -8,7 +8,7 @@ var warm: Color { Outside.accent("#ffe3b8") }
 let amber = "#ffb454"
 
 /// Clicks count even though this app is never in front.
-final class ClickThroughHost<Content: View>: NSHostingView<Content> {
+final class ClickThroughHost<Content: View>: NSHostingView<Content>, NSHostingViewLike {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

@@ -121,6 +121,7 @@ struct DockItem: Identifiable, Equatable {
 
     func hide() { panel.orderOut(nil); peek.hide() }
     var isShown: Bool { panel.isVisible }
+    var window: NSWindow { panel }
 
     /// Touching the bottom edge brings the dock above your windows; leaving it sends it back to the desktop.
     private func pointerMoved() {

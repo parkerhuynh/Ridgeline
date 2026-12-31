@@ -9,7 +9,7 @@ A live desktop for Mac, built around one mountain. Needs macOS 14 or later.
 3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to Ridgeline. You do this once per download.
 4. Ridgeline opens the settings page for each permission it uses, one after the other, with a card that says what to switch on. Skip any you don't want.
 
-Everything is in the mountain icon in the menu bar.
+Everything is in the mountain icon in the menu bar. Hide the icon in Settings > Menu Bar, and right-click the notch for the same menu. After each update, What's new shows once.
 
 To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to Applications. If `swift` is missing, run `xcode-select --install` first.
 
@@ -17,7 +17,7 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 
 - **Sky:** dawn, day, dusk and night follow the real sunrise and sunset. Snow falls when it's snowing where you are. Rain and storms roll in when it's raining. The moon has tonight's real phase. Aurora shows on the lock screen at night, or every night.
 - **The mountain:** the Southern Alps, Fuji, the Matterhorn or Half Dome. Now and then an eagle glides past or a goat crosses the ridge.
-- **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
+- **Day on the ridge:** a climber crosses the mountain's edge over a day, a week or a month, with your events along the way, a headlamp after dark and a tent at the end. The climber sits on rocks along the way, and dresses and leans for the weather outside. A campfire burns in front of the tent. Click the climber for a closer look, and again to get an answer. A flag goes up on the summit when you reach Podium's weekly debate hours. The climber can be a line of light instead.
 - **The real world outside:** tonight's real stars from where you are, with a constellation's name when you point at it. Sunset climbs to the summit and warms the panels. The snow, flag, flames and smoke blow with the real wind. The campfire is your battery, and the view flies up the mountain when you unlock.
 - **Your tasks:** a shooting star follows each one you finish in Podium.
 - **Now and then:** morning fog for the first 15 minutes you use the Mac each day, and the mountain dresses up for ten special days, from lanterns at Lunar New Year to bats at Halloween.

@@ -49,7 +49,7 @@ import SwiftUI
     @Published var page = SettingsPage.sky
     var settings: () -> AnyView = { AnyView(EmptyView()) }
     let model: Model, media: Media, voice: Voice, mic = Mic(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor()
-    private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
+    private var panel: KeyPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 
     init(model: Model, media: Media, voice: Voice) {
         self.voice = voice
@@ -66,18 +66,21 @@ import SwiftUI
         panel.hidesOnDeactivate = false
         panel.canHide = false
         panel.becomesKeyOnlyIfNeeded = true
-        panel.contentView = ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic, voice: voice).font(.system(size: 13)).foregroundStyle(bright)
-            .buttonStyle(.plain).environment(\.colorScheme, .dark))
+        panel.contentView = NotchRoom(ClickThroughHost(rootView: NotchView(notch: self, model: model, media: media, mic: mic, voice: voice).font(.system(size: 13)).foregroundStyle(bright)
+            .buttonStyle(.plain).environment(\.colorScheme, .dark)))
         // A window to choose files from, or a question, belongs in front of the notch.
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if NSApp.modalWindow != nil { self?.panel.level = .normal } } }
     }
     private static let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
 
+    /// The screen with a real notch, even when another one is the main screen. Without one, the main screen.
+    static var screen: NSScreen? { NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first }
+
     // MARK: Size
 
-    /// Made for the top of the first screen. Without a real notch it draws one the usual size.
+    /// Without a real notch it draws one the usual size.
     func layOut() {
-        guard let screen = NSScreen.screens.first else { return }
+        guard let screen = Self.screen else { return }
         let bar = max(screen.frame.maxY - screen.visibleFrame.maxY, 24)
         if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             cutout = CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
@@ -92,7 +95,7 @@ import SwiftUI
     private static let settingsSize = CGSize(width: 880, height: 580)
 
     var size: CGSize {
-        if open == .settings { return CGSize(width: Self.settingsSize.width, height: cutout.height + min(Self.settingsSize.height, (NSScreen.screens.first?.visibleFrame.height ?? 900) - 40)) }
+        if open == .settings { return CGSize(width: Self.settingsSize.width, height: cutout.height + min(Self.settingsSize.height, (Self.screen?.visibleFrame.height ?? 900) - 40)) }
         if let open {
             let inside: [Panel: CGFloat] = [.now: 190, .mirror: width * 0.48 + 56, .notes: 280, .apps: 258, .files: 212, .timer: 176, .day: 230, .updates: 262, .translate: 230, .scores: 250, .wifi: 214, .phone: 230]
             return CGSize(width: width, height: cutout.height + 22 + (inside[open] ?? 200))
@@ -110,7 +113,7 @@ import SwiftUI
 
     /// The window is only ever as big as what it shows, so it never covers anything else. It grows before the shape does and shrinks after.
     private func fit() {
-        guard Prefs.on("notch"), let screen = NSScreen.screens.first else { return panel.orderOut(nil) }
+        guard Prefs.on("notch"), let screen = Self.screen else { return panel.orderOut(nil) }
         guard pull == nil else { return } // it has all the room it needs until you let go
         closing?.cancel()
         func frame(_ size: CGSize) -> NSRect {
@@ -134,9 +137,9 @@ import SwiftUI
 
     func toggle() { open == nil ? show(panels.first ?? .now) : close() }
 
-    /// The window takes its new room first and the shape grows inside it a moment later. Changing both at once makes the shape slide in from the side.
+    /// The window takes its new room first and the shape grows inside it a moment later, so nothing is cut off.
     private func grow(_ change: @escaping () -> Void) {
-        guard Prefs.on("notch"), let screen = NSScreen.screens.first else { return change() }
+        guard Prefs.on("notch"), let screen = Self.screen else { return change() }
         closing?.cancel()
         let room = CGSize(width: max(width, Self.settingsSize.width) + 40, height: cutout.height + Self.settingsSize.height + 20)
         panel.setFrame(NSRect(x: screen.frame.midX - room.width / 2, y: screen.frame.maxY - room.height, width: room.width, height: room.height), display: true)
@@ -171,7 +174,7 @@ import SwiftUI
         guard open != nil else { watch?.invalidate(); return }
         let picking = NSColorPanel.sharedColorPanelExists && NSColorPanel.shared.isVisible
         panel.level = picking ? .normal : Self.level
-        guard let screen = NSScreen.screens.first else { return }
+        guard let screen = Self.screen else { return }
         let area = NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height + 2).insetBy(dx: -12, dy: -12)
         if area.contains(NSEvent.mouseLocation) { (entered, gone) = (true, nil); return }
         let typing = panel.isKeyWindow && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 3
@@ -220,6 +223,8 @@ import SwiftUI
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
     private var levelEnds: DispatchWorkItem?
+    /// Ridgeline's own menu, for a right click on the closed notch.
+    var menu: NSMenu? { didSet { panel.rightClicked = { [weak self] in self?.open == nil ? self?.menu : nil } } }
 
     /// One line to type, under the camera. Return sends it and Escape leaves.
     func ask(_ hint: String, _ button: String, _ send: @escaping (String) async -> Void) {
@@ -398,9 +403,32 @@ import SwiftUI
     private func keep() { Prefs.store.set(files.map(\.path), forKey: "shelf") }
 }
 
+/// Keeps what's drawn the same size and hanging from the top middle while the window around it grows and shrinks. When the drawing was as big as the window, every change of the window slid the notch in from the left.
+private final class NotchRoom: NSView {
+    private let inside: NSView
+    init(_ inside: NSView) {
+        self.inside = inside
+        super.init(frame: .zero)
+        addSubview(inside)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        let room = NSSize(width: 1500, height: 1000)
+        if inside.frame.size != room { inside.setFrameSize(room) }
+        inside.setFrameOrigin(NSPoint(x: (size.width - room.width) / 2, y: size.height - room.height))
+    }
+}
+
 /// Takes the keyboard only for typing, and never brings Ridgeline in front of your app.
 class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+    /// A menu for a right click, or a click with Control held.
+    var rightClicked: () -> NSMenu? = { nil }
+    override func sendEvent(_ event: NSEvent) {
+        guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control), let menu = rightClicked(), let contentView else { return super.sendEvent(event) }
+        NSMenu.popUpContextMenu(menu, with: event, for: contentView)
+    }
     /// macOS keeps ordinary windows below the menu bar. This one belongs in it.
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 }
