@@ -1,0 +1,188 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Ridgeline</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0b1528">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ridgeline">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#070b12 linear-gradient(#0f1c33,#070b12 70%);color:#e6eaf0;font:17px/1.4 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 18px);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#mac{width:100%;max-width:440px;aspect-ratio:1.6;border-radius:16px;position:relative;overflow:hidden;background:#1a2c4d url(/mountain.jpg) center/cover;box-shadow:0 0 0 1px #ffffff2e,0 20px 60px #0008;transition:box-shadow .25s}
+#mac.over{box-shadow:0 0 0 2px #ffe3b8,0 0 70px #ffe3b84d}
+#name{margin:14px 0 0;color:#c3ccd8;font-size:15px;text-align:center}
+#stage{flex:1;width:100%;display:grid;place-items:center;min-height:0}
+#hint{color:#c3ccd8;text-align:center;max-width:290px;margin:0}
+#pile{position:relative;width:150px;height:150px;touch-action:none;border:0;background:none;padding:0;cursor:grab;z-index:2}
+#pile[hidden],#under[hidden],#hint[hidden]{display:none}
+#pile img{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 10px 30px #0009;pointer-events:none}
+#pile b{position:absolute;right:-8px;top:-8px;min-width:30px;height:30px;padding:0 9px;border-radius:15px;background:#ffe3b8;color:#14181f;font:600 15px/30px -apple-system,system-ui,sans-serif;text-align:center}
+#pile.back{transition:transform .38s cubic-bezier(.2,1.25,.4,1),opacity .25s}
+#under{display:flex;gap:10px;justify-content:center;margin-bottom:16px}
+.pill{border:0;border-radius:22px;height:44px;padding:0 20px;font:500 16px/44px -apple-system,system-ui,sans-serif;color:#e6eaf0;background:#ffffff1f}
+.pill.main{background:#ffe3b8;color:#14181f}
+form{width:100%;max-width:440px;display:flex;gap:10px;position:relative}
+input[type=text]{flex:1;min-width:0;height:44px;border:0;border-radius:22px;padding:0 18px;background:#ffffff14;color:#e6eaf0;font:16px -apple-system,system-ui,sans-serif;-webkit-user-select:text;user-select:text}
+input::placeholder{color:#c3ccd8}
+:focus-visible{outline:2px solid #ffe3b8;outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+input[type=file]:focus-visible+label{outline:2px solid #ffe3b8;outline-offset:2px}
+#tip{color:#c3ccd8;font-size:13px;margin:14px 0 0;text-align:center}
+@media (max-height:560px){#mac{width:auto;height:44%}}
+@media (prefers-reduced-motion:reduce){#pile.back{transition:none}}
+</style>
+<body>
+<div id="mac" aria-hidden="true"></div>
+<p id="name" role="status">Finding your Mac</p>
+<div id="stage"><p id="hint">Pick photos or files, or paste a link. Then drag it onto your Mac.</p><button id="pile" hidden></button></div>
+<div id="under" hidden><button class="pill" id="clear">Clear</button><button class="pill" id="send">Send without dragging</button></div>
+<form><input type="file" id="files" multiple><label class="pill main" for="files">Photos</label><input type="text" id="words" placeholder="Paste a link or note" aria-label="Paste a link or note" autocomplete="off" enterkeyhint="done"></form>
+<p id="tip" hidden>To keep this page, tap Share, then Add to Home Screen.</p>
+<script>
+const $ = id => document.getElementById(id), pile = $('pile'), mac = $('mac')
+let key = location.hash.slice(1)
+try { key ? localStorage.key = key : key = localStorage.key || '' } catch {}
+let things = [], cover, name = 'your Mac', busy = false, there = false
+
+const call = (path, at = {}, body) => fetch(path + '?' + new URLSearchParams(at), { method: 'POST', headers: { 'X-Key': key }, body }).then(r => { if (!r.ok) throw r.status; return r })
+const say = words => $('name').textContent = words
+
+async function hello() {
+  if (busy) return
+  try {
+    const about = await (await call('/hello')).json()
+    name = about.name; there = true
+    mac.style.aspectRatio = about.ratio
+    say(name)
+  } catch (why) {
+    there = false
+    say(why === 403 ? 'Scan the code in the notch again' : "Can't reach your Mac. Check that it's awake, Ridgeline is open and you're on the same Wi-Fi.")
+  }
+}
+hello()
+addEventListener('visibilitychange', () => document.hidden || hello())
+setInterval(() => there || document.hidden || hello(), 4000)
+$('tip').hidden = !!navigator.standalone || matchMedia('(display-mode: standalone)').matches
+
+// A small picture of what's in the air, for the pile here and for the Mac's screen.
+async function picture(thing) {
+  const c = document.createElement('canvas'), p = c.getContext('2d')
+  const image = thing.file?.type.startsWith('image/') && await new Promise(go => { const i = new Image; i.onload = () => go(i); i.onerror = () => go(); i.src = URL.createObjectURL(thing.file) })
+  if (image) {
+    const k = Math.min(1, 480 / Math.max(image.naturalWidth, image.naturalHeight))
+    c.width = Math.max(1, image.naturalWidth * k); c.height = Math.max(1, image.naturalHeight * k)
+    p.drawImage(image, 0, 0, c.width, c.height); URL.revokeObjectURL(image.src)
+  } else {
+    c.width = 480; c.height = thing.file ? 480 : 260
+    const g = p.createLinearGradient(0, 0, 0, c.height); g.addColorStop(0, '#2b3d57'); g.addColorStop(1, '#121c2c')
+    p.fillStyle = g; p.fillRect(0, 0, c.width, c.height)
+    let top = thing.words, small = 'Note'
+    if (thing.file) { top = thing.file.name.includes('.') ? thing.file.name.split('.').pop().toUpperCase() : 'File'; small = thing.file.name }
+    else try { const u = new URL(thing.words); if (/^https?:$/.test(u.protocol)) { top = u.host.replace(/^www\./, ''); small = 'Link' } } catch {}
+    const fit = (words, size, weight, y, color) => { p.font = `${weight} ${size}px -apple-system,system-ui,sans-serif`; p.fillStyle = color; p.textAlign = 'center'; if (p.measureText(words).width > 420) { while (words && p.measureText(words + '…').width > 420) words = words.slice(0, -1); words += '…' } p.fillText(words, 240, y) }
+    fit(top, 50, 600, c.height / 2 + 8, '#e6eaf0'); fit(small, 28, 400, c.height / 2 + 58, '#c3ccd8')
+  }
+  return new Promise(go => c.toBlob(go, 'image/jpeg', .82))
+}
+
+async function pick(next) {
+  if (busy || !next.length) return
+  things = next
+  cover = await picture(next[0])
+  const image = new Image; image.src = URL.createObjectURL(cover); image.alt = ''; image.onload = () => URL.revokeObjectURL(image.src)
+  pile.replaceChildren(image)
+  if (next.length > 1) { const b = document.createElement('b'); b.textContent = next.length; pile.append(b) }
+  pile.setAttribute('aria-label', next.length > 1 ? `Send ${next.length} things to your Mac` : 'Send it to your Mac')
+  rest(); show(true)
+}
+function show(on) { pile.hidden = $('under').hidden = !on; $('hint').hidden = on }
+function clear() { things = []; show(false); $('files').value = ''; $('words').value = '' }
+function rest() { pile.className = 'back'; pile.style.transform = pile.style.opacity = '' }
+
+$('files').onchange = e => pick([...e.target.files].map(file => ({ file })))
+document.forms[0].onsubmit = e => { e.preventDefault(); $('words').blur() }
+$('words').onchange = e => { const words = e.target.value.trim(); if (words) pick([{ words }]) }
+$('words').onpaste = () => setTimeout(() => $('words').blur())
+$('clear').onclick = () => busy || clear()
+// iPhone can also carry things here from another app: hold one, open this page with another finger, let go.
+document.ondragover = e => e.preventDefault()
+document.ondrop = e => { e.preventDefault(); const files = [...e.dataTransfer.files], words = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'); pick(files.length ? files.map(file => ({ file })) : words ? [{ words }] : []) }
+
+// One word at a time to the Mac, always the newest, so it never lags behind the finger.
+let line = Promise.resolve(), newest = null
+const tell = (path, at, body) => line = line.then(() => call(path, at, body)).catch(() => {})
+function move(at) { const waiting = newest; newest = at; if (!waiting) line = line.then(() => { const go = newest; newest = null; return go && call('/move', go) }).catch(() => {}) }
+
+let from, over = false, trail = []
+const within = v => Math.min(1, Math.max(0, v)).toFixed(4)
+function spot(e) {
+  const r = mac.getBoundingClientRect(), y = (e.clientY - r.top) / r.height
+  return { on: y < 1, x: within((e.clientX - r.left) / r.width), y: within(y) }
+}
+pile.onpointerdown = e => { if (busy || from) return; pile.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY, id: e.pointerId }; trail = []; pile.className = '' }
+pile.onpointermove = e => {
+  if (!from || e.pointerId !== from.id) return
+  const at = spot(e)
+  trail = [...trail.filter(t => e.timeStamp - t.t < 90), { t: e.timeStamp, y: e.clientY }]
+  if (at.on !== over) { over = at.on; mac.classList.toggle('over', over); newest = null; over ? tell('/hold', { x: at.x, y: 1 }, cover) : tell('/away') }
+  if (over) move({ x: at.x, y: at.y })
+  pile.style.transform = `translate(${e.clientX - from.x}px,${e.clientY - from.y}px) scale(${over ? .36 : 1.04})`
+}
+pile.onpointerup = e => {
+  if (!from || e.pointerId !== from.id) return
+  trail = trail.filter(t => e.timeStamp - t.t < 90) // stopping first isn't a flick
+  const at = spot(e), first = trail[0], last = trail.at(-1), flicked = trail.length > 1 && (last.y - first.y) / Math.max(1, last.t - first.t) < -.6
+  from = null
+  if (over) return send({ x: at.x, y: at.y })
+  if (flicked) return fly(at.x)
+  rest()
+}
+pile.onpointercancel = () => { if (!from) return; from = null; if (over) tell('/away'); lift(); rest() }
+pile.onclick = e => { if (e.detail === 0) fly(.5) } // a keyboard or VoiceOver
+$('send').onclick = () => fly(.5)
+function lift() { over = false; newest = null; mac.classList.remove('over') }
+
+// A flick goes to the middle of the screen by itself.
+function fly(x) {
+  if (busy) return
+  const p = pile.getBoundingClientRect(), r = mac.getBoundingClientRect()
+  pile.className = 'back'
+  pile.style.transform = `translate(0,${r.top + r.height / 2 - p.top - p.height / 2}px) scale(.36)`
+  tell('/hold', { x, y: .8 }, cover); tell('/move', { x, y: .45 })
+  send({ x, y: .45 })
+}
+
+function drop(thing, at, last, part) {
+  if (!thing.file) return call('/words', { ...at, last }, thing.words)
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest
+    x.open('POST', '/drop?' + new URLSearchParams({ ...at, last }))
+    x.setRequestHeader('X-Key', key); x.setRequestHeader('X-Name', encodeURIComponent(thing.file.name)); x.setRequestHeader('Content-Type', 'application/octet-stream')
+    x.upload.onprogress = e => e.total && part(e.loaded / e.total)
+    x.onload = () => x.status === 200 ? ok() : no(x.status); x.onerror = () => no(0)
+    x.send(thing.file)
+  })
+}
+async function send(at) {
+  busy = true
+  lift()
+  tell('/let', at)
+  await line
+  pile.style.opacity = .5
+  const all = things.length
+  let done = 0
+  try {
+    while (things.length) {
+      const words = all > 1 ? `Sending ${done + 1} of ${all}` : 'Sending'
+      say(words)
+      await drop(things[0], at, things.length > 1 ? 0 : 1, part => say(`${words}, ${Math.round(part * 100)}%`))
+      things = things.slice(1); done++
+    }
+    clear(); rest()
+    say(all > 1 ? `${all} things are on ${name}` : `It's on ${name}`)
+  } catch (why) {
+    tell('/away')
+    rest()
+    if (things.length < all) { busy = false; await pick(things) } // what did arrive isn't sent twice
+    say(why === 507 ? "Your Mac couldn't save it. Is its disk full?" : why === 403 ? 'Scan the code in the notch again' : "That didn't arrive. Try again.")
+  }
+  busy = false
+}
+</script></body></html>

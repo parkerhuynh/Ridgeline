@@ -187,4 +187,13 @@ let theirs: [String: Any] = ["model": "x", "hooks": ["Stop": [["hooks": [["type"
 let both = hooked(theirs, "Stop", "ours", on: true, timeout: 5), again = hooked(both, "Stop", "ours", on: true, timeout: 5)
 check(((both["hooks"] as? [String: Any])?["Stop"] as? [Any])?.count == 2 && NSDictionary(dictionary: both).isEqual(to: again) && NSDictionary(dictionary: hooked(both, "Stop", "ours", on: false, timeout: 5)).isEqual(to: theirs), "Claude Code's other hooks stay")
 
+// what the page on your phone sends
+let sent = Data("POST /drop?x=0.25&y=7 HTTP/1.1\r\nHost: mac.local\r\nX-Key: abc\r\nContent-Length: 5\r\n\r\nhello".utf8)
+if case .ready(let one, let start) = PhoneRequest.read(sent) {
+    check(one.method == "POST" && one.path == "/drop" && one.place == CGPoint(x: 0.25, y: 1) && one.headers["x-key"] == "abc" && one.length == 5 && String(decoding: sent.dropFirst(start), as: UTF8.self) == "hello", "a request from the phone")
+} else { check(false, "reading a request from the phone") }
+check(PhoneRequest.read(sent.prefix(40)) == .more && PhoneRequest.read(Data(repeating: 65, count: 20_000)) == .bad && PhoneRequest.read(Data("POST / HTTP/1.1\r\nContent-Length: -4\r\n\r\n".utf8)) == .bad, "requests that aren't whole, or aren't requests")
+check(phoneName("IMG%201.jpg") == "IMG 1.jpg" && phoneName("..%2F..%2F.zshrc") == "-..-.zshrc" && phoneName(".hidden") == "hidden" && phoneName(nil) == "From phone" && phoneName(String(repeating: "a", count: 400) + ".png").hasSuffix("a.png"), "names from the phone stay in their folder")
+check(phoneLink(" https://example.com/a \n") != nil && phoneLink("file:///etc/passwd") == nil && phoneLink("see https://example.com") == nil && phoneLink("https://") == nil, "only web links are links")
+
 print("All checks passed")

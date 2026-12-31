@@ -76,6 +76,7 @@ import VantageCore
                 }
             }
         }
+        notch.phone.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notch.updates.say = { [weak self] in self?.notch.say($0, $1, $2) }
         notch.updates.install = { [weak self] in self?.installer.install($0) }
         notch.updates.open = { [weak self] in self?.notch.show(.updates) }
@@ -197,6 +198,7 @@ import VantageCore
         if Prefs.on("away"), !away.isShown, lockClock.stages.isEmpty, !focusing, Away.idleSeconds > Prefs.number("awayMinutes") * 60 { showAway() }
         longJobs.tick()
         notch.tick()
+        notch.phone.match()
         drowse.tick()
         lastWindow.tick()
         Files.match()
@@ -660,6 +662,7 @@ import VantageCore
 
     @objc private func openStartup() { run(.startup) }
     @objc private func openRemover() { run(.remover) }
+    @objc private func forgetPhones() { notch.phone.forget(); notch.say("Connected phones are forgotten") }
     @objc private func arrangeBar() { tidy.arrange(true) }
     @objc private func arrangedBar() { tidy.arrange(false) }
     @objc private func showWidgetSettings() { settings?.close(); settings = nil; showSettings(.widgets) }

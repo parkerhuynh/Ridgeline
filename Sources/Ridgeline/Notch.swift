@@ -48,7 +48,7 @@ import SwiftUI
     @Published private(set) var converting = false
     @Published var page = SettingsPage.sky
     var settings: () -> AnyView = { AnyView(EmptyView()) }
-    let model: Model, media: Media, voice: Voice, mic = Mic(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor()
+    let model: Model, media: Media, voice: Voice, mic = Mic(), updates = AppUpdates(), scores = Scores(), doctor = WifiDoctor(), phone = PhoneLink()
     private var panel: NSPanel!, monitor: Any?, limitsRead: Date?, leaving: DispatchWorkItem?, closing: DispatchWorkItem?
 
     init(model: Model, media: Media, voice: Voice) {
