@@ -341,6 +341,7 @@ private final class DockRow: NSView {
     override func mouseExited(with event: NSEvent) { if held == nil { point(nil) } }
 
     override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
         guard let x = along(event.locationInWindow) else { return }
         pointer = x
         held = nearest.map { (dock.items[$0].id, x, false) }
@@ -396,7 +397,14 @@ private final class DockRow: NSView {
 
     // MARK: The menu
 
-    override func menu(for event: NSEvent) -> NSMenu? {
+    /// It opens over the icon, clear of it, the way Apple's Dock does. By itself macOS opens it at the pointer, on top of the icons.
+    override func rightMouseDown(with event: NSEvent) {
+        guard let x = along(event.locationInWindow), let menu = choices(for: event) else { return }
+        let middle = 12 + (CGFloat(Int(x / dock.step)) + 0.5) * dock.step, foot = bounds.height - Dock.headroom + 10
+        menu.popUp(positioning: nil, at: NSPoint(x: middle - menu.size.width / 2, y: foot + menu.size.height), in: self)
+    }
+
+    private func choices(for event: NSEvent) -> NSMenu? {
         guard let x = along(event.locationInWindow), dock.items.indices.contains(Int(x / dock.step)) else { return nil }
         let item = dock.items[Int(x / dock.step)], menu = NSMenu()
         dock.look(at: nil)

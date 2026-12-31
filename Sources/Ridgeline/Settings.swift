@@ -646,7 +646,7 @@ private struct PanelsPage: View {
             Switch("Translate", "translateKey", "Control Option L, with something selected or typed.")
             Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
         }
-        Card(title: "How they open") { Switch("Out of the mist", "mistMenus", "Panels form from mist and drift away with it. Reduce Motion turns this off.") }
+        Card(title: "How they open") { Switch("Slide into place", "slidePanels", "Off, they only fade. Reduce Motion turns this off too.") }
         Card(title: "Tool wheel") {
             Switch("Hold Control and Option", "wheel", "Point at something and let go. Needs Accessibility permission.")
             if wheel {
