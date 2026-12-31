@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor final class Sheet {
     enum Shade { case whole, corner, foot, tall }
     private(set) var showing = ""
-    private var panel: SheetPanel?, mist = Mist()
+    private var panel: SheetPanel?
 
     private final class SheetPanel: KeyPanel {
         var leave: () -> Void = {}, pressed: (NSEvent) -> Bool = { _ in false }
@@ -31,15 +31,21 @@ import SwiftUI
         next.hidesOnDeactivate = false
         next.leave = { [weak self] in self?.close() }
         next.pressed = keys
-        let fresh = Mist()
-        mist = fresh
-        next.contentView = ClickThroughHost(rootView: Backdrop(shade: shade, top: screen.frame.maxY - screen.visibleFrame.maxY, leave: { [weak self] in self?.close() }, mist: fresh, content: view())
-            .font(.system(size: 13)).foregroundStyle(bright).buttonStyle(.plain).environment(\.colorScheme, .dark).tint(warm))
+        let holder = MistRoom(shade, ClickThroughHost(rootView: Backdrop(shade: shade, top: screen.frame.maxY - screen.visibleFrame.maxY, leave: { [weak self] in self?.close() }, content: view())
+            .font(.system(size: 13)).foregroundStyle(bright).buttonStyle(.plain).environment(\.colorScheme, .dark).tint(warm)))
+        next.contentView = holder
         next.setFrame(screen.frame, display: true)
-        next.alphaValue = 0
+        // Everything is drawn once, too faint to see, before anything moves. Otherwise the time it takes to draw eats the whole movement.
+        next.alphaValue = 0.01
         next.makeKeyAndOrderFront(nil)
-        next.animator().alphaValue = 1
-        if Mist.on { DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.55)) { fresh.part = 1 } } } else { fresh.part = 1 }
+        holder.layoutSubtreeIfNeeded()
+        next.displayIfNeeded()
+        CATransaction.flush()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            guard self?.panel === next else { return }
+            holder.drift(in: true)
+            NSAnimationContext.runAnimationGroup { $0.duration = Mist.on ? 0.34 : 0.2; $0.timingFunction = CAMediaTimingFunction(name: .easeOut); next.animator().alphaValue = 1 }
+        }
         panel = next
         showing = name
     }
@@ -49,14 +55,13 @@ import SwiftUI
         panel = nil
         showing = ""
         last.ignoresMouseEvents = true
-        if Mist.on { mist.leaving = true; withAnimation(.easeIn(duration: 0.4)) { mist.part = 0 } }
-        NSAnimationContext.runAnimationGroup({ $0.duration = Mist.on ? 0.42 : 0.16; last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
+        (last.contentView as? MistRoom)?.drift(in: false)
+        NSAnimationContext.runAnimationGroup({ $0.duration = Mist.on ? 0.3 : 0.16; last.animator().alphaValue = 0 }, completionHandler: { last.orderOut(nil) })
     }
 }
 
 private struct Backdrop<V: View>: View {
     let shade: Sheet.Shade, top: CGFloat, leave: () -> Void
-    @ObservedObject var mist: Mist
     let content: V
     var body: some View {
         ZStack(alignment: shade == .corner ? .topTrailing : shade == .foot || shade == .tall ? .bottom : .center) {
@@ -68,7 +73,7 @@ private struct Backdrop<V: View>: View {
                 }
             }
             .contentShape(Rectangle()).onTapGesture(perform: leave).accessibilityLabel("Close").accessibilityAddTraits(.isButton)
-            content.modifier(OutOfMist(part: mist.part, leaving: mist.leaving)).padding(.top, shade == .foot || shade == .tall ? 0 : top)
+            content.padding(.top, shade == .foot || shade == .tall ? 0 : top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityAction(.escape, leave)
@@ -76,24 +81,69 @@ private struct Backdrop<V: View>: View {
     private func dark(_ part: Double) -> Color { Color(nsColor: NSColor(hex: "#04080f")).opacity(part) }
 }
 
-/// How far a panel has come out of the mist. It leaves by drifting off with it.
-@MainActor private final class Mist: ObservableObject {
-    @Published var part = 0.0
-    @Published var leaving = false
+@MainActor private enum Mist {
     static var on: Bool { Prefs.on("mistMenus") && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 }
-private struct OutOfMist: ViewModifier, Animatable {
-    var part: Double
-    let leaving: Bool
-    var animatableData: Double { get { part } set { part = newValue } }
-    func body(content: Content) -> some View {
-        let thick = part * (1 - part) * 4, far = 1 - part
-        content.opacity(part * part).blur(radius: far * 22).offset(x: leaving ? far * 70 : 0, y: leaving ? -far * 26 : far * 18)
-            .background { bank("cloud1", 0.55 * thick, far * (leaving ? 190 : -120), 1.5 + far * 0.4) }
-            .overlay { bank("cloud2", 0.4 * thick, far * (leaving ? 260 : 150), 1.3 + far * 0.5) }
+
+/// Holds a panel and slides it into place while mist drifts across. The panel is drawn once and macOS moves the finished picture, so it stays smooth however much is on it.
+private final class MistRoom: NSView {
+    private final class Air: NSView { override func hitTest(_: NSPoint) -> NSView? { nil } }
+    /// Small copies, already unpacked. The big ones take longer to unpack than the panel takes to open.
+    private static let puffs: [String: CGImage] = Dictionary(uniqueKeysWithValues: ["cloud1", "cloud2"].compactMap { name in
+        guard let big = Pictures.cloud(name), let sheet = CGContext(data: nil, width: 640, height: 640 * big.height / big.width, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        sheet.interpolationQuality = .high
+        sheet.draw(big, in: CGRect(x: 0, y: 0, width: sheet.width, height: sheet.height))
+        return sheet.makeImage().map { (name, $0) }
+    })
+    private let host: NSView, air = Air(), shade: Sheet.Shade
+
+    init(_ shade: Sheet.Shade, _ host: NSView) {
+        (self.shade, self.host) = (shade, host)
+        super.init(frame: .zero)
+        _ = Self.puffs
+        wantsLayer = true
+        for view in [host, air] { view.wantsLayer = true; view.autoresizingMask = [.width, .height]; addSubview(view) }
     }
-    @ViewBuilder private func bank(_ name: String, _ opacity: Double, _ x: Double, _ size: Double) -> some View {
-        if opacity > 0.004, let cloud = Pictures.cloud(name) { Image(decorative: cloud, scale: 1).resizable().scaleEffect(size).offset(x: x).opacity(opacity).allowsHitTesting(false) }
+    required init?(coder: NSCoder) { nil }
+
+    func drift(in coming: Bool) {
+        guard Mist.on, let room = air.layer, let body = host.layer else { return }
+        // From the edge it lives at. One that fills the screen only comes a little closer.
+        let away: CATransform3D = switch shade {
+        case .corner: CATransform3DMakeTranslation(90, 0, 0)
+        case .foot, .tall: CATransform3DMakeTranslation(0, -70, 0)
+        case .whole: CATransform3DConcat(CATransform3DConcat(CATransform3DMakeTranslation(-bounds.midX, -bounds.midY, 0), CATransform3DMakeScale(1.04, 1.04, 1)), CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0))
+        }
+        let slide = CABasicAnimation(keyPath: "transform")
+        slide.fromValue = coming ? away : CATransform3DIdentity
+        slide.toValue = coming ? CATransform3DIdentity : away
+        slide.duration = coming ? 0.5 : 0.32
+        slide.timingFunction = coming ? CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1) : CAMediaTimingFunction(name: .easeIn)
+        slide.fillMode = .forwards
+        slide.isRemovedOnCompletion = coming
+        body.add(slide, forKey: "slide")
+
+        room.sublayers?.forEach { $0.removeFromSuperlayer() }
+        let area = switch shade {
+        case .corner: CGRect(x: bounds.maxX - 760, y: bounds.maxY - 900, width: 860, height: 900)
+        case .foot, .tall: CGRect(x: bounds.midX - 800, y: -120, width: 1600, height: 620)
+        case .whole: bounds.insetBy(dx: -80, dy: 0)
+        }
+        for (at, (name, thick, by)) in [("cloud1", 0.5, 230.0), ("cloud2", 0.42, -300), ("cloud1", 0.3, 420)].enumerated() {
+            let bank = CALayer(), move = CABasicAnimation(keyPath: "position.x"), show = CAKeyframeAnimation(keyPath: "opacity"), both = CAAnimationGroup()
+            bank.contents = Self.puffs[name]
+            bank.frame = area.insetBy(dx: -area.width * 0.22, dy: -60).offsetBy(dx: 0, dy: Double(at - 1) * area.height * 0.2)
+            bank.opacity = 0
+            move.fromValue = bank.position.x - (coming ? by : 0)
+            move.toValue = bank.position.x + (coming ? by * 0.35 : by * 0.8)
+            show.values = coming ? [0, thick, thick * 0.6, 0] : [0, thick, 0]
+            show.keyTimes = coming ? [0, 0.2, 0.5, 1] : [0, 0.4, 1]
+            both.animations = [move, show]
+            both.duration = coming ? 1.1 : 0.32
+            both.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            room.addSublayer(bank)
+            bank.add(both, forKey: "drift")
+        }
     }
 }
 
