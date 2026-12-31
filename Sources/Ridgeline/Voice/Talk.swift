@@ -22,7 +22,7 @@ final class Talk: ObservableObject {
     static let keys = ["Right Option", "Globe"]
     /// macOS only tells apps about keys with the Accessibility permission. Safe to call often.
     func match() {
-        let next = Prefs.on("talk") && Snapper.allowed ? Prefs.text("talkKey") : ""
+        let next = Prefs.on("talk") && AXIsProcessTrusted() ? Prefs.text("talkKey") : ""
         guard next != key else { return }
         monitors.forEach(NSEvent.removeMonitor)
         (monitors, key) = ([], next)
