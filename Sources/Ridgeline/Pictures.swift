@@ -43,7 +43,10 @@ enum Pictures {
 
     private static func load(_ name: String) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(folder.appendingPathComponent(name) as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
+        // macOS 26 never gives back about 28 MB each time it draws the climber's sheet straight from the file. Copying the pixels out first doesn't have that.
+        guard let lazy = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary), let pixels = lazy.dataProvider?.data, let space = lazy.colorSpace, let held = CGDataProvider(data: pixels) else { return nil }
+        return CGImage(width: lazy.width, height: lazy.height, bitsPerComponent: lazy.bitsPerComponent, bitsPerPixel: lazy.bitsPerPixel, bytesPerRow: lazy.bytesPerRow, space: space,
+                       bitmapInfo: lazy.bitmapInfo, provider: held, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     /// Brightens or dims the cutout, then lays a colored light over the snow.
