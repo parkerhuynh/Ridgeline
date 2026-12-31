@@ -19,7 +19,8 @@ open /tmp/Fake.app; sleep 2; start; shot latest-rival; stop rival; pkill -x Fake
 # the pointer opens nothing by itself, a click opens the notch, and leaving closes it
 start; at left $((w / 2)) 12; sleep 1.5; at move $((w / 2)) 90; sleep 1; shot latest-open; at move $((w / 2)) 700; sleep 1.5; shot latest-left
 at left $((w - 2)) 2; sleep 2; shot latest-corner; at left $((w - 2)) 2; sleep 1
-at left $((w - 175)) 12; sleep 3; shot latest-controls; at left $((w - 175)) 12; sleep 1; stop corner
+switches=$(osascript -e 'tell application "System Events" to tell process "ControlCenter" to get position of (first menu bar item of menu bar 1 whose value of attribute "AXIdentifier" is "com.apple.menuextra.controlcenter")' 2>> "$log" | cut -d, -f1); echo "switches at ${switches:=$((w - 185))} of $w" >> "$log"
+at left $((switches + 12)) 12; sleep 3; shot latest-controls; at left $((switches + 12)) 12; sleep 1; stop corner
 cp /tmp/focus.json "$support/Podium/app/data/state.json"; start; shot latest-focus; stop focus; cp /tmp/plain.json "$support/Podium/app/data/state.json"
 # file windows
 rm -rf /tmp/files2; mkdir -p "/tmp/files2/Trips/Alps"; cp Resources/mountain.jpg /tmp/files2/Peak.jpg; cp "$out"/run-desktop.png /tmp/files2/Desk.png; echo hello > /tmp/files2/notes.txt; echo "a,b" > /tmp/files2/list.csv; ditto /System/Applications/Calculator.app /tmp/files2/Calc.app
