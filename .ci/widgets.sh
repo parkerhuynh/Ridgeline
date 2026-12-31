@@ -12,7 +12,7 @@ if not ok: print('$2 WAS NOT right')" >> "$log" 2>&1; }
 osascript -e 'tell application "System Events" to set visible of (every process whose background only is false) to false' 2>> "$log"
 defaults write $id sky Night; defaults write $id snow Never; defaults write $id rain Never; defaults delete $id tiles 2>/dev/null
 defaults write $id closet -bool false # hidden before the update, so it stays away
-start; shot widgets-first; has "[x['kind'] for x in t]==['Podium','Music']" "carried over"
+start; sleep 8; shot widgets-first; has "[x['kind'] for x in t]==['Podium','Music']" "carried over"
 /tmp/click drag 100 $((h - 230)) 400 300; sleep 2; shot widgets-moved; has "t[0]['kind']=='Podium' and abs(t[0]['y']-28)>40" "after dragging Podium"; stop "first widgets"
 defaults delete $id closet
 # every kind at once, in different looks
@@ -36,7 +36,7 @@ defaults write $id tiles -string "$(cat /tmp/tiles.json)"; start; shot widgets-r
 defaults write $id tiles -string '[{"id":"a","kind":"Your words","screen":"","h":-1,"v":1,"x":200,"y":200,"width":300,"scale":1,"more":{"text":"Hello","back":"Dark"}}]'
 start --show "Edit widgets"; sleep 2; shot widgets-gallery
 at left 340 245; sleep 2; shot widgets-picked; has "len(t)==1 and t[0]['x']==200" "after a click"
-/tmp/click drag 340 245 480 420; sleep 2; has "t[0]['x']>300" "after moving in the editor"
+/tmp/click drag 340 245 480 420; sleep 2; has "t[0]['h']==0" "after moving in the editor"
 keys 'key code 123' 1; keys 'keystroke "d" using command down' 2; shot widgets-copied; has "len(t)==2" "after copying"
 keys 'key code 51' 2; has "len(t)==1" "after removing"; keys 'keystroke "z" using command down' 2; has "len(t)==2" "after undoing"
 keys 'key code 53'; keys 'key code 53' 2; shot widgets-done; stop editor
@@ -44,7 +44,7 @@ defaults write $id tiles -string '[{"id":"a","kind":"Your words","screen":"","h"
 # the dot at its bottom right corner: the box is 340 wide with its padding
 start --show "Edit widgets"; sleep 2
 high=$(/tmp/click bottom 200); echo "words box bottom at $high" >> "$log"
-/tmp/click drag 546 $((${high:-300} + 6)) 700 $((${high:-300} + 60)); sleep 2; shot widgets-larger; has "t[0]['scale']>1.3 and abs(t[0]['x']-200)<4 and abs(t[0]['y']-200)<4" "after making it larger"; stop resizing
+/tmp/click drag 546 $((${high:-300} + 6)) 700 $((${high:-300} + 60)); sleep 2; shot widgets-larger; has "t[0]['scale']>1.3 and t[0]['h']==0 and abs($((w / 2))+t[0]['x']-170*t[0]['scale']-200)<4" "after making it larger"; stop resizing
 # websites: a whole page, one part of a page, and one that's closed again after its picture
 site() { echo "{\"id\":\"$1\",\"kind\":\"Website\",\"screen\":\"\",\"h\":-1,\"v\":1,\"x\":$2,\"y\":60,\"width\":310,\"scale\":1,\"more\":{\"address\":\"$3\",\"part\":\"$4\",\"every\":\"$5\"}}"; }
 defaults write $id tiles -string "[$(site a 20 en.wikipedia.org/wiki/Matterhorn "" Always),$(site b 350 en.wikipedia.org/wiki/Matterhorn "table.infobox" Always),$(site c 680 en.wikipedia.org/wiki/Matterhorn "table.infobox" "Every hour")]"

@@ -278,10 +278,16 @@ import SwiftUI
         return abs(at.x - box.maxX) < 11 && abs(at.y - box.midY) < 24 ? .wide : .move
     }
 
+    /// Where the pointer was when this happened, even if the app only gets to it later.
+    private static func place(_ event: NSEvent) -> CGPoint {
+        guard let at = event.cgEvent?.location, let screen = NSScreen.screens.first else { return NSEvent.mouseLocation }
+        return CGPoint(x: at.x, y: screen.frame.maxY - at.y) // Core Graphics counts from the top
+    }
+
     /// A press that doesn't move is an ordinary click, and goes on to the widget's own buttons.
     private func press(_ event: NSEvent) -> NSEvent? {
         guard let (id, slot) = slots.first(where: { $0.value.panel === event.window }), editing || Prefs.on("tilesMove"), !event.modifierFlags.contains(.control) else { return event }
-        let start = NSEvent.mouseLocation, box = inner(slot), old = slot.live.tile
+        let start = Self.place(event), box = inner(slot), old = slot.live.tile
         var held = Grip.move, moved = false
         if editing {
             held = grip(start, box.insetBy(dx: -Self.rim, dy: -Self.rim))
@@ -291,7 +297,7 @@ import SwiftUI
         }
         defer { sheets.forEach { ($0.lines.x, $0.lines.y) = (nil, nil) } }
         while let next = NSApp.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: .distantFuture, inMode: .eventTracking, dequeue: true) {
-            let now = NSEvent.mouseLocation, dx = now.x - start.x, dy = now.y - start.y
+            let now = Self.place(next), dx = now.x - start.x, dy = now.y - start.y
             if next.type == .leftMouseUp {
                 if !moved, !editing { NSApp.postEvent(next, atStart: true); return event }
                 break

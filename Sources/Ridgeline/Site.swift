@@ -63,6 +63,7 @@ struct SiteView: NSViewRepresentable {
             guard let now else { return }
             stop()
             let page = freshPage()
+            page.configuration.userContentController.addUserScript(WKUserScript(source: "document.documentElement.appendChild(document.createElement('style')).textContent = '::-webkit-scrollbar { display: none }'", injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
             page.navigationDelegate = self
             page.frame = CGRect(x: 0, y: 0, width: Self.wide, height: 700)
             addSubview(page, positioned: .below, relativeTo: picture)
@@ -102,9 +103,9 @@ struct SiteView: NSViewRepresentable {
         }
 
         private func freeze(_ web: WKWebView) {
-            let shot = WKSnapshotConfiguration(), k = web.magnification
+            let shot = WKSnapshotConfiguration()
             shot.rect = convert(bounds, to: web).intersection(web.bounds)
-            guard k > 0, !shot.rect.isEmpty else { return }
+            guard !shot.rect.isEmpty else { return }
             web.takeSnapshot(with: shot) { [weak self] image, _ in
                 MainActor.assumeIsolated {
                     guard let self, self.web === web, let image else { return }
@@ -119,9 +120,8 @@ struct SiteView: NSViewRepresentable {
             picture.frame = bounds
             guard let web, let now, bounds.width > 1 else { return }
             let k = bounds.width / spot.width * max(now.zoom, 0.2)
-            // pageZoom would lay the page out again, so the whole view is scaled instead.
-            web.frame = CGRect(x: -spot.minX * k, y: 0, width: Self.wide * k, height: bounds.height)
-            web.bounds = CGRect(x: 0, y: 0, width: Self.wide, height: bounds.height / k)
+            web.frame = CGRect(x: -spot.minX * k, y: 0, width: Self.wide * k, height: bounds.height) // with the zoom the page still thinks it's 1100 wide
+            if abs(web.pageZoom - k) > 0.001 { web.pageZoom = k }
             web.evaluateJavaScript("scrollTo(0, \(Int(spot.minY)))", completionHandler: nil)
         }
 
