@@ -36,7 +36,8 @@ struct SiteView: NSViewRepresentable {
     /// When it isn't always live, the page is closed again once its picture has been taken.
     final class Page: NSView, WKNavigationDelegate {
         private var now: SiteView?, web: WKWebView?, timer: Timer?, spot = CGRect(x: 0, y: 0, width: 1100, height: 700), looks = 0, failed = false
-        private let picture = NSImageView()
+        private let picture = NSImageView(), holder = Holder()
+        private final class Holder: NSView { override var isFlipped: Bool { true } }
         static let wide: CGFloat = 1100
         override var isFlipped: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -47,6 +48,7 @@ struct SiteView: NSViewRepresentable {
             layer?.masksToBounds = true
             layer?.backgroundColor = cgColor("#10151d")
             picture.imageScaling = .scaleAxesIndependently
+            addSubview(holder)
             addSubview(picture)
         }
         required init?(coder: NSCoder) { nil }
@@ -63,10 +65,10 @@ struct SiteView: NSViewRepresentable {
             guard let now else { return }
             stop()
             let page = freshPage()
-            page.configuration.userContentController.addUserScript(WKUserScript(source: "document.documentElement.appendChild(document.createElement('style')).textContent = '::-webkit-scrollbar { display: none }'", injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            page.configuration.userContentController.addUserScript(WKUserScript(source: "document.documentElement.appendChild(document.createElement('style')).textContent = 'html { scrollbar-width: none !important } ::-webkit-scrollbar { display: none }'", injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
             page.navigationDelegate = self
             page.frame = CGRect(x: 0, y: 0, width: Self.wide, height: 700)
-            addSubview(page, positioned: .below, relativeTo: picture)
+            holder.addSubview(page)
             picture.isHidden = now.every == 0 || picture.image == nil
             (web, looks, failed) = (page, 0, false)
             page.load(URLRequest(url: now.url))
@@ -120,8 +122,10 @@ struct SiteView: NSViewRepresentable {
             picture.frame = bounds
             guard let web, let now, bounds.width > 1 else { return }
             let k = bounds.width / spot.width * max(now.zoom, 0.2)
-            web.frame = CGRect(x: -spot.minX * k, y: 0, width: Self.wide * k, height: bounds.height) // with the zoom the page still thinks it's 1100 wide
-            if abs(web.pageZoom - k) > 0.001 { web.pageZoom = k }
+            // The holder is scaled, not the page: a page zoomed out keeps its text at 9 points or more, and falls apart.
+            holder.frame = bounds
+            holder.bounds = CGRect(x: spot.minX, y: 0, width: bounds.width / k, height: bounds.height / k)
+            web.frame = CGRect(x: 0, y: 0, width: Self.wide, height: bounds.height / k)
             web.evaluateJavaScript("scrollTo(0, \(Int(spot.minY)))", completionHandler: nil)
         }
 

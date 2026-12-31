@@ -13,7 +13,7 @@ osascript -e 'tell application "System Events" to set visible of (every process 
 defaults write $id sky Night; defaults write $id snow Never; defaults write $id rain Never; defaults delete $id tiles 2>/dev/null
 defaults write $id closet -bool false # hidden before the update, so it stays away
 start; sleep 8; shot widgets-first; has "[x['kind'] for x in t]==['Podium','Music']" "carried over"
-/tmp/click drag 100 $((h - 230)) 400 300; sleep 2; shot widgets-moved; has "t[0]['kind']=='Podium' and abs(t[0]['y']-28)>40" "after dragging Podium"; stop "first widgets"
+/tmp/click drag 100 $((h - 230)) 400 300; sleep 2; shot widgets-moved; has "t[0]['kind']=='Podium' and t[0]['h']==0" "after dragging Podium"; stop "first widgets"
 defaults delete $id closet
 # every kind at once, in different looks
 python3 - $w $h > /tmp/tiles.json <<'P'
