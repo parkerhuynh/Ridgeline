@@ -554,7 +554,7 @@ private struct ScoresTile: View {
 private struct WordsTile: View {
     let tile: Tile
     var body: some View {
-        let words = tile.text("text"), size = ["Medium": 24.0, "Small": 14][tile.text("size")] ?? 44
+        let words = tile.text("text"), size: CGFloat = ["Medium": 24, "Small": 14][tile.text("size")] ?? 44
         Text(words.isEmpty ? "Your words" : words).font(tile.font(size, big: true)).fixedSize(horizontal: false, vertical: true)
     }
 }
