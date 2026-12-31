@@ -9,4 +9,9 @@
 - Wind: he leans into it with an arm up. Snow, smoke and the flag now blow the same way as the rain.
 - Cold: he shivers.
 
+**Around the Mac**
+- What's new shows up once after each update, like this. It's also in the mountain menu.
+- Hide the mountain in the menu bar with a switch in Settings > Menu Bar. Its menu is then a right click on the notch.
+- Panels such as notifications slide in smoothly, with light mist instead of thick smoke.
+
 Ridgeline updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.

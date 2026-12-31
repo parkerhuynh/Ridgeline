@@ -122,6 +122,7 @@ import VantageCore
         wild.tolerance = 600 // so it's a surprise
         NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in MainActor.assumeIsolated { self?.gaze() } }
         tick()
+        showNews()
         askForPermissions()
         // `Ridgeline --show lock`, `settings` or `launcher` opens straight to that.
         if let at = CommandLine.arguments.firstIndex(of: "--show"), CommandLine.arguments.indices.contains(at + 1) {
@@ -325,6 +326,15 @@ import VantageCore
     }
     private let opened = Date()
 
+    /// Once, the first time a new version runs. A Mac that never had Ridgeline gets the tour instead.
+    private func showNews() {
+        let last = Prefs.store.string(forKey: "lastVersion")
+        guard last != Updater.current else { return }
+        Prefs.store.set(Updater.current, forKey: "lastVersion")
+        guard last != nil || Prefs.on("toured") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in if self?.sheet.showing == "" { self?.run(.news) } }
+    }
+
     /// Takes you to each settings page that still needs you, then says if Vantage doesn't know you yet.
     private func askForPermissions() {
         guard !testing else { return }
@@ -338,7 +348,8 @@ import VantageCore
             guard let self, self.voice.assistantOn, self.voice.assistant.isUnsure else { return }
             self.notch.say("Vantage doesn't know your voice yet", "Teach it") { [weak self] in self?.showSettings(.voice) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { walk.beginIfNeeded() }
+        @MainActor func begin() { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in if self?.sheet.showing == "news" { begin() } else { walk.beginIfNeeded() } } }
+        begin()
         guard !Prefs.on("toured") else { return }
         Prefs.store.set(true, forKey: "toured")
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.notch.say("See what's new in a short tour", "Show Me") { self?.run(.tour) } }
@@ -390,6 +401,7 @@ import VantageCore
         case .sticky: Prefs.store.set(true, forKey: "stickies"); stickies.match(); stickies.toggle()
         case .sweep: sweep.begin(); sheet.toggle("sweep", .whole, keys: { [weak self] in self?.sweep.key($0) ?? false }) { SweepView(sweep: sweep) }
         case .report: report()
+        case .news: sheet.toggle("news", .whole) { NewsView(close: close) }
         case .tour: tourPlace.start(); sheet.toggle("tour", .whole, keys: { [weak self] in self?.tourKey($0) ?? false }) { TourView(run: { [weak self] act in close(); self?.run(act) }, close: close, place: tourPlace) }
         case .shot: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app"))
         }
@@ -653,7 +665,7 @@ import VantageCore
         add("Search Everything  ⌃⌥Space", #selector(openLauncher))
         menu.addItem(.separator())
         for (act, key) in [(Act.board, "W"), (.controls, "P"), (.health, "H"), (.notices, "B"), (.clips, "V")] { add("\(act.rawValue)  ⌃⌥\(key)", #selector(pickAct), value: act.rawValue) }
-        for act in [Act.tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
+        for act in [Act.news, .tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))
