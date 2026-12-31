@@ -6,6 +6,9 @@ defaults write $id scoreLeagues "NBA,NFL,NHL,Premier League"; defaults write $id
 echo "Bring the red folder" | pbcopy; touch ~/Desktop/flow.txt ~/Desktop/case.txt ~/Desktop/Briefs
 for one in Updates Scores Wi-Fi Phone Translate capture drop side "Emoji and symbols" "What opens with my Mac" "Uninstall an app"; do start --show "$one"; sleep 3; shot "new-$(echo ${one} | tr -d ' ')"; stop "$one"; done
 start; shot new-closed; stop closed
+# the still picture of each day too, since the windows below cover some of it
+for one in "$out"/Day*.png; do cp "$one" "$out/run-$(basename "$one" | tr -d " ")"; done
+pkill -x TextEdit; pkill -x "System Settings"; pkill -x Calculator; sleep 1; /tmp/click move 0 -600
 for day in "Lunar New Year" "Halloween" "Christmas" "Spring" "Thanksgiving"; do [ "$day" = Spring -o "$day" = Thanksgiving ] && defaults write $id sky Day; start --season "$day"; shot "day-${day%% *}"; stop "$day"; done
 defaults write $id sky Night
 # Emoji by keyboard into a real app, then a snippet.

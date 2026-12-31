@@ -59,8 +59,8 @@ Hold Control and Option, then press:
 | P | Control panel |
 | H | Mac health |
 | B | Notifications |
-| T | Translate what's selected |
-| C | Quick capture, onto your calendar or into notes |
+| L | Translate what's selected |
+| Q | Quick capture, onto your calendar or into notes |
 | M | Mute the microphone |
 | Arrows, letters | Windows, listed in Settings > Windows |
 | Nothing else, for a moment | Tool wheel. Point and let go. |

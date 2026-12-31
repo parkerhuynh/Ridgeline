@@ -38,7 +38,8 @@ import SwiftUI
         return parts.count == 4 ? Sign(sign: parts[0], group: parts[1], name: parts[2], more: parts[3]) : nil
     }
     private static let byName = Dictionary(all.map { ($0.sign, $0) }, uniquingKeysWith: { first, _ in first })
-    static let groups = all.reduce(into: [String]()) { if $0.last != $1.group { $0.append($1.group) } }
+    /// Each group, with its first sign to stand for it.
+    static let faces = all.reduce(into: [(name: String, face: String)]()) { if $0.last?.name != $1.group { $0.append(($1.group, $1.sign)) } }
 
     var shown: [Sign] {
         let word = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -113,7 +114,10 @@ struct EmojiView: View {
                 .frame(height: 246).onChange(of: emoji.picked) { _, at in page.scrollTo(at) }
             }
             HStack(spacing: 4) {
-                ForEach([""] + Emoji.groups, id: \.self) { name in Button(name.isEmpty ? "Yours" : name) { emoji.group = name; emoji.query = "" }.buttonStyle(Pill(fill: .white.opacity(emoji.group == name ? 0.14 : 0), ink: emoji.group == name ? bright : quiet)) }
+                ForEach([(name: "", face: "★")] + Emoji.faces, id: \.name) { name, face in
+                    Button { emoji.group = name; emoji.query = "" } label: { Text(face).font(.system(size: 17)).frame(width: 38, height: 32).background(RoundedRectangle(cornerRadius: 9).fill(.white.opacity(emoji.group == name ? 0.16 : 0))).contentShape(Rectangle()) }
+                        .help(name.isEmpty ? "Yours" : name).accessibilityLabel(name.isEmpty ? "Yours" : name)
+                }
             }
             Text("Return types it. Option Return keeps it as a favorite.").foregroundStyle(quiet)
         }

@@ -282,7 +282,7 @@ import VantageCore
         case .awake: awake.flip(); notch.say(awake.on ? "Staying awake until you turn this off" : "Sleeping as usual again")
         case .clean: cleanKeys()
         case .capture: notch.capture()
-        case .emoji: sheet.toggle("emoji", .foot, keys: { [weak self] in self?.emoji.key($0, close) ?? false }) { EmojiView(emoji: emoji, close: close) }
+        case .emoji: sheet.toggle("emoji", .tall, keys: { [weak self] in self?.emoji.key($0, close) ?? false }) { EmojiView(emoji: emoji, close: close) }
         case .side: side.show()
         case .startup: sheet.toggle("startup", .whole) { StartupView(startup: startup) }
         case .remover: sheet.toggle("remover", .whole) { RemoverView(remover: remover) }
@@ -314,8 +314,8 @@ import VantageCore
         key(8, kVK_ANSI_H, Prefs.on("healthKey")) { [weak self] in self?.run(.health) }
         key(9, kVK_ANSI_W, Prefs.on("boardKey")) { [weak self] in self?.run(.board) }
         key(10, kVK_ANSI_B, Prefs.on("noticesKey")) { [weak self] in self?.run(.notices) }
-        key(11, kVK_ANSI_T, Prefs.on("translateKey")) { [weak self] in self?.run(.translate) }
-        key(12, kVK_ANSI_C, Prefs.on("captureKey")) { [weak self] in self?.run(.capture) }
+        key(11, kVK_ANSI_L, Prefs.on("translateKey")) { [weak self] in self?.run(.translate) }
+        key(12, kVK_ANSI_Q, Prefs.on("captureKey")) { [weak self] in self?.run(.capture) }
         key(13, kVK_Space, Prefs.on("emojiKey"), [controlKey, cmdKey]) { [weak self] in self?.run(.emoji) }
         snippets.match()
         wheelWay.match()

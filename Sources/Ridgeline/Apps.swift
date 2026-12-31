@@ -245,7 +245,7 @@ struct StartupView: View {
             }
             if let items = startup.items {
                 ScrollView(showsIndicators: false) {
-                    LazyVGrid(columns: [GridItem(.fixed(400), spacing: 60), GridItem(.fixed(400))], alignment: .leading, spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.flexible(maximum: 400), spacing: 60), GridItem(.flexible(maximum: 400))], alignment: .leading, spacing: 14) {
                         ForEach(items) { item in
                             HStack(spacing: 14) {
                                 Image(nsImage: NSWorkspace.shared.icon(forFile: item.app ?? item.path)).resizable().frame(width: 30, height: 30).opacity(item.on ? 1 : 0.45)
@@ -271,6 +271,7 @@ struct StartupView: View {
                 Text("Newer apps sign up there directly, and macOS doesn't let another app switch those.").foregroundStyle(quiet)
             }
         }
+        .frame(maxWidth: 860, alignment: .leading).padding(.horizontal, 40)
         .onAppear { startup.look() }
     }
 }

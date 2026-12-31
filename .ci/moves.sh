@@ -20,6 +20,7 @@ swiftc /tmp/frames.swift -o /tmp/frames 2>&1 | grep error
 press() { osascript -e "tell application \"System Events\" to key code $1 using {control down, option down}" 2>> "$log"; }
 defaults write $id sky Night; defaults write $id snow Never; defaults write $id rain Never; mkdir -p ~/Desktop/Briefs
 echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>&1)" >> "$log"; defaults write com.apple.universalaccess reduceMotion -bool false 2>> "$log"; echo "now $(defaults read com.apple.universalaccess reduceMotion 2>&1)" >> "$log"
+pkill -x TextEdit; pkill -x "System Settings"; pkill -x Calculator; sleep 1; /tmp/click move 0 -600
 start; shot top; (sleep 1.5; press 45; sleep 2; press 45) & screencapture -x -v -V 6 /tmp/open.mov 2>> "$log"; wait %2 2>/dev/null
 /tmp/frames /tmp/open.mov "$out/run-open.jpg" 1.4 0.07 28 0.2,0,0.6,0.45 >> "$log"; /tmp/frames /tmp/open.mov "$out/run-shut.jpg" 3.4 0.07 24 0.2,0,0.6,0.45 >> "$log"
 eval $(osascript -e 'tell application "Finder" to get bounds of window of desktop' | awk -F', ' '{print "w="$3" h="$4}'); echo "screen $w $h" >> "$log"

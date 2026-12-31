@@ -623,9 +623,9 @@ private struct PanelsPage: View {
             Switch("Control panel", "controlsKey", "Control Option P. Wi-Fi, Bluetooth, sound for each app and batteries.")
             Switch("Mac health", "healthKey", "Control Option H. What's slowing it down and what's safe to clear.")
             Switch("Notifications", "noticesKey", "Control Option B. Everything that came in.")
-            Switch("Quick capture", "captureKey", "Control Option C. Type a line. With a time it goes on your calendar, without one into your notes.")
+            Switch("Quick capture", "captureKey", "Control Option Q. Type a line. With a time it goes on your calendar, without one into your notes.")
             Switch("Emoji and symbols", "emojiKey", "Control Command Space, in place of Apple's.")
-            Switch("Translate", "translateKey", "Control Option T, with something selected or typed.")
+            Switch("Translate", "translateKey", "Control Option L, with something selected or typed.")
             Switch("Clipboard", "clips", "Control Option V, then 1 to 5. Hold Shift for just the words. Passwords are never kept, and it's all forgotten when Ridgeline quits.")
         }
         Card(title: "Tool wheel") {
