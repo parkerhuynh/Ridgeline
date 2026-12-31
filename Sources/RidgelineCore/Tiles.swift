@@ -59,7 +59,7 @@ public func lined(_ frame: CGRect, with others: [CGRect], in area: CGRect, margi
 public func zone(_ city: String) -> TimeZone? {
     let name = city.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "_")
     guard !name.isEmpty else { return nil }
-    return TimeZone.knownTimeZoneIdentifiers.first { $0.split(separator: "/").last?.caseInsensitiveCompare(name) == .orderedSame }.flatMap(TimeZone.init)
+    return TimeZone.knownTimeZoneIdentifiers.first { $0.split(separator: "/").last?.caseInsensitiveCompare(name) == .orderedSame }.flatMap { TimeZone(identifier: $0) }
 }
 
 /// Whole days between two dates on the calendar: 0 today, 1 tomorrow, -1 yesterday.
