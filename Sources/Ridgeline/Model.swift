@@ -13,7 +13,7 @@ struct Outfit: Equatable {
     var pieces: [Piece], key: String, tomorrow: Bool
 }
 
-/// What the widgets show. Podium's and Closet's files are only read, never changed.
+/// What the widgets show. Closet's files are only read, never changed. Podium's change only through PodiumLink.
 @MainActor final class Model: ObservableObject {
     @Published var podium: Podium?
     @Published var outfit: Outfit?

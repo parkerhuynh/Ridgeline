@@ -5,7 +5,7 @@ mkdir -p "$support/Podium/app/data" "$support/Closet/closet/photos"
 python3 - "$support" <<'P'
 import json,sys,time,datetime,struct,zlib
 s=sys.argv[1]; now=time.time()*1000; d=datetime.date.today()
-state=dict(settings=dict(weeklyGoal=10),tasks=[dict(title=t,date=str(d),time=h) for t,h in [("Update uniqueness cards",""),("Write 2AC blocks","15:30"),("Practice the 1AC","20:00")]],
+state=dict(_rev=1,settings=dict(weeklyGoal=10),tasks=[dict(id="t"+str(n),title=t,date=str(d),time=h) for n,(t,h) in enumerate([("Update uniqueness cards",""),("Write 2AC blocks","15:30"),("Practice the 1AC","20:00")])],
  sessions=[dict(cat="debate",start=now-6*3600e3,end=now)],tourns=[dict(name="Sample Invitational",date=str(d+datetime.timedelta(days=12)))])
 json.dump(state,open(s+"/Podium/app/data/state.json","w"))
 state["timer"]=dict(start=now-36*60e3,label="Cutting uniqueness cards",cat="debate",taskId=None); json.dump(state,open("/tmp/focus.json","w"))
