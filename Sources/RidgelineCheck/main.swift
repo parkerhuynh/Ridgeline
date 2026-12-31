@@ -180,6 +180,14 @@ check(sample.stars.count == 1 && sample.stars[0].bright == -1.4 && sample.figure
 check(lastLight(sunset, sunset: sunset) == 0.8 && lastLight(at(29, 12), sunset: sunset) == nil && blend([(0, [0, 10]), (1, [10, 20])], 0.5) == [5, 15] && blend([(0.2, [1]), (0.4, [2])], 0) == [1], "last light")
 check(gust(-1) == 0 && gust(99) == 1 && pulled(0) == 0 && pulled(14 + 25 * 4.4) == 25 && pulled(9999) == 60, "wind, and pulling out a timer")
 check(shortcut("N", modifiers: 0) == "⌘N" && shortcut("S", modifiers: 7) == "⌃⌥⇧⌘S" && shortcut("F5", modifiers: 8) == "F5", "writing shortcuts")
+let list = Data(#"{"_rev":4,"keep":{"x":[1.5]},"settings":{"cats":[{"id":"debate"},{"id":"school"}]},"tasks":[{"id":"a","title":"Later","date":"2027-03-01","done":false},{"id":"b","title":"Any","date":"","done":false,"created":2},{"id":"c","title":"Soon","date":"2026-12-29","time":"15:30","done":false,"notes":"n"},{"id":"d","title":"Old","done":true}]}"#.utf8)
+check(Podium(json: list)?.todos.map(\.id) == ["c", "a", "b"] && Podium(json: list)?.todos.map(\.timed) == [true, false, false], "to-dos in order: \(Podium(json: list)?.todos ?? [])")
+let state = try! JSONSerialization.jsonObject(with: list) as! [String: Any]
+func after(_ edit: PodiumEdit) -> Data { try! JSONSerialization.data(withJSONObject: edit.apply(to: state) ?? [:]) }
+check(Podium(json: after(.done("c", true)))?.todos.map(\.id) == ["a", "b"], "a checked to-do leaves")
+check(Podium(json: after(.add(id: "e", title: "New", date: "2026-12-30", time: "")))?.todos.first?.title == "New", "an added to-do")
+check((PodiumEdit.done("c", true).apply(to: state)?["keep"] as? [String: [Double]]) == ["x": [1.5]] && (PodiumEdit.done("c", true).apply(to: state)?["tasks"] as? [[String: Any]])?[2]["notes"] as? String == "n", "the rest of Podium's state stays")
+check(PodiumEdit.done("gone", true).apply(to: state) == nil && PodiumEdit.done("c", true).apply(to: [:]) == nil, "nothing to change")
 let told = news("- First\n\n**The climber**\n- He waves.\n- He sits.\n\nRidgeline updates itself.\n")
 check(told.map(\.title) == ["", "The climber"] && told.last?.lines == ["He waves.", "He sits."], "what's new, without the download line")
 let wants = ClaudeAsk(Data(#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","cwd":"/Users/x/chem-notes","tool_input":{"command":"npm test","description":"Runs the tests"}}"#.utf8))

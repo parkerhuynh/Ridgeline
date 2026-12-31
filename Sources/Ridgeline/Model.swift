@@ -28,7 +28,7 @@ struct Outfit: Equatable {
     private var podiumSaved: Date?, skipped: Set<String> = []
 
     nonisolated static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    private nonisolated static let podiumFile = support.appendingPathComponent("Podium/app/data/state.json")
+    nonisolated static let podiumFile = support.appendingPathComponent("Podium/app/data/state.json")
     private nonisolated static let closetFile = support.appendingPathComponent("Closet/closet/closet.json")
     nonisolated static let closetPhotos = support.appendingPathComponent("Closet/closet/photos")
 
