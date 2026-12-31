@@ -38,7 +38,10 @@ public struct Podium: Equatable {
     public var tournament: String?, daysAway = 0
     public var hours = 0.0, goal = 0.0
     public var tasks: [String] = []
-    public struct Todo: Equatable, Identifiable { public let id: String, title: String, date: Date?, timed: Bool }
+    public struct Todo: Equatable, Identifiable {
+        public let id: String, title: String, date: Date?, timed: Bool
+        public init(id: String, title: String, date: Date?, timed: Bool) { (self.id, self.title, self.date, self.timed) = (id, title, date, timed) }
+    }
     public var todos: [Todo] = [] // everything still to do, in Podium's own order
     public var finished = 0, finishedToday = 0 // tasks ticked off, ever and from today's list
     public var week = [Double](repeating: 0, count: 7) // debate hours, Monday first
