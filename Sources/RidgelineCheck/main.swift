@@ -68,6 +68,9 @@ for i in 0..<64 * 64 where blue[i * 4] == 20 { blue[i * 4 + 1] = UInt8(60 + i / 
 makeGlass(&dark, side: 64); makeGlass(&blue, side: 64); makeGlass(&whole, side: 64)
 for one in [dark, blue] { check(one[(32 * 64 + 32) * 4 + 3] > 230 && one[(32 * 64 + 32) * 4] > 220 && one[(32 * 64 + 23) * 4 + 3] > 200 && one[(32 * 64 + 50) * 4 + 3] == 0 && one[(50 * 64 + 32) * 4 + 3] == 0 && one[3] == 0, "only the picture is left") }
 check(whole[(32 * 64 + 32) * 4 + 3] > 40, "an icon that is all picture stays")
+var folder = icon([48, 50, 54, 255])
+makeGlass(&folder, side: 64, tile: false)
+check(folder[(32 * 64 + 50) * 4 + 3] > 40 && folder[3] == 0, "a folder keeps its body")
 let small = iconFit(dark, side: 64)!, big = iconFit(whole, side: 64)!
 check(abs(small.box.width * small.scale - big.box.width * big.scale) < 1.5, "icons look the same size")
 check(inOrder(["a", "b", "c", "d"], saved: ["c", "x", "a"]) == ["c", "d", "a", "b"] && inOrder(["a", "b"], saved: []) == ["a", "b"], "the dock keeps your order")

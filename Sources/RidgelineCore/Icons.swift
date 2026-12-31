@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// Makes an app's icon see-through: the colored tile goes away and the picture on it turns into light glass. An icon without a tile keeps its shape.
+/// Makes an app's icon see-through: the colored tile goes away and the picture on it turns into light glass. An icon without a tile keeps its shape, and `tile: false` says it has none, such as a folder.
 /// `pixels` are red, green, blue, alpha, multiplied by alpha, `side` to a row.
-public func makeGlass(_ pixels: inout [UInt8], side: Int) {
+public func makeGlass(_ pixels: inout [UInt8], side: Int, tile hasTile: Bool = true) {
     typealias Color = SIMD3<Double>
     let middle = Double(side - 1) / 2, count = side * side
     /// 0 in the middle, 1 at the picture's edge, with rounded corners like Apple's tile, which ends at 0.8.
@@ -26,7 +26,7 @@ public func makeGlass(_ pixels: inout [UInt8], side: Int) {
     var tile = [Color](repeating: .zero, count: 3), plain = solid // in the middle, then how much it changes across and down
     func under(_ i: Int) -> Color { tile[0] + tile[1] * (Double(i % side) / middle - 1) + tile[2] * (Double(i / side) / middle - 1) }
     func away(_ i: Int) -> Double { let d = color(i) - under(i); return max(abs(d.x), abs(d.y), abs(d.z)) }
-    if solid.count * 10 > rim.count * 7 {
+    if hasTile, solid.count * 10 > rim.count * 7 {
         for c in 0..<3 { tile[0][c] = solid.map { Double(pixels[$0 * 4 + c]) }.sorted()[solid.count / 2] }
         for close in [90.0, 50, 32, 26] {
             plain = solid.filter { away($0) < close }
@@ -54,7 +54,7 @@ public func makeGlass(_ pixels: inout [UInt8], side: Int) {
     func shine(_ i: Int) -> Double { min(light(color(i)) / max(Double(pixels[i * 4 + 3]) / 255, 0.01), 255) }
     let seen = (0..<count).filter { pixels[$0 * 4 + 3] > 128 }.map(shine).sorted()
     guard !seen.isEmpty else { return }
-    let low = seen[seen.count / 50], high = max(seen[seen.count * 49 / 50], low + 40), tiled = solid.count * 10 > rim.count * 7
+    let low = seen[seen.count / 50], high = max(seen[seen.count * 49 / 50], low + 40), tiled = hasTile && solid.count * 10 > rim.count * 7
     for i in 0..<count where pixels[i * 4 + 3] > 0 { paint(i, (0.22 + 0.78 * smooth((shine(i) - low) / (high - low))) * (tiled ? edge(i, 0.79) : Double(pixels[i * 4 + 3]) / 255)) }
 }
 

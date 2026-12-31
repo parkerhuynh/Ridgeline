@@ -99,6 +99,9 @@ struct Entry: Identifiable, Equatable, Sendable {
     }
 }
 
+/// The address as a folder's listing gives it. One made before a folder was there lacks its last slash, and then the two aren't equal.
+private func onDisk(_ file: URL) -> URL { URL(fileURLWithPath: file.path).standardizedFileURL }
+
 /// One window's place, and everything it can do to files. Nothing is ever written over, and the Trash is as far as anything goes.
 @MainActor final class Browser: ObservableObject {
     enum Order: String, CaseIterable { case name = "Name", changed = "Date", size = "Size", kind = "Kind" }
@@ -117,7 +120,7 @@ struct Entry: Identifiable, Equatable, Sendable {
 
     init(_ place: URL, picking: [URL]) {
         self.place = place.standardizedFileURL
-        wanted = Set(picking.map(\.standardizedFileURL))
+        wanted = Set(picking.map(onDisk))
         look()
     }
     deinit { watch?.cancel() }
@@ -129,13 +132,13 @@ struct Entry: Identifiable, Equatable, Sendable {
 
     func go(_ folder: URL, picking: [URL] = []) {
         let next = folder.standardizedFileURL
-        wanted = Set(picking.map(\.standardizedFileURL))
+        wanted = Set(picking.map(onDisk))
         guard next != place else { return look() }
         back.append(place)
         ahead = []
         move(next)
     }
-    func goBack() { if let last = back.popLast() { ahead.append(place); wanted = [place]; move(last) } }
+    func goBack() { if let last = back.popLast() { ahead.append(place); wanted = [onDisk(place)]; move(last) } }
     func goAhead() { if let next = ahead.popLast() { back.append(place); move(next) } }
     func up() { if place.path != "/" { go(place.deletingLastPathComponent(), picking: [place]) } }
     private func move(_ next: URL) {
@@ -241,9 +244,9 @@ struct Entry: Identifiable, Equatable, Sendable {
         let to = place.appendingPathComponent(freeName("New folder", folder: true) { [place] in there(place.appendingPathComponent($0)) })
         do { try FileManager.default.createDirectory(at: to, withIntermediateDirectories: false) } catch { return said = error.localizedDescription }
         canUndo("New Folder", made: [to])
-        wanted = [to.standardizedFileURL]
+        wanted = [onDisk(to)]
         look()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.renaming = to.standardizedFileURL }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.renaming = onDisk(to) }
     }
 
     func rename(_ file: URL, to typed: String) {
@@ -255,7 +258,7 @@ struct Entry: Identifiable, Equatable, Sendable {
         guard name.lowercased() == file.lastPathComponent.lowercased() || !there(to) else { return said = "\(name) is already here" }
         do { try FileManager.default.moveItem(at: file, to: to) } catch { return said = error.localizedDescription }
         canUndo("Rename", moved: [Pair(from: file, to: to)])
-        wanted = [to.standardizedFileURL]
+        wanted = [onDisk(to)]
         look()
     }
 

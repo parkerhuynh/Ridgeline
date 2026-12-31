@@ -235,10 +235,10 @@ private final class DockRow: NSView {
         Task {
             // macOS can take seconds to hand over the first icon, so nothing waits for it here.
             let missing = await withCheckedContinuation { done in
-                DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: missing.map { ($0.id, $0.key, icon: $0.icon ?? $0.path.map(NSWorkspace.shared.icon(forFile:)) ?? NSImage(named: NSImage.trashEmptyName) ?? NSImage()) }) }
+                DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: missing.map { ($0.id, $0.key, tile: $0.icon == nil, icon: $0.icon ?? $0.path.map(NSWorkspace.shared.icon(forFile:)) ?? NSImage(named: NSImage.trashEmptyName) ?? NSImage()) }) }
             }
             await withTaskGroup(of: (String, String, CGImage?).self) { group in
-                for one in missing { group.addTask { (one.0, one.1, dockPicture(one.icon, clear: clear)) } }
+                for one in missing { group.addTask { (one.0, one.1, dockPicture(one.icon, clear: clear, tile: one.tile)) } }
                 for await (id, key, picture) in group { Self.pictures[key] = picture; Self.making.remove(key); icons[id]?.picture.contents = picture }
             }
             NSLog("Made \(missing.count) dock pictures in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
@@ -425,7 +425,7 @@ private final class DockRow: NSView {
 }
 
 /// An app's icon as clear glass, or in full color, at the same visual size as the others.
-private func dockPicture(_ icon: NSImage, clear: Bool) -> CGImage? {
+private func dockPicture(_ icon: NSImage, clear: Bool, tile: Bool) -> CGImage? {
     let side = 288 // four times its size at rest, so it stays sharp on its way up
     var pixels = [UInt8](repeating: 0, count: side * side * 4)
     func canvas(_ data: UnsafeMutableRawPointer?) -> CGContext? {
@@ -435,7 +435,7 @@ private func dockPicture(_ icon: NSImage, clear: Bool) -> CGImage? {
     var whole = CGRect(x: 0, y: 0, width: side, height: side)
     guard let picture = icon.cgImage(forProposedRect: &whole, context: nil, hints: nil) else { return nil }
     pixels.withUnsafeMutableBytes { canvas($0.baseAddress)?.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side)) }
-    if clear { makeGlass(&pixels, side: side) }
+    if clear { makeGlass(&pixels, side: side, tile: tile) }
     guard let (box, scale) = iconFit(pixels, side: side),
           let part = pixels.withUnsafeMutableBytes({ canvas($0.baseAddress)?.makeImage() })?.cropping(to: box), let context = canvas(nil) else { return picture }
     let size = CGSize(width: box.width * scale, height: box.height * scale)
