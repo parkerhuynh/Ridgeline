@@ -1,13 +1,14 @@
 import AVFoundation
 import CoreLocation
 import EventKit
+import Photos
 import RidgelineCore
 import Speech
 import SwiftUI
 
 /// Everything macOS has to allow, in the order Ridgeline asks.
 @MainActor enum Permissions: String, CaseIterable {
-    case accessibility = "Accessibility", screen = "ScreenCapture", sound = "AudioCapture", files = "SystemPolicyAllFiles", location = "Location", microphone = "Microphone", speech = "SpeechRecognition", camera = "Camera", calendar = "Calendar"
+    case accessibility = "Accessibility", screen = "ScreenCapture", sound = "AudioCapture", files = "SystemPolicyAllFiles", location = "Location", microphone = "Microphone", speech = "SpeechRecognition", camera = "Camera", calendar = "Calendar", photos = "Photos", reminders = "Reminders"
     enum State { case on, unasked, off }
 
     /// macOS 27.3 stopped asking about the first four. You add the app to a list instead, and Accessibility got a new name and page.
@@ -26,6 +27,8 @@ import SwiftUI
         case .speech: return "Speech Recognition"
         case .camera: return "Camera"
         case .calendar: return "Calendar"
+        case .photos: return "Photos"
+        case .reminders: return "Reminders"
         }
     }
     var why: String {
@@ -34,11 +37,13 @@ import SwiftUI
         case .screen: "For pictures of your windows in Command Tab and the dock."
         case .sound: "For turning single apps up and down, and for live captions. Nothing is recorded."
         case .files: "For showing your notifications and searching Messages and Notes. It covers every file on this Mac."
-        case .location: "For the weather and sunset where you are."
+        case .location: "For the weather and sunset where you are, and when to leave for what's next."
         case .microphone: "For talking to Vantage, and for captions of the room when you pick that."
         case .speech: "For turning what you say into words, on this Mac."
         case .camera: "For the mirror in the notch. It's only on while the mirror is open."
-        case .calendar: "For today's events on the ridge."
+        case .calendar: "For today's events on the ridge, what's due and when to leave."
+        case .photos: "For finding a photo by what's in it. Your pictures are looked at on this Mac."
+        case .reminders: "For the reminder to charge something, when you ask for one at night."
         }
     }
     func steps(asked: Bool) -> [String] {
@@ -66,6 +71,8 @@ import SwiftUI
             return now == .authorized ? .on : now == .notDetermined ? .unasked : .off
         case .speech: return SFSpeechRecognizer.authorizationStatus() == .authorized ? .on : SFSpeechRecognizer.authorizationStatus() == .notDetermined ? .unasked : .off
         case .calendar: return EKEventStore.authorizationStatus(for: .event) == .fullAccess ? .on : EKEventStore.authorizationStatus(for: .event) == .notDetermined ? .unasked : .off
+        case .photos: return [.authorized, .limited].contains(Find.canSeePhotos) ? .on : Find.canSeePhotos == .notDetermined ? .unasked : .off
+        case .reminders: return EKEventStore.authorizationStatus(for: .reminder) == .fullAccess ? .on : EKEventStore.authorizationStatus(for: .reminder) == .notDetermined ? .unasked : .off
         }
     }
     /// From 27.3 the permission can cover only a few chosen apps, and macOS still calls that trusted. Apple's name for this check isn't in the SDK yet.
@@ -84,6 +91,8 @@ import SwiftUI
         case .camera: AVCaptureDevice.requestAccess(for: .video) { _ in }
         case .speech: SFSpeechRecognizer.requestAuthorization { _ in }
         case .calendar: Task { _ = try? await Model.calendar.requestFullAccessToEvents() }
+        case .photos: PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in }
+        case .reminders: Task { _ = try? await Model.calendar.requestFullAccessToReminders() }
         default: break
         }
     }
@@ -135,7 +144,7 @@ import SwiftUI
     }
 
     /// For the build's own check: shows the card and asks for nothing.
-    func demo(_ page: Permissions) { self.page = page; asked = true; place = (1, 9); show(); page.openPage() }
+    func demo(_ page: Permissions) { self.page = page; asked = true; place = (1, Permissions.allCases.count); show(); page.openPage() }
 
     private func next() {
         timer?.invalidate()
@@ -207,7 +216,7 @@ private struct WalkCard: View {
     }
 }
 
-/// Where this Mac is, to about a kilometer.
+/// Where this Mac is. Close enough for a route; the weather only gets it to about a kilometer.
 @MainActor final class Spot: NSObject, CLLocationManagerDelegate {
     static let shared = Spot()
     private let manager = CLLocationManager()
@@ -216,7 +225,7 @@ private struct WalkCard: View {
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
     var state: Permissions.State { manager.authorizationStatus == .notDetermined ? .unasked : manager.authorizationStatus == .authorizedAlways ? .on : .off }

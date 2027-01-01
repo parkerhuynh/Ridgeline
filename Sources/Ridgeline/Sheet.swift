@@ -13,11 +13,10 @@ import SwiftUI
     }
 
     private final class SheetPanel: KeyPanel {
-        var leave: () -> Void = {}, pressed: (NSEvent) -> Bool = { _ in false }
+        var leave: () -> Void = {}
         override func cancelOperation(_ sender: Any?) { leave() }
         override func sendEvent(_ event: NSEvent) {
             if event.type == .keyDown, event.keyCode == 53 { return leave() }
-            if event.type == .keyDown, pressed(event) { return }
             super.sendEvent(event)
         }
     }

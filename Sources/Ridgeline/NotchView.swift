@@ -77,7 +77,7 @@ struct NotchView: View {
     /// A line along the bottom edge that runs out with the timer, or fills with a download.
     @ViewBuilder private var progress: some View {
         let inset: CGFloat = notch.open == nil ? 14 : 32
-        if let load = notch.load, notch.isIdle { line(load.part, inset) }
+        if let load = notch.load, notch.isIdle, notch.ear?.words != "Leave" { line(load.part, inset) }
         else if let ends = notch.ends, notch.isIdle || notch.open == .timer {
             TimelineView(.periodic(from: .now, by: 1)) { time in line(ends.timeIntervalSince(time.date) / max(notch.whole, 1), inset).animation(.linear(duration: 1), value: time.date) }
         }
@@ -91,7 +91,10 @@ struct NotchView: View {
     @ViewBuilder private var inside: some View {
         let away = AnyTransition.asymmetric(insertion: .identity, removal: .opacity), top = notch.cutout.height
         ZStack(alignment: .top) {
-            if let open = notch.open {
+            if let open = notch.open, open == .find || open == .leave {
+                panel(open).environment(\.plainPills, true).padding(EdgeInsets(top: 10, leading: 28, bottom: 0, trailing: 28)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, top + (notch.byHand && open == .leave ? 48 : 0)).id(open).transition(away)
+                if open == .leave, notch.byHand { row(open).padding(.top, top).transition(away) }
+            } else if let open = notch.open {
                 panel(open).padding(open == .settings ? EdgeInsets() : EdgeInsets(top: 10, leading: 32, bottom: 0, trailing: 32))
                     .environment(\.plainPills, open != .settings)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.bottom, open == .settings ? 9 : 14).padding(.top, top + (open == .settings ? 54 : 48)).id(open).transition(away)
@@ -159,7 +162,7 @@ struct NotchView: View {
     private var ears: some View {
         HStack {
             if let ear = notch.ear {
-                HStack(spacing: 6) { Image(systemName: ear.icon).foregroundStyle(tint); Text(ear.words).lineLimit(1) }.frame(maxWidth: 110, alignment: .leading)
+                HStack(spacing: 6) { if ear.icon.isEmpty { Text(ear.words).foregroundStyle(tint) } else { Image(systemName: ear.icon).foregroundStyle(tint); Text(ear.words).lineLimit(1) } }.frame(maxWidth: 110, alignment: .leading)
                 Spacer()
                 Text(ear.value)
             } else {
@@ -215,6 +218,8 @@ struct NotchView: View {
         case .wifi: titled(open) { WifiPanel(doctor: notch.doctor, tint: tint) }
         case .phone: titled(open) { PhonePanel(notch: notch, tint: tint) }
         case .settings: notch.settings().id(notch.page)
+        case .find: if let launcher = notch.launcher { FindPanel(launcher: launcher, tint: tint) }
+        case .leave: LeavePanel(trip: notch.trip, tint: tint) { notch.close() }
         }
     }
     private func titled<Content: View>(_ open: Notch.Panel, @ViewBuilder _ content: () -> Content) -> some View {

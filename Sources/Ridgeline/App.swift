@@ -10,7 +10,7 @@ import VantageCore
     private let model = Model(), media = Media(), away = Away(), lockClock = LockClock(), updater = Updater(), snapper = Snapper(), voice = Voice(), clean = Clean(), campsite = Campsite()
     private let edge = Edge(), clips = Clips(), switcher = Switcher(), sheet = Sheet(), mixer = Mixer(), health = Health(), awake = Awake(), notices = Notices(), wheel = Wheel(), blocker = Blocker(), appLock = AppLock(), safeQuit = SafeQuit(), tidy = Tidy()
     private let emoji = Emoji(), snippets = Snippets(), wheelWay = WheelWay(), side = Side(), startup = Startup(), drowse = Drowse(), lastWindow = LastWindow(), remover = Remover()
-    private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace(), captions = Captions()
+    private let dimmer = Dimmer(), keyList = KeyList(), parking = Parking(), stickies = Stickies(), longJobs = LongJobs(), sweep = Sweep(), tourPlace = TourPlace(), captions = Captions(), night = NightCheck()
     private var levelKeys: LevelKeys!, dayBar: DayBar!, news: News!, finished: Int?
     private lazy var noticeCenter = Corner(look: { .black }) { [notices, model] corner in AnyView(CenterView(center: corner, notices: notices, model: model)) }
     private lazy var controls = Corner(look: { Prefs.on("clearControls") ? .clear : .fade }) { [weak self] corner in
@@ -121,6 +121,13 @@ import VantageCore
         blocker.say = { [weak self] in self?.notch.say($0) }
         safeQuit.say = { [weak self] in self?.notch.say($0) }
         wheel.run = { [weak self] in self?.run($0) }
+        notch.launcher = launcher
+        launcher.notch = ({ [weak self] in self?.notch.show(.find) }, { [weak self] in if self?.notch.open == .find { self?.notch.close() } })
+        launcher.changed = { [weak self] in self?.notch.found() }
+        night.downloads = { [weak self] in self?.news.running ?? [] }
+        night.taken = { [weak self] in self.map { $0.notch.mic.inUse || !$0.sheet.showing.isEmpty || $0.notch.open != nil } ?? true }
+        night.open = { [weak self] in if let self, self.sheet.showing != "night" { self.sheet.toggle("night", .whole) { NightView(night: self.night) } } }
+        night.close = { [weak self] in if self?.sheet.showing == "night" { self?.sheet.close() } }
         launcher.act = { [weak self] in self?.run($0) }
         launcher.events = { [weak self] in self?.model.later() ?? [] }
         Shortcuts.shared.changed = { [weak self] in self?.apply() }
@@ -148,7 +155,7 @@ import VantageCore
         }
         workspace.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.went(one); self?.drowse.went(one) } } }
         workspace.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in MainActor.assumeIsolated { if let one = app(note) { self?.appLock.quit(one) } } }
-        workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Night.refresh() } }
+        workspace.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { Night.refresh(); self?.night.wake() } }
         center.addObserver(forName: .powerChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.edge.power() } }
         edge.power()
         if let source = IOPSNotificationCreateRunLoopSource({ _ in
@@ -170,7 +177,7 @@ import VantageCore
             case "lock": showAway()
             case "settings": openSettings()
             case "files": Files.open(CommandLine.arguments.indices.contains(at + 2) ? URL(fileURLWithPath: CommandLine.arguments[at + 2]) : nil)
-            case "launcher": openLauncher()
+            case "launcher": openLauncher(); if CommandLine.arguments.indices.contains(at + 2) { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.launcher.query = CommandLine.arguments[at + 2] } }
             case "hidebar": Task { // and this
                 let bar = BarIcons()
                 @MainActor func say(_ when: String) { NSLog("\(when): \(bar.all.map { "\($0.name)\(BarIcons.isHidden($0) ? " hidden" : "")" })") }
@@ -268,6 +275,7 @@ import VantageCore
         Files.match()
         notices.tick()
         news.tick()
+        night.tick()
         Due.shared.tick()
         notch.loading(news.load)
         blocker.match(focusing: model.podium?.focusStart != nil)
@@ -470,6 +478,7 @@ import VantageCore
         case .due: notch.show(.due)
         case .talk: voice.assistant.wake()
         case .captions: captions.toggle()
+        case .sleep: night.sleep()
         case .lock: showAway()
         case .settings: openSettings()
         case .browse: Files.open()
@@ -765,7 +774,7 @@ import VantageCore
         add("Search Everything  \(Shortcuts.keys("launcher").shown)", #selector(openLauncher))
         menu.addItem(.separator())
         for (act, id) in [(Act.board, "board"), (.controls, "controls"), (.health, "health"), (.notices, "notices"), (.clips, "clips")] { add("\(act.rawValue)  \(Shortcuts.keys(id).shown)", #selector(pickAct), value: act.rawValue) }
-        for act in [Act.news, .tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
+        for act in [Act.sleep, .news, .tour, .report, .dim, .sweep, .sticky, .park, .capture, .words, .color, .emoji, .startup, .remover, .awake, .warmth, .clean] { add(act.rawValue, #selector(pickAct), on: act == .awake ? awake.on : act == .dim ? Prefs.on("dim") : act == .warmth && Prefs.on("nightNow"), value: act.rawValue) }
         menu.addItem(.separator())
         if let version = updater.ready { add("Restart to Update to \(version)", #selector(restartToUpdate)) }
         add("Settings…", #selector(openSettings))

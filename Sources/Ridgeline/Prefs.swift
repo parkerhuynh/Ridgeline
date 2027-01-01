@@ -22,7 +22,7 @@ enum Prefs {
         "voice": true, "voiceName": false, "voiceMemo": true, "voiceGoOn": true, "voiceInterrupt": true, "voiceSmart": true, "voiceGeorge": true, "voiceOnly": true, "voiceGmail": true, "voicePlayer": "Spotify",
         "snapKeys": true, "snapDrag": true, "switcher": true, "clips": true, "cleanLinks": false, "glowCharge": true, "glowLow": true, "levels": true, "night": true, "nightNow": false, "nightAmount": 0.5, "safeQuit": false,
         "block": true, "blockApps": "", "blockSites": "", "lockApps": false, "lockedApps": "", "lockAfter": 5.0,
-        "notices": true, "noticeLine": true, "noticesCleared": 0.0, "searchAll": true, "wheel": true, "wheelActs": Act.first.map(\.rawValue).joined(separator: ","), "sayPods": true, "saySoon": true, "sayLoads": true,
+        "notices": true, "noticeLine": true, "noticesCleared": 0.0, "searchAll": true, "plainFind": true, "leave": true, "leaveBy": "Drive", "nightCheck": true, "bedtime": 1380.0, "wheel": true, "wheelActs": Act.first.map(\.rawValue).joined(separator: ","), "sayPods": true, "saySoon": true, "sayLoads": true,
         "controlsKey": true, "healthKey": true, "widgetsKey": true, "tilesMove": true, "noticesKey": true,
         "appUpdates": true, "translateKey": true, "captureKey": true, "emojiKey": true, "snippets": true, "side": true, "dropSend": true, "sayRain": true, "scoreLeagues": "NBA,NFL", "scoreTeams": "",
         "drowse": true, "drowseMinutes": 30.0, "drowseOffer": true, "quitEmpty": false, "dockHides": false, "wheelFlip": false, "clipClears": false, "clipMinutes": 5.0,

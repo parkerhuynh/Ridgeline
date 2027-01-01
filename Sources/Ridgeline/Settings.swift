@@ -978,6 +978,9 @@ private struct LockedApps: View {
 private struct PanelsPage: View {
     @AppStorage("wheel") private var wheel = true
     @AppStorage("wheelActs") private var acts = ""
+    @AppStorage("leave") private var leave = true
+    @AppStorage("searchAll") private var searchAll = true
+    @AppStorage("plainFind") private var plain = true
     @State private var full = Library.allowed
     var body: some View {
         if !full {
@@ -1023,20 +1026,44 @@ private struct PanelsPage: View {
             Switch("Rain or snow is close", "sayRain", "Up to 45 minutes before.")
             Switch("Your apps have updates", "appUpdates", "Looks once a day. Each app's maker, the App Store or Homebrew is asked, and nobody else.")
         }
-        Card(title: "Search") { Switch("Search everything", "searchAll", "Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.") }
+        Card(title: "When to leave") {
+            Switch("Say when to leave", "leave", "For calendar events with an address. Half an hour before, it shows beside the notch, and it opens with 15 minutes left. Apple Maps gets where you are and where you're going.")
+            if leave {
+                Choice("How you go", "leaveBy", ["Drive", "Walk", "Transit"])
+                ForEach([Permissions.calendar, .location].filter { $0.state != .on }, id: \.self) { one in Line(name: "\(one.name) is off", note: "It can't tell without that.") { Button("Allow") { Permissions.ask(one) } } }
+            }
+        }
+        Card(title: "Search") {
+            Switch("Search everything", "searchAll", "Apps, files, notes, messages, your calendar and Ridgeline's own tools. Off, it only finds apps and tools.")
+            if searchAll {
+                Switch("Find things in plain words", "plainFind", "Opens search from the notch, and understands lines such as the pdf Maya sent last week. Your pictures are looked at on this Mac.")
+                if plain, Permissions.photos.state != .on { Line(name: "Photos is off", note: "Without it, only pictures in your folders are found.") { Button("Allow") { Permissions.ask(.photos) } } }
+            }
+        }
             .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in full = Library.allowed }
     }
 }
 
 private struct PowerPage: View {
     @AppStorage("night") private var night = true
+    @AppStorage("nightCheck") private var check = true
+    @AppStorage("bedtime") private var bedtime = 1380.0
     var body: some View {
+        Card(title: "Before it sleeps") {
+            Switch("Night check", "nightCheck", "Unsaved work, low batteries and downloads, once at bedtime and when you press Sleep in the control panel or the menu bar. It stays away when there's nothing to look at.")
+            if check {
+                Line(name: "Bedtime") {
+                    DatePicker("Bedtime", selection: Binding { Calendar.current.startOfDay(for: Date()).addingTimeInterval(bedtime * 60) } set: { let time = Calendar.current.dateComponents([.hour, .minute], from: $0); bedtime = Double(time.hour! * 60 + time.minute!) }, displayedComponents: .hourAndMinute).labelsHidden()
+                }
+                NeedsAccess()
+            }
+        }
         Card(title: "Battery") {
             Switch("Glow when the charger goes in", "glowCharge")
             Switch("Glow when the battery is low", "glowLow", "At 10 percent, and again at 5.")
         }
         Card(title: "Volume and brightness") { NeedsAccess(); Switch("Show the level in the notch", "levels", "In place of Apple's boxes, and only while you press the keys.") }
-        Card(title: "Games and videos") { Switch("Pause for games and videos", "gameMode", "While one fills the screen, everything Ridgeline draws and looks up waits. Your timer and shortcuts still work.") }
+        Card(title: "Games and videos") { Switch("Pause for games and videos", "gameMode", "While one fills the screen, everything Ridgeline draws and looks up waits. Your timer, leave times and shortcuts still work.") }
         Card(title: "Night warmth") {
             Switch("Warm the screen after sunset", "night")
             if night {
@@ -1274,7 +1301,7 @@ private struct NotchPage: View {
         case .wifi: "Finds what's wrong with your connection"
         case .phone: "Sends things to your phone, and has the code to send them back"
         case .due: "What's due, from your calendar and Gmail"
-        case .settings: "" // always there
+        case .settings, .find, .leave: "" // never in the list
         }
     }
 }

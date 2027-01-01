@@ -31,7 +31,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSUIElement</key><true/>
 <!-- macOS otherwise keeps hundreds of megabytes the pictures were opened in, in case they are needed again -->
 <key>LSEnvironment</key><dict><key>MallocLargeCache</key><string>0</string></dict>
-<key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share and the name of the video playing in your browser, changes what opens at login and converts files with Pages, Numbers and Keynote, when you ask. It also swaps Finder windows for its own while that is on.</string>
+<key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share and the name of the video playing in your browser, changes what opens at login and converts files with Pages, Numbers and Keynote and shows the photo you found in Photos, when you ask. It also swaps Finder windows for its own while that is on.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
 <key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S or the voice typing key, while it answers so you can interrupt, or for Hey Vantage or captions of the room if you turn those on. Your voice stays on this Mac.</string>
@@ -40,14 +40,16 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSFileProviderDomainUsageDescription</key><string>Ridgeline shows your Dropbox and other cloud folders in its file windows.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Ridgeline lights up folders on your desktop when something new is inside, and puts what you send from your phone there.</string>
 <key>NSAudioCaptureUsageDescription</key><string>Ridgeline turns single apps up or down, and writes live captions when you turn them on. It records nothing.</string>
-<key>NSLocationUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
-<key>NSLocationWhenInUseUsageDescription</key><string>Ridgeline shows the weather and sunset where you are. Only Open-Meteo gets it, to about a kilometer.</string>
+<key>NSLocationUsageDescription</key><string>Ridgeline shows the weather where you are and when to leave for your next event. Open-Meteo gets it to about a kilometer, and Apple Maps when an event has an address.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Ridgeline shows the weather where you are and when to leave for your next event. Open-Meteo gets it to about a kilometer, and Apple Maps when an event has an address.</string>
+<key>NSPhotoLibraryUsageDescription</key><string>Ridgeline finds photos by what is in them. They are looked at on this Mac and never changed.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Ridgeline adds a reminder to charge something when you press Remind me at night.</string>
 <key>NSNetworkVolumesUsageDescription</key><string>Ridgeline shows what is on your network drives in its file windows.</string>
 <key>NSLocalNetworkUsageDescription</key><string>Ridgeline finds network drives nearby when you connect to one, and lets your phone send things here if you turn that on.</string>
 <key>NSBonjourServices</key><array><string>_smb._tcp</string><string>_afpovertcp._tcp</string></array>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Ridgeline turns Bluetooth on and off when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSCalendarsFullAccessUsageDescription</key><string>Ridgeline puts today's events on the mountain ridge and lists what's due. Your calendar stays on this Mac.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Ridgeline puts today's events on the mountain ridge and lists what's due and says when to leave. Your calendar stays on this Mac, except that Apple Maps gets an event's address to time the trip.</string>
 </dict></plist>
 PLIST
 # The same certificate every time lets macOS keep your permissions between versions. GitHub gets it from .ci/key.sh.

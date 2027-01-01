@@ -298,4 +298,31 @@ check(PhoneRequest.read(sent.prefix(40)) == .more && PhoneRequest.read(Data(repe
 check(phoneName("IMG%201.jpg") == "IMG 1.jpg" && phoneName("..%2F..%2F.zshrc") == "-..-.zshrc" && phoneName(".hidden") == "hidden" && phoneName(nil) == "From phone" && phoneName(String(repeating: "a", count: 400) + ".png").hasSuffix("a.png"), "names from the phone stay in their folder")
 check(phoneLink(" https://example.com/a \n") != nil && phoneLink("file:///etc/passwd") == nil && phoneLink("see https://example.com") == nil && phoneLink("https://") == nil, "only web links are links")
 
+// finding things in plain words, asked on Tuesday, December 29
+func wish(_ text: String) -> Wish? { understood(text, now: at(29, 12), calendar: calendar) }
+func span(_ from: Int, _ to: Int) -> DateInterval { DateInterval(start: at(from, 0), end: at(to, 0)) }
+let asked: [(String, [String], DateInterval?)] = [("the pdf Maya sent last week", ["PDF", "from Maya", "last week"], span(20, 27)), ("photos of the dog in the snow", ["photos", "dog", "snow"], nil), ("what I was writing on Monday", ["documents", "changed by you", "Monday"], span(28, 29)),
+    ("what was I working on yesterday", ["files", "changed by you", "yesterday"], span(28, 29)), ("texts from Sam Lee about the trip", ["messages", "from Sam Lee", "trip"], nil), ("the video I sent to maya on Tuesday", ["videos", "to Maya", "Tuesday"], span(22, 23)),
+    ("screenshots on my desktop from this week", ["screenshots", "this week", "in Desktop"], span(27, 34)), ("slides shared by Priya", ["slides", "from Priya"], nil), ("beach photos from December 5th", ["photos", "beach", "December 5"], span(5, 6)), ("pictures from last weekend", ["photos", "last weekend"], span(26, 28)),
+    ("the doc my mom emailed me two days ago", ["documents", "from Mom", "2 days ago"], span(27, 28)), ("essay in downloads", ["essay", "in Downloads"], nil), ("notes from school about cells", ["notes", "school", "cells"], nil), ("the pdf I sent", ["PDF"], nil)]
+for (words, chips, when) in asked {
+    let found = wish(words)
+    if chips.count == 1 { check(found == nil, "too little to go on: \(words): \(String(describing: found?.chips))"); continue }
+    check(found?.chips == chips && (when == nil || found?.when == when), "\"\(words)\" is \(String(describing: found?.chips)) \(String(describing: found?.when))")
+}
+check(["cal", "photos", "Photo", "biology", "pdf", "may", "march madness", "messages", "", "system settings"].allSatisfy { wish($0) == nil }, "plain names stay plain")
+check(understood("photos in March", now: at(29, 12), calendar: calendar)?.when?.duration == 31 * 86400 - 3600 && understood("photos from 2025", now: at(29, 12), calendar: calendar)?.whenWords == "2025", "months and years")
+check(wish("the pdf Maya sent last week").map { mailSearch($0, calendar: calendar) } == "from:Maya filename:pdf after:\(calendar.component(.year, from: at(20, 0)))/12/20 before:\(calendar.component(.year, from: at(20, 0)))/12/27", "the same words for Gmail")
+check(isNamed("Maya Lopez", "maya") && isNamed("José Díaz", "Jose Diaz") && !isNamed("Samantha Lee", "Sam") && !isNamed("Maya", ""), "names")
+check([(29, "today"), (28, "yesterday"), (24, "Thursday"), (17, "last Thursday"), (1, "December 1")].allSatisfy { dayWords(at($0.0, 9), now: at(29, 12), calendar: calendar) == $0.1 }, "days in words")
+check(pictureLabel("dogs", in: ["dog", "beach"]) == "dog" && pictureLabel("beaches", in: ["dog", "beach"]) == "beach" && pictureLabel("maya", in: ["dog"]) == nil, "what's in a picture")
+// when to leave, and the check at night
+check([1801, 1800, 901, 900, 1, 0, -599, -600].map { leaving($0) } == [.notYet, .beside, .beside, .open, .open, .now, .now, .over] && leaveWords(661) == "Leave in 12 min" && leaveWords(0) == "Leave now", "when to leave")
+check(nextLook(7200) == 1200 && nextLook(1800) == 450 && nextLook(60) == 120 && whyLeave(travel: 1500, first: 960, start: Date()) == "9 min more than at first", "asking for the travel time")
+check(isStreet("410 Pine Street") && isStreet("1 Infinite Loop, Cupertino, CA 95014") && !isStreet("Room 204, Science Building") && !isStreet("Zoom") && !isStreet("Main gym"), "addresses")
+check(night(at(29, 22), bedtime: 23 * 60, calendar: calendar) == nil && night(at(29, 23), bedtime: 23 * 60, calendar: calendar) == at(29, 0) && night(at(30, 2), bedtime: 23 * 60, calendar: calendar) == at(29, 0) && night(at(30, 4), bedtime: 23 * 60, calendar: calendar) == nil && night(at(30, 1), bedtime: 30, calendar: calendar) == at(30, 0), "which night it is")
+let laid = laidOut([(0, 0), (1, 3), (0, 10)], width: 100, height: 50) // straight down, drawn left to right
+check(laid.count == 3 && abs(laid[0].x) < 0.001 && abs(laid[2].x - 100) < 0.001 && abs(laid[0].y - laid[2].y) < 0.001 && laid.allSatisfy { (-0.001...50.001).contains($0.y) } && laidOut([(1, 1)], width: 9, height: 9).isEmpty && laidOut([(1, 1), (1, 1)], width: 9, height: 9).isEmpty, "the route's line")
+check(things(1) == "One thing" && things(3) == "Three things" && things(9) == "9 things", "how many things")
+
 print("All checks passed")
