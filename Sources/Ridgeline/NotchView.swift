@@ -63,7 +63,7 @@ struct NotchView: View {
     private var picture: some View {
         Group {
             if let track = media.track {
-                if let art = media.art, track.player == "Spotify" { Image(nsImage: art).resizable().scaledToFill() }
+                if let art = media.cover { if track.page == nil { Image(nsImage: art).resizable().scaledToFill() } else { Image(nsImage: art).resizable().scaledToFit() } }
                 else if let icon = (track.player.flatMap(AppPicture.url) ?? track.app).map({ NSWorkspace.shared.icon(forFile: $0.path) }) { Image(nsImage: icon).resizable().scaledToFit() }
                 else { Color.white.opacity(0.1).overlay { Image(systemName: "music.note") } }
             }

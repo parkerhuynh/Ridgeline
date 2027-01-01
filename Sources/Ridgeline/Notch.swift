@@ -336,7 +336,7 @@ import SwiftUI
             limitsRead = saved
             limits = (try? Data(contentsOf: ClaudeLine.answer)).flatMap(ClaudeLimits.init) ?? (saved == nil ? nil : limits)
         }
-        if let track = media.track, track.player != nil, track.playing, track.title != song {
+        if let track = media.track, (track.player ?? track.page) != nil, track.playing, track.title != song {
             if Prefs.on("notchSongs"), !song.isEmpty, open == nil { say(track.title, note: track.artist, icon: "cover") }
             song = track.title
             media.dress()

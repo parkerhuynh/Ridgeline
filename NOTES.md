@@ -1,7 +1,7 @@
 **The notch**
-- Its icons are at the top again, right under the camera.
+- Videos in Chrome, Safari, Arc, Brave or Edge show their name and the site's own icon, such as YouTube's. macOS asks once whether Ridgeline may control your browser: click Allow.
 
-**The mountain**
-- The rocks and the dog are gone from the wide view. Click the climber to zoom in and they're both there.
+**The dock**
+- The Downloads folder is gone. The Trash stays at the end.
 
 Ridgeline updates itself. New here? Open Ridgeline.dmg and drag Ridgeline to Applications. Needs an Apple silicon Mac with macOS 14 or later.

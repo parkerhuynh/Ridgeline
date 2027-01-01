@@ -422,7 +422,7 @@ private struct MusicTile: View {
     var body: some View {
         if let track = media.track {
             VStack(alignment: tile.side, spacing: tile.at(6)) {
-                if tile.on("art"), let art = media.art { Image(nsImage: art).resizable().scaledToFit().frame(width: tile.at(120), height: tile.at(120)).clipShape(RoundedRectangle(cornerRadius: tile.at(8))).accessibilityHidden(true) }
+                if tile.on("art"), let art = media.cover { Image(nsImage: art).resizable().scaledToFit().frame(width: tile.at(120), height: tile.at(120)).clipShape(RoundedRectangle(cornerRadius: tile.at(8))).accessibilityHidden(true) }
                 if tile.text("line") != "Don't show" {
                     TimelineView(.periodic(from: .now, by: 1)) { time in
                         let part = track.length > 0 ? media.played(time.date) / track.length : 1, size = tile.width * tile.scale / 320

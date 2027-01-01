@@ -99,7 +99,7 @@ struct ControlsView: View {
 
     private func playing(_ track: Media.Track) -> some View {
         HStack(spacing: 14) {
-            Group { if let art = media.art, track.player == "Spotify" { Image(nsImage: art).resizable().scaledToFill() } else if let app = track.app { Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable() } else { Image(systemName: "music.note").font(.system(size: 20)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.1)) } }
+            Group { if let art = media.cover { if track.page == nil { Image(nsImage: art).resizable().scaledToFill() } else { Image(nsImage: art).resizable().scaledToFit() } } else if let app = track.app { Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable() } else { Image(systemName: "music.note").font(.system(size: 20)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.1)) } }
                 .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 0) { Text(track.title).font(.system(size: 17, weight: .semibold)); if !track.artist.isEmpty { Text(track.artist).font(.system(size: 15)).foregroundStyle(quietInk) } }.lineLimit(1)
             Spacer(minLength: 0)
