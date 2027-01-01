@@ -3,11 +3,12 @@ import CoreAudio
 import RidgelineCore
 import SwiftUI
 
-/// What is playing. Spotify and Music announce their songs to every app; anything else is only known to be making sound.
+/// What is playing. Spotify and Music announce their songs to every app, and browsers say which page is open. Anything else is only known to be making sound.
 @MainActor final class Media: NSObject, ObservableObject {
     struct Track: Equatable {
         var player: String? // "Spotify" or "Music", which can be controlled directly
         var app: URL?
+        var page: String? // the address, when it's a page in a browser
         var title: String, artist = ""
         var length = 0.0
         var playing = true
@@ -134,6 +135,101 @@ import SwiftUI
         }
     }
 
+    // MARK: Pages in a browser
+
+    private static let safari = "com.apple.Safari", chromes: Set = ["com.google.Chrome", "company.thebrowser.Browser", "com.brave.Browser", "com.microsoft.edgemac"]
+    private var page: (app: URL, tab: PageTab)?, asked = Date.distantPast
+    @Published private var icons: [String: NSImage] = [:]
+    private var sought: Set<String> = []
+    /// The song's cover, or the site's own icon.
+    var cover: NSImage? { track?.player == "Spotify" ? art : track?.page.flatMap { URL(string: $0)?.host }.flatMap { icons[$0] } }
+
+    private func playing(_ app: URL) -> Track {
+        guard Prefs.on("notchPages"), let page, page.app == app else { return Track(app: app, title: "Playing in \(app.deletingPathExtension().lastPathComponent)") }
+        let name = pageName(page.tab.title, link: page.tab.link)
+        return Track(app: app, page: page.tab.link, title: name.title, artist: name.site)
+    }
+
+    /// macOS asks once whether Ridgeline may control the browser. Looks again every six seconds, or a minute after a no.
+    private func findPage(_ app: URL) {
+        guard Prefs.on("notchPages"), Date().timeIntervalSince(asked) > 6, let id = Bundle(url: app)?.bundleIdentifier, id == Self.safari || Self.chromes.contains(id) else { return }
+        asked = .distantFuture
+        let before = page?.tab.link, pid = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == id }?.processIdentifier
+        Task {
+            let said = await Task.detached { () -> (ok: Bool, tab: PageTab?) in
+                let answer = script(Self.tabs(of: id))
+                return (answer.ok, playingTab(pageTabs(answer.out), loud: pid.map(Self.loud) ?? [], before: before))
+            }.value
+            asked = Date().addingTimeInterval(said.ok ? 0 : 60)
+            page = said.tab.map { (app, $0) }
+            if track?.player == nil, track?.app == app, track?.playing == true { let next = playing(app); if track != next { track = next } }
+            if let link = said.tab?.link { findIcon(link) }
+        }
+    }
+
+    /// Every tab as "in front, address, title". Private windows in Chrome and its relatives stay out of it.
+    nonisolated private static func tabs(of id: String) -> String {
+        let safari = id == safari
+        return """
+        set t to character id 9
+        set n to character id 10
+        set out to ""
+        tell application id "\(id)"
+            repeat with w in windows
+                try
+                    set {m, f} to {"", 0}
+                    try
+                        set m to mode of w
+                    end try
+                    try
+                        set f to \(safari ? "index of current tab" : "active tab index") of w
+                    end try
+                    if m is not "incognito" then
+                    set names to \(safari ? "name" : "title") of every tab of w
+                    set links to URL of every tab of w
+                    repeat with i from 1 to count names
+                        set out to out & (i = f) & t & (item i of links) & t & (item i of names) & n
+                    end repeat
+                    end if
+                end try
+            end repeat
+        end tell
+        return out
+        """
+    }
+
+    /// The names of the tabs Chrome marks with its little speaker. Needs Accessibility; without it, playingTab makes a good guess.
+    /// shortcut: only knows Chrome's English label, add others if a Mac in another language picks the wrong tab
+    nonisolated private static func loud(_ pid: pid_t) -> [String] {
+        guard AXIsProcessTrusted() else { return [] }
+        func value(_ element: AXUIElement, _ name: String) -> Any? { var out: CFTypeRef?; return AXUIElementCopyAttributeValue(element, name as CFString, &out) == .success ? out : nil }
+        var names: [String] = [], looked = 0
+        func look(_ element: AXUIElement, _ deep: Int) {
+            looked += 1
+            guard deep < 16, looked < 1500, value(element, kAXRoleAttribute) as? String != "AXWebArea" else { return }
+            for name in [kAXTitleAttribute, kAXDescriptionAttribute] {
+                if deep > 0, let said = value(element, name) as? String, let mark = said.range(of: " - Audio playing") { names.append(String(said[..<mark.lowerBound])) }
+            }
+            for child in value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { look(child, deep + 1) }
+        }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        for window in value(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] { look(window, 0) }
+        return names
+    }
+
+    /// Asked from the site itself, once.
+    private func findIcon(_ link: String) {
+        guard let host = URL(string: link)?.host, let home = URL(string: "https://\(host)/"), sought.insert(host).inserted else { return }
+        Task {
+            let session = URLSession(configuration: .ephemeral)
+            let html = (try? await session.data(from: home)).map { String(decoding: $0.0, as: UTF8.self) } ?? ""
+            for url in [pageIcon(html, at: home), home.appendingPathComponent("favicon.ico")].compactMap({ $0 }) {
+                if let (data, _) = try? await session.data(from: url), let icon = NSImage(data: data), icon.isValid { icons[host] = icon; return }
+            }
+        }
+    }
+
     // MARK: Everything else
 
     /// Notices apps such as browsers making sound. A short chime is ignored; something paused stays for two minutes.
@@ -143,8 +239,9 @@ import SwiftUI
             heard = heard?.url == app ? (app, heard!.times + 1) : (app, 1)
             silentSince = nil
             if heard!.times >= 3 {
-                let next = Track(app: app, title: "Playing in \(app.deletingPathExtension().lastPathComponent)")
+                let next = playing(app)
                 if track != next { track = next }
+                findPage(app)
             }
         } else if let now = track, now.player == nil {
             heard = nil

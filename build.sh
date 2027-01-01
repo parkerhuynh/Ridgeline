@@ -31,7 +31,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSUIElement</key><true/>
 <!-- macOS otherwise keeps hundreds of megabytes the pictures were opened in, in case they are needed again -->
 <key>LSEnvironment</key><dict><key>MallocLargeCache</key><string>0</string></dict>
-<key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share from your browser, changes what opens at login and converts files with Pages, Numbers and Keynote and shows the photo you found in Photos, when you ask. It also swaps Finder windows for its own while that is on.</string>
+<key>NSAppleEventsUsageDescription</key><string>Ridgeline plays songs in Spotify or Music, sends the replies you type in Messages, reads the page you share and the name of the video playing in your browser, changes what opens at login and converts files with Pages, Numbers and Keynote and shows the photo you found in Photos, when you ask. It also swaps Finder windows for its own while that is on.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSCameraUsageDescription</key><string>Ridgeline shows you in the notch's mirror. Nothing is recorded, and the camera is only on while the mirror is open.</string>
 <key>NSMicrophoneUsageDescription</key><string>Ridgeline listens after you press Control Option A or hold Control Option S or the voice typing key, while it answers so you can interrupt, or for Hey Vantage or captions of the room if you turn those on. Your voice stays on this Mac.</string>

@@ -3,12 +3,12 @@ import SwiftUI
 
 /// One icon in the dock.
 struct DockItem: Identifiable, Equatable {
-    enum Kind { case app, downloads, trash }
+    enum Kind { case app, trash }
     let kind: Kind, url: URL
     var running = false
     var id: String { url.path }
     var isFinder: Bool { url.path == Dock.finder.path }
-    var name: String { kind == .app ? isFinder && Prefs.on("ownFiles") ? "Files" : url.deletingPathExtension().lastPathComponent : kind == .downloads ? "Downloads" : "Trash" }
+    var name: String { kind == .app ? isFinder && Prefs.on("ownFiles") ? "Files" : url.deletingPathExtension().lastPathComponent : "Trash" }
     var process: NSRunningApplication? { NSWorkspace.shared.runningApplications.first { $0.bundleURL?.standardizedFileURL == url } }
 }
 
@@ -51,10 +51,7 @@ struct DockItem: Identifiable, Equatable {
         var seen = Set<String>()
         let runningPaths = Set(running.map(\.path))
         var next = ([Self.finder] + pinned + running).filter { $0 != Bundle.main.bundleURL.standardizedFileURL }.filter { seen.insert($0.path).inserted }.map { DockItem(kind: .app, url: $0, running: runningPaths.contains($0.path)) }
-        if Prefs.on("dockExtras") {
-            next.append(DockItem(kind: .downloads, url: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]))
-            next.append(DockItem(kind: .trash, url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")))
-        }
+        if Prefs.on("dockExtras") { next.append(DockItem(kind: .trash, url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))) }
         items = inOrder(next.map(\.id), saved: Prefs.store.stringArray(forKey: "dockOrder") ?? []).compactMap { id in next.first { $0.id == id } }
 
         // A short row sits between the widgets. A long one gets the whole width, and the widgets move up.
@@ -79,7 +76,7 @@ struct DockItem: Identifiable, Equatable {
     }
 
     fileprivate func open(_ item: DockItem) {
-        if Prefs.on("ownFiles"), item.kind != .app || item.isFinder {
+        if Prefs.on("ownFiles"), item.kind == .trash || item.isFinder {
             Files.open(item.isFinder ? nil : item.kind == .trash ? Files.trash : item.url)
             return lower()
         }
@@ -201,7 +198,7 @@ private final class DockRow: NSView {
 
     /// Makes the layers match the dock's items. Pictures it hasn't made yet appear a moment later.
     func fill() {
-        let sharp = window?.backingScaleFactor ?? 2, clear = Prefs.text("dockIcons") != "Full color", lamps = Prefs.on("lamps")
+        let sharp = window?.backingScaleFactor ?? 2, clear = Prefs.text("dockIcons") != "Full color"
         for (id, icon) in icons where !dock.items.contains(where: { $0.id == id }) { icon.layer.removeFromSuperlayer(); icons[id] = nil }
         name.contentsScale = sharp
         var missing: [(id: String, key: String, icon: NSImage?, path: String?)] = []
@@ -224,9 +221,9 @@ private final class DockRow: NSView {
             icon.button.setAccessibilityLabel(item.running ? "\(item.name), open" : item.name)
             icon.dot.isHidden = !(item.isFinder && Prefs.on("ownFiles") ? Files.isOpen : item.running)
             let changed = (try? item.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            let key = "\(item.id) \(clear) \(item.isFinder ? "\(Prefs.on("ownFiles"))" : item.kind == .app ? "\(changed)" : "\(lamps)")"
+            let key = "\(item.id) \(clear) \(item.isFinder ? "\(Prefs.on("ownFiles"))" : item.kind == .app ? "\(changed)" : "")"
             if let done = Self.pictures[key] { icon.picture.contents = done } else if Self.making.insert(key).inserted {
-                missing.append((item.id, key, item.kind == .downloads && lamps ? Folders.picture(lit: true) : item.kind == .trash ? nil : item.isFinder && Prefs.on("ownFiles") ? Folders.picture(lit: false) : nil, item.kind == .trash ? nil : item.url.path))
+                missing.append((item.id, key, item.isFinder && Prefs.on("ownFiles") ? Folders.picture(lit: false) : nil, item.kind == .trash ? nil : item.url.path))
             }
         }
         lay()

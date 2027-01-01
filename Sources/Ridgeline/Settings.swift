@@ -744,7 +744,7 @@ private struct DockPage: View {
             Switch("Ridgeline's dock", "dock", "Push the pointer to the bottom edge to bring it over your windows. Drag icons to rearrange them.")
             Switch("Hide when the pointer is away", "dockAway", "Touch the bottom edge to bring it back.")
             Choice("Icons", "dockIcons", ["See-through", "Full color"])
-            Switch("Downloads and Trash", "dockExtras", "Drag files onto the Trash to throw them away.")
+            Switch("Trash", "dockExtras", "Drag files onto it to throw them away.")
             Switch("Click the app you're in to hide it", "dockHides")
             Switch("Show an app's windows", "dockPeek", "Rest the pointer on an icon. Pictures need Screen Recording permission.")
             Line(name: "Hide Apple's Dock", note: "Comes back when you turn this off or quit.") {
@@ -1251,6 +1251,7 @@ private struct NotchPage: View {
                 Choice("Left of the camera", "notchLeft", Notch.Side.allCases.map(\.rawValue), menu: true)
                 Choice("Right of the camera", "notchRight", Notch.Side.allCases.map(\.rawValue), menu: true)
                 Switch("Say when a new song starts", "notchSongs")
+                Switch("Names of videos in your browser", "notchPages", "Shows the video's name and the site's icon, such as YouTube's. macOS asks once whether Ridgeline may control your browser. Private windows in Chrome stay out of it.")
                 Switch("Lyrics", "notchLyrics", "One line at a time under the open song. Ridgeline looks them up on lrclib.net by song and artist.")
             }
             Card(title: "Look") {
