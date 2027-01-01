@@ -77,7 +77,7 @@ struct NotchView: View {
     /// A line along the bottom edge that runs out with the timer, or fills with a download.
     @ViewBuilder private var progress: some View {
         let inset: CGFloat = notch.open == nil ? 14 : 32
-        if let load = notch.load, notch.isIdle { line(load.part, inset) }
+        if let load = notch.load, notch.isIdle, notch.ear?.words != "Leave" { line(load.part, inset) }
         else if let ends = notch.ends, notch.isIdle || notch.open == .timer {
             TimelineView(.periodic(from: .now, by: 1)) { time in line(ends.timeIntervalSince(time.date) / max(notch.whole, 1), inset).animation(.linear(duration: 1), value: time.date) }
         }
