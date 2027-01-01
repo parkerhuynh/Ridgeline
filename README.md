@@ -49,6 +49,9 @@ To build it yourself instead, run `./build.sh` and copy `build/Ridgeline.app` to
 - **Clear out Downloads:** one file at a time: keep it, put it on the tent, or put it in the Trash. Every step can be undone, and nothing is deleted.
 - **Claude Code in the notch:** Allow or Don't Allow its questions from the notch, and hear when it's done. Turn it on in Settings > Notch.
 - **Report a bug:** the ladybug in the notch saves a picture of your screen, what you say went wrong and what Ridgeline was doing in one file in Downloads.
+- **Search in plain words:** Control-Option-Space opens it from the notch. Type a name, or a line such as "the pdf Maya sent last week", "photos of the dog in the snow" or "what I was writing on Monday". It shows what it understood, then where each thing is and why it fits. Return opens the first one.
+- **When to leave:** for calendar events with an address. Half an hour before you should go, the notch says so beside the camera. With 15 minutes left it opens with the route and the travel time, by car, on foot or by transit.
+- **Night check:** at your bedtime, or when you press Sleep in the control panel or the menu, one short list of what needs you first: unsaved work, a low battery, low AirPods and downloads still running. Nothing shows when there's nothing to look at.
 - **Panels:** search everything, a clipboard shelf and Mac health. Notifications and the control panel grow out of the top right corner: click the time for one, the switches icon for the other. The control panel has the song, brightness, volume for each app, switches and batteries, and is see-through or dark. See the shortcuts below.
 - **Menu bar:** plain time at the far right that opens your notifications and calendar, all the way into the corner, and a dot that tucks icons away. Drag your icons into any order, or hide any app's, in Settings > Menu Bar.
 - **Focus:** while Podium's timer runs, the sites and apps you choose close as soon as they open. App lock asks for Touch ID or your password before an app shows.
@@ -103,6 +106,9 @@ These are the ones it comes with. Change any of them in Settings, next to what i
 - The stars are the ones bright enough to see by eye. Planets aren't drawn. Without your location, they're placed by your time zone.
 - Due dates go by words such as "due", "deadline" and "turn in" near a date, so an unusual email can be missed. Google doesn't offer app passwords on most school and work accounts.
 - "Say when a long job is done" goes by an app's own progress or by how long it worked hard, so it can miss some.
+- Search in plain words knows who sent a file only when Messages, Mail or AirDrop wrote it down. For the rest it offers to look in Gmail. It goes through your newest 4,000 pictures, the first time slowly and then from memory, and can't tell people apart.
+- When to leave needs a place from Calendar's own list, or an address with a street and number. Travel times come from Apple Maps, so without a connection it stays quiet.
+- The night check only sees unsaved work in apps that mark it, with a dot in the window's red button. Pages, TextEdit and others that save by themselves don't. A Mac can't be kept awake with its lid closed.
 - Closing distracting sites works in Safari and in Chrome and its relatives, not in Firefox.
 
 ## Permissions
@@ -117,8 +123,10 @@ Ridgeline takes you to each settings page when you install it, and again when so
 | Microphone, Speech Recognition | Voice, voice typing, memos, and captions of the room |
 | Camera | The mirror |
 | System Audio Recording | Sound for each app, and live captions |
-| Location | Weather and sunset where you are |
+| Location | Weather and sunset where you are, and when to leave |
 | Bluetooth, Calendar, Desktop folder | Headphone batteries, events, lamp folders |
+| Photos | Finding a photo by what's in it |
+| Reminders | The reminder to charge something, from the night check |
 | Finder (Automation) | Swapping Finder's windows for Ridgeline's |
 
 From macOS 27.3, Accessibility moved: Ridgeline goes under **Privacy & Security > System & App Protection Override**, added with the + button. macOS warns you there, because it's the strongest permission there is. Without it you lose window snapping, the tool wheel, the notch's volume bar and cleaning mode, and keep the rest.
@@ -134,6 +142,7 @@ Ridgeline looks for a new version when it opens and every half hour, downloads i
 Closet's files, notes, messages and notifications are only read, stay on this Mac and are never changed. Podium's are too, except its to-do list when you check one off or add one in the notch. The clipboard shelf skips passwords and is forgotten when Ridgeline quits. "Hey Vantage" is heard on the Mac itself. A bug report stays in Downloads until you send it; look at its picture first, because it shows your screen. Claude's questions and your answers pass through a folder on this Mac only. These go online:
 
 - your Mac's location to about a kilometer, or a city's, to [Open-Meteo](https://open-meteo.com), for the weather and sunset
+- where you are and the address of your next event, to Apple Maps, to work out when to leave. It has its own switch
 - your Gmail address and app password, to Gmail only, if you connect it for due dates. The inbox is opened read-only, and what it finds stays on this Mac
 - the check for new versions, to GitHub
 - a song's name and artist, to [LRCLIB](https://lrclib.net), if lyrics are on

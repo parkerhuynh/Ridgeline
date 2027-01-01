@@ -76,6 +76,21 @@ enum Library {
             return Message(who: who, address: chat.isEmpty ? address : chat, words: words.replacingOccurrences(of: "\u{FFFC}", with: "Photo"), date: Date(timeIntervalSinceReferenceDate: (row[2] as? Double ?? 0) / 1e9), mine: mine, chat: chat, unread: !mine && row[5] as? Double == 0, guid: row[8] as? String ?? "")
         }
     }
+    /// What people sent you in Messages, or what you sent them, newest first.
+    static func readFiles(mine: Bool, in span: DateInterval?) -> [(file: URL, name: String, who: String, date: Date)] {
+        let names = people(), when = span.map { "AND m.date >= \(Int($0.start.timeIntervalSinceReferenceDate)) * 1000000000 AND m.date < \(Int($0.end.timeIntervalSinceReferenceDate)) * 1000000000" } ?? ""
+        return Database.rows(messages, """
+            SELECT a.filename, a.transfer_name, m.date, h.id, \
+            (SELECT c.chat_identifier FROM chat_message_join j JOIN chat c ON c.ROWID = j.chat_id WHERE j.message_id = m.ROWID LIMIT 1), \
+            (SELECT c.display_name FROM chat_message_join j JOIN chat c ON c.ROWID = j.chat_id WHERE j.message_id = m.ROWID LIMIT 1) \
+            FROM attachment a JOIN message_attachment_join x ON x.attachment_id = a.ROWID JOIN message m ON m.ROWID = x.message_id LEFT JOIN handle h ON h.ROWID = m.handle_id \
+            WHERE m.is_from_me = \(mine ? 1 : 0) \(when) ORDER BY m.date DESC LIMIT 4000
+            """).compactMap { row in
+            guard let path = row[0] as? String, let address = (mine ? row[4] : row[3] ?? row[4]) as? String else { return nil }
+            let file = URL(fileURLWithPath: (path as NSString).expandingTildeInPath), group = row[5] as? String ?? ""
+            return (file, row[1] as? String ?? file.lastPathComponent, mine && !group.isEmpty ? group : names[key(address)] ?? address, Date(timeIntervalSinceReferenceDate: (row[2] as? Double ?? 0) / 1e9))
+        }
+    }
     /// One line for each conversation, newest first.
     static func chats(_ count: Int) -> [Message] {
         var seen = Set<String>()
